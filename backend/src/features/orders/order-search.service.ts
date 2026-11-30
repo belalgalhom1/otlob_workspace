@@ -39,7 +39,10 @@ import {
   computeSearchWaveRadiusKm,
 } from './helpers/order-pricing.helper';
 import { OrderActivePolicyHelper } from './helpers/order-active-policy.helper';
-import { requiresActiveShiftForOrderType } from '../../common/orders/money.helper';
+import {
+  requiresActiveShiftForOrderType,
+  resolveShiftRequiredVehicleTypes,
+} from '../../common/orders/money.helper';
 import { OutboxService } from '../../infrastructure/outbox/outbox.service';
 import { EVENTS } from '../../common/events/event-names';
 import { EVENT_JOBS } from '../../infrastructure/queue/queues.constants';
@@ -398,6 +401,12 @@ export class OrderSearchService {
           requireActiveShift: requiresActiveShiftForOrderType(
             settings.driverShiftsEnabled,
             order.type,
+            order.requestedVehicleType,
+          ),
+          shiftRequiredVehicleTypes: resolveShiftRequiredVehicleTypes(
+            settings.driverShiftsEnabled,
+            order.type,
+            order.requestedVehicleType,
           ),
           markerScope: `order:${order.id}`,
           settings,
@@ -754,6 +763,7 @@ export class OrderSearchService {
     requestedVehicleType: string | null;
     orderDistanceKm: number;
     requireActiveShift: boolean;
+    shiftRequiredVehicleTypes?: readonly string[];
     markerScope: string;
     settings: Awaited<ReturnType<PlatformSettingsService['getSettings']>>;
   }): Promise<NearbyDriverPreviewDto[]> {
@@ -766,16 +776,29 @@ export class OrderSearchService {
     if (allowedVehicleTypes.length === 0) return [];
 
     const allowStacking = params.orderType !== OrderType.RIDE;
-    const matches = await this.driverGeoSearch.findNearbyDrivers(
-      params.lng,
-      params.lat,
-      params.radiusKm,
-      [],
-      allowedVehicleTypes,
-      params.requireActiveShift,
-      null,
-      allowStacking,
-    );
+    const matches =
+      params.shiftRequiredVehicleTypes !== undefined
+        ? await this.driverGeoSearch.findNearbyDrivers(
+            params.lng,
+            params.lat,
+            params.radiusKm,
+            [],
+            allowedVehicleTypes,
+            params.requireActiveShift,
+            null,
+            allowStacking,
+            params.shiftRequiredVehicleTypes,
+          )
+        : await this.driverGeoSearch.findNearbyDrivers(
+            params.lng,
+            params.lat,
+            params.radiusKm,
+            [],
+            allowedVehicleTypes,
+            params.requireActiveShift,
+            null,
+            allowStacking,
+          );
     if (matches.length === 0) return [];
 
     const capped = matches.slice(0, MAX_PREVIEW_DRIVERS);

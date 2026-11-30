@@ -26,7 +26,10 @@ import {
   resolveAllowedVehicleTypes,
 } from '../location/driver-geo-search.service';
 import { OrderEarningsCalculator } from '../../common/orders/order-earnings.calculator';
-import { requiresActiveShiftForOrderType } from '../../common/orders/money.helper';
+import {
+  requiresActiveShiftForOrderType,
+  resolveShiftRequiredVehicleTypes,
+} from '../../common/orders/money.helper';
 import { DispatchPort } from '../../common/orders/order-dispatch.ports';
 import { computeSearchWaveRadiusKm } from '../orders/helpers/order-pricing.helper';
 import {
@@ -188,15 +191,27 @@ export class DispatchService implements DispatchPort {
         ? { lng: dispatchContext.deliveryLng, lat: dispatchContext.deliveryLat }
         : null;
 
+    const requireActiveShift = requiresActiveShiftForOrderType(
+      settings.driverShiftsEnabled,
+      order.type,
+      dispatchContext.requestedVehicleType,
+    );
+    const shiftRequiredVehicleTypes = resolveShiftRequiredVehicleTypes(
+      settings.driverShiftsEnabled,
+      order.type,
+      dispatchContext.requestedVehicleType,
+    );
+
     const nearbyDrivers = await this.driverGeoSearch.findNearbyDrivers(
       dispatchContext.lng,
       dispatchContext.lat,
       radiusKm,
       excludeDriverIds,
       allowedVehicleTypes,
-      requiresActiveShiftForOrderType(settings.driverShiftsEnabled, order.type),
+      requireActiveShift,
       dropoffLocation,
       order.type !== OrderType.RIDE,
+      shiftRequiredVehicleTypes,
     );
 
     const eligibleDrivers = nearbyDrivers.filter((candidate) =>

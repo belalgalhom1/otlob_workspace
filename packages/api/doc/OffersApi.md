@@ -11,7 +11,7 @@ Method | HTTP request | Description
 ------------- | ------------- | -------------
 [**offersControllerCreate**](OffersApi.md#offerscontrollercreate) | **POST** /offers/admin | Create new product offer
 [**offersControllerFindAll**](OffersApi.md#offerscontrollerfindall) | **GET** /offers/admin | Get all offers (Admin)
-[**offersControllerFindAllActive**](OffersApi.md#offerscontrollerfindallactive) | **GET** /offers | Get all active product offers
+[**offersControllerFindAllActive**](OffersApi.md#offerscontrollerfindallactive) | **GET** /offers | Get all active product offers (optionally filtered by business type verticalId or verticalSlug)
 [**offersControllerRemove**](OffersApi.md#offerscontrollerremove) | **DELETE** /offers/admin/{id} | Delete product offer
 [**offersControllerUpdate**](OffersApi.md#offerscontrollerupdate) | **PATCH** /offers/admin/{id} | Update product offer
 
@@ -99,18 +99,20 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **offersControllerFindAllActive**
-> ApiControllerRoot200Response offersControllerFindAllActive()
+> ApiControllerRoot200Response offersControllerFindAllActive(verticalId, verticalSlug)
 
-Get all active product offers
+Get all active product offers (optionally filtered by business type verticalId or verticalSlug)
 
 ### Example
 ```dart
 import 'package:api/api.dart';
 
 final api = Api().getOffersApi();
+final String verticalId = verticalId_example; // String | 
+final String verticalSlug = verticalSlug_example; // String | 
 
 try {
-    final response = api.offersControllerFindAllActive();
+    final response = api.offersControllerFindAllActive(verticalId, verticalSlug);
     print(response);
 } on DioException catch (e) {
     print('Exception when calling OffersApi->offersControllerFindAllActive: $e\n');
@@ -118,7 +120,11 @@ try {
 ```
 
 ### Parameters
-This endpoint does not need any parameter.
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **verticalId** | **String**|  | [optional] 
+ **verticalSlug** | **String**|  | [optional] 
 
 ### Return type
 

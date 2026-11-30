@@ -16,6 +16,11 @@ class AdminVerticalsRepository {
     return ResponseParser.parse(response);
   }
 
+  Future<dynamic> verticalsFindAllActive() async {
+    final response = await _api.vendorVerticalsControllerFindAllActive();
+    return ResponseParser.parse(response);
+  }
+
   Future<dynamic> createVertical(dynamic dto) async {
     final response = await _api.vendorVerticalsControllerCreate(createVendorVerticalDto: dto);
     return ResponseParser.parse(response);

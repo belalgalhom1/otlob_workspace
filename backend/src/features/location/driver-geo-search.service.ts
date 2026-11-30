@@ -57,6 +57,7 @@ export class DriverGeoSearchService {
     requireActiveShift: boolean = false,
     dropoffLocation?: { lng: number; lat: number } | null,
     allowStacking: boolean = true,
+    shiftRequiredVehicleTypes?: readonly string[],
   ): Promise<NearbyDriverMatch[]> {
     if (allowedVehicleTypes.length === 0) return [];
 
@@ -118,6 +119,7 @@ export class DriverGeoSearchService {
         latitude,
         allowedVehicleTypes,
         requireActiveShift,
+        shiftRequiredVehicleTypes,
         maxActiveOrders,
         maxVendorMeters,
         maxCustomerMeters,

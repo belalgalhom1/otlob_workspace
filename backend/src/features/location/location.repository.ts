@@ -319,6 +319,7 @@ export class LocationRepository {
     latitude: number;
     allowedVehicleTypes: string[];
     requireActiveShift: boolean;
+    shiftRequiredVehicleTypes?: readonly string[];
     maxActiveOrders: number;
     maxVendorMeters: number;
     maxCustomerMeters: number;
@@ -332,6 +333,7 @@ export class LocationRepository {
       latitude,
       allowedVehicleTypes,
       requireActiveShift,
+      shiftRequiredVehicleTypes,
       maxActiveOrders,
       maxVendorMeters,
       maxCustomerMeters,
@@ -346,9 +348,11 @@ export class LocationRepository {
 
     const vehicleTypeCond = Prisma.sql`AND d."vehicleType" IS NOT NULL AND d."vehicleType"::text IN (${Prisma.join(allowedVehicleTypes)})`;
 
-    const activeShiftCond = requireActiveShift
-      ? Prisma.sql`AND ds.id IS NOT NULL`
-      : Prisma.empty;
+    const activeShiftCond = !requireActiveShift
+      ? Prisma.empty
+      : shiftRequiredVehicleTypes && shiftRequiredVehicleTypes.length > 0
+        ? Prisma.sql`AND (ds.id IS NOT NULL OR d."vehicleType"::text NOT IN (${Prisma.join(shiftRequiredVehicleTypes)}))`
+        : Prisma.sql`AND ds.id IS NOT NULL`;
 
     const activeStatusCond =
       activeOrderStatuses.length > 0

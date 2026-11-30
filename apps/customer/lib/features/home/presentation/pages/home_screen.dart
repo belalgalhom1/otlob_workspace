@@ -355,7 +355,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   bottomInset -
                                   6)
                               .clamp(420.0, 1200.0);
-                          final hasOffers = data.offers.isNotEmpty;
+                          final homeOffers = data.offers
+                              .where(
+                                (o) =>
+                                    (o['verticalId']?.toString().trim() ?? '')
+                                        .isEmpty,
+                              )
+                              .toList();
+                          final hasOffers = homeOffers.isNotEmpty;
                           final double sectionGap =
                               (viewportHeight * 0.015).clamp(8.0, 12.0);
                           final double searchHeight =
@@ -436,7 +443,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                           SizedBox(
                                             height: hotDealsHeight,
                                             child: _buildOffersStrip(
-                                              data,
+                                              homeOffers,
+                                              data.products,
                                               palette,
                                             ),
                                           ),
@@ -1832,9 +1840,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   // ---------------------------------------------------------------------------
   // 5. Hot Deals Section (Horizontal Snap Carousel, ~124px–134px)
   // ---------------------------------------------------------------------------
-  Widget _buildOffersStrip(HomeData data, HomePalette palette) {
+  Widget _buildOffersStrip(
+    List<Map<String, dynamic>> offers,
+    List<Map<String, dynamic>> allVendors,
+    HomePalette palette,
+  ) {
     final s = AppStrings.of(context);
-    if (data.offers.isEmpty) return const SizedBox.shrink();
+    if (offers.isEmpty) return const SizedBox.shrink();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1858,7 +1870,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
               ),
-              if (data.offers.length > 1) ...[
+              if (offers.length > 1) ...[
                 const SizedBox(width: 8),
                 Text(
                   s.isArabic ? 'اسحب للمزيد ←' : 'Swipe for more →',
@@ -1876,10 +1888,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         const SizedBox(height: 4),
         Expanded(
           child: OffersAutoScroller(
-            offers: data.offers,
+            offers: offers,
             isDark: palette.isDark,
             s: s,
-            allVendors: data.products,
+            allVendors: allVendors,
           ),
         ),
       ],

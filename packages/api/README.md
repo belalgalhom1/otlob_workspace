@@ -235,7 +235,7 @@ Class | Method | HTTP request | Description
 [*NotificationsApi*](doc/NotificationsApi.md) | [**notificationsControllerUnreadCount**](doc/NotificationsApi.md#notificationscontrollerunreadcount) | **GET** /notifications/unread-count | Get unread notifications count
 [*OffersApi*](doc/OffersApi.md) | [**offersControllerCreate**](doc/OffersApi.md#offerscontrollercreate) | **POST** /offers/admin | Create new product offer
 [*OffersApi*](doc/OffersApi.md) | [**offersControllerFindAll**](doc/OffersApi.md#offerscontrollerfindall) | **GET** /offers/admin | Get all offers (Admin)
-[*OffersApi*](doc/OffersApi.md) | [**offersControllerFindAllActive**](doc/OffersApi.md#offerscontrollerfindallactive) | **GET** /offers | Get all active product offers
+[*OffersApi*](doc/OffersApi.md) | [**offersControllerFindAllActive**](doc/OffersApi.md#offerscontrollerfindallactive) | **GET** /offers | Get all active product offers (optionally filtered by business type verticalId or verticalSlug)
 [*OffersApi*](doc/OffersApi.md) | [**offersControllerRemove**](doc/OffersApi.md#offerscontrollerremove) | **DELETE** /offers/admin/{id} | Delete product offer
 [*OffersApi*](doc/OffersApi.md) | [**offersControllerUpdate**](doc/OffersApi.md#offerscontrollerupdate) | **PATCH** /offers/admin/{id} | Update product offer
 [*OrdersApi*](doc/OrdersApi.md) | [**orderAssistDecisionControllerDecideAssist**](doc/OrdersApi.md#orderassistdecisioncontrollerdecideassist) | **POST** /orders/{orderId}/delivery-groups/{deliveryGroupId}/assist/decision | [Customer] Approve or decline an assisted delivery (and its fee)

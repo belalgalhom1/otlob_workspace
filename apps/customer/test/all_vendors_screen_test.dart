@@ -12,9 +12,10 @@ import 'package:otlob_customer/features/home/presentation/pages/all_vendors_scre
 import 'package:otlob_customer/features/home/presentation/providers/favorites_provider.dart';
 import 'package:otlob_customer/features/home/presentation/providers/home_controller.dart';
 import 'package:otlob_customer/features/home/presentation/providers/home_state.dart';
+import 'package:otlob_customer/features/home/presentation/widgets/offers_auto_scroller.dart';
 import 'package:otlob_customer/features/home/presentation/widgets/vendor_card.dart';
 import 'package:otlob_customer/features/home/presentation/widgets/vendor_card_helpers.dart';
-import 'package:otlob_customer/features/home/presentation/widgets/vertical_promo_banners.dart';
+import 'package:otlob_customer/features/home/presentation/widgets/vertical_offer_banners.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _TestAssetLoader extends AssetLoader {
@@ -54,7 +55,10 @@ class _TestFavorites extends Favorites {
   Set<String> build() => const {'v1'};
 }
 
-HomeData _sampleData({required List<Map<String, dynamic>> promotions}) {
+HomeData _sampleData({
+  List<Map<String, dynamic>> promotions = const [],
+  List<Map<String, dynamic>> offers = const [],
+}) {
   return HomeData(
     categories: const [
       {'id': 'all', 'name': 'All', 'nameAr': 'الكل', 'type': 'all'},
@@ -122,7 +126,7 @@ HomeData _sampleData({required List<Map<String, dynamic>> promotions}) {
       },
     ],
     promotions: promotions,
-    offers: const [],
+    offers: offers,
     activeOrder: null,
   );
 }
@@ -170,41 +174,57 @@ void main() {
   });
 
   testWidgets(
-    'renders business-type-specific banners and compact horizontal store rows in Arabic RTL at 360px without overflow',
+    'renders business-type-specific offer banners (OfferDealCard + countdown) and compact store rows in Arabic RTL at 360px without overflow',
     (tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
+      final endsSoon = DateTime.now()
+          .toUtc()
+          .add(const Duration(hours: 2, minutes: 15))
+          .toIso8601String();
+
       final data = _sampleData(
-        promotions: const [
+        offers: [
           {
-            'id': 'p-home',
-            'title': 'Home Global Promo',
-            'titleAr': 'عرض الصفحة الرئيسية',
-            'imageUrl': '',
-            'type': 'BANNER',
+            'id': 'o-home',
+            'vendorId': 'v1',
+            'productId': 'prod-home',
+            'productName': 'Home Only Meal',
+            'productNameAr': 'وجبة الرئيسية فقط',
+            'vendorStoreName': 'Burger King',
+            'vendorStoreNameAr': 'برجر كينج',
+            'originalPrice': 200,
+            'offerPrice': 150,
             'verticalId': null,
             'verticalSlug': null,
           },
           {
-            'id': 'p-rest',
-            'title': 'Restaurants Special',
-            'titleAr': 'خصومات المطاعم',
-            'description': 'Up to 30% off',
-            'descriptionAr': 'خصم حتى 30% على المطاعم',
-            'imageUrl': '',
-            'type': 'BANNER',
+            'id': 'o-rest',
+            'vendorId': 'v1',
+            'productId': 'prod-rest',
+            'productName': 'Double Whopper Meal',
+            'productNameAr': 'وجبة دبل وبر',
+            'vendorStoreName': 'Burger King',
+            'vendorStoreNameAr': 'برجر كينج',
+            'originalPrice': 200,
+            'offerPrice': 130,
+            'endDate': endsSoon,
             'verticalId': 'vert-restaurants',
             'verticalSlug': 'restaurants',
           },
           {
-            'id': 'p-grocery',
-            'title': 'Grocery Promo',
-            'titleAr': 'عروض السوبرماركت',
-            'imageUrl': '',
-            'type': 'BANNER',
+            'id': 'o-grocery',
+            'vendorId': 'v2',
+            'productId': 'prod-groc',
+            'productName': 'Grocery Pack',
+            'productNameAr': 'باقة السوبرماركت',
+            'vendorStoreName': 'B Laban',
+            'vendorStoreNameAr': 'بلبن',
+            'originalPrice': 100,
+            'offerPrice': 80,
             'verticalId': 'vert-grocery',
             'verticalSlug': 'grocery',
           },
@@ -215,14 +235,21 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pump(const Duration(milliseconds: 250));
 
-      // Business-type banner is shown, while Home & Grocery banners are excluded.
-      expect(find.byType(VerticalPromoBanners), findsOneWidget);
-      expect(find.text('خصومات المطاعم'), findsOneWidget);
-      expect(find.text('عرض الصفحة الرئيسية'), findsNothing);
-      expect(find.text('عروض السوبرماركت'), findsNothing);
+      // Business-type offer banner renders with the exact Home Hot Deals details,
+      // while Home-only & Grocery offers are excluded.
+      expect(find.byType(VerticalOfferBanners), findsOneWidget);
+      expect(find.byType(OfferDealCard), findsOneWidget);
+      expect(find.byType(OfferCountdownBadge), findsOneWidget);
+      expect(find.text('وجبة دبل وبر'), findsOneWidget);
+      expect(find.text('-35%'), findsOneWidget);
+      expect(find.text('اطلب'), findsOneWidget);
+      expect(find.text('وجبة الرئيسية فقط'), findsNothing);
+      expect(find.text('باقة السوبرماركت'), findsNothing);
 
-      // Featured Suggestions section has been removed.
-      expect(find.byIcon(Icons.auto_awesome), findsNothing);
+      // Banner-sized offer card matches the 2:1 Home banner height range (~160-196px).
+      final bannerCardSize = tester.getSize(find.byType(OfferDealCard));
+      expect(bannerCardSize.height, greaterThanOrEqualTo(160));
+      expect(bannerCardSize.height, lessThanOrEqualTo(196));
 
       // Compact horizontal VendorCard rows render cleanly with Arabic names
       // and omit vendor descriptions.
@@ -242,7 +269,7 @@ void main() {
   );
 
   testWidgets(
-    'hides VerticalPromoBanners when no ads target the business type and renders cleanly in English LTR',
+    'hides VerticalOfferBanners when no offers target the business type and renders cleanly in English LTR',
     (tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -250,12 +277,15 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       final data = _sampleData(
-        promotions: const [
+        offers: const [
           {
-            'id': 'p-home',
-            'title': 'Home Only',
-            'imageUrl': '',
-            'type': 'BANNER',
+            'id': 'o-home',
+            'vendorId': 'v1',
+            'productId': 'prod-home',
+            'productName': 'Home Only Offer',
+            'vendorStoreName': 'Burger King',
+            'originalPrice': 120,
+            'offerPrice': 90,
             'verticalId': null,
             'verticalSlug': null,
           },
@@ -266,7 +296,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pump(const Duration(milliseconds: 250));
 
-      expect(find.byType(VerticalPromoBanners), findsNothing);
+      expect(find.byType(VerticalOfferBanners), findsNothing);
+      expect(find.byType(OfferDealCard), findsNothing);
       expect(find.byType(VendorCard), findsAtLeastNWidgets(2));
       expect(find.text('Burger King'), findsAtLeastNWidgets(1));
       expect(find.text('Open'), findsAtLeastNWidgets(1));

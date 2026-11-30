@@ -1,4 +1,4 @@
-import { OrderType } from '@prisma/client';
+import { OrderType, VehicleType } from '@prisma/client';
 
 const CENTS_SCALE = 100;
 
@@ -55,14 +55,80 @@ export function multiplyMoneyRatioToWholeEgp(
 }
 
 /**
+ * Vehicle types that still require an active shift to receive Custom Delivery
+ * and Ride orders when `driverShiftsEnabled` is enabled.
+ */
+export const SHIFT_REQUIRED_VEHICLE_TYPES: readonly VehicleType[] = [
+  VehicleType.MOTORCYCLE,
+  VehicleType.BICYCLE,
+];
+
+/**
+ * Returns true if the given driver vehicle type is bound to active shift rules
+ * (`MOTORCYCLE` and `BICYCLE`). All other vehicle types (`CAR`, `MINIBUS`,
+ * `TUK_TUK`, `MOTOR_TRICYCLE`, `QUARTER_TRUCK`, `HALF_TRUCK`, etc.) can receive
+ * Custom Delivery and Ride orders without an active shift.
+ */
+export function isShiftRequiredForVehicle(
+  vehicleType?: string | VehicleType | null,
+): boolean {
+  return (
+    vehicleType === VehicleType.MOTORCYCLE ||
+    vehicleType === VehicleType.BICYCLE
+  );
+}
+
+/**
  * Canonical shift eligibility rule shared across dispatch, search, and assist matching:
- * - Custom Delivery NEVER requires an active shift, regardless of `driverShiftsEnabled`.
- * - Standard Orders and Rides follow `driverShiftsEnabled`.
+ * - When `driverShiftsEnabled` is false, NO driver requires an active shift.
+ * - Standard Orders require an active shift whenever `driverShiftsEnabled` is true.
+ * - Custom Delivery and Ride orders ONLY require an active shift for `MOTORCYCLE`
+ *   and `BICYCLE` drivers; all other vehicle types may receive them with no shift.
  */
 export function requiresActiveShiftForOrderType(
   driverShiftsEnabled: boolean | null | undefined,
   orderType?: string | OrderType | null,
+  vehicleType?: string | VehicleType | null,
 ): boolean {
   if (!driverShiftsEnabled) return false;
-  return orderType !== OrderType.CUSTOM_DELIVERY;
+  if (
+    orderType === OrderType.CUSTOM_DELIVERY ||
+    orderType === OrderType.RIDE
+  ) {
+    if (vehicleType != null && String(vehicleType).trim() !== '') {
+      return isShiftRequiredForVehicle(vehicleType);
+    }
+    // Mixed vehicle pool (no single requested vehicle type): shift check applies
+    // selectively to MOTORCYCLE & BICYCLE via `resolveShiftRequiredVehicleTypes`.
+    return true;
+  }
+  return true;
+}
+
+/**
+ * Resolves the subset of vehicle types that require an active shift in SQL
+ * geo-search queries. Returns `undefined` when either no shift is required or
+ * all eligible vehicle types require a shift (Standard orders).
+ */
+export function resolveShiftRequiredVehicleTypes(
+  driverShiftsEnabled: boolean | null | undefined,
+  orderType?: string | OrderType | null,
+  requestedVehicleType?: string | VehicleType | null,
+): readonly VehicleType[] | undefined {
+  if (
+    !requiresActiveShiftForOrderType(
+      driverShiftsEnabled,
+      orderType,
+      requestedVehicleType,
+    )
+  ) {
+    return undefined;
+  }
+  if (
+    orderType === OrderType.CUSTOM_DELIVERY ||
+    orderType === OrderType.RIDE
+  ) {
+    return SHIFT_REQUIRED_VEHICLE_TYPES;
+  }
+  return undefined;
 }

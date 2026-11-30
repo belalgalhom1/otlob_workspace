@@ -10,6 +10,8 @@ class _$UpdateOfferDto extends UpdateOfferDto {
   @override
   final String? variantId;
   @override
+  final JsonObject? verticalId;
+  @override
   final num? originalPrice;
   @override
   final num? offerPrice;
@@ -27,6 +29,7 @@ class _$UpdateOfferDto extends UpdateOfferDto {
 
   _$UpdateOfferDto._({
     this.variantId,
+    this.verticalId,
     this.originalPrice,
     this.offerPrice,
     this.isActive,
@@ -46,6 +49,7 @@ class _$UpdateOfferDto extends UpdateOfferDto {
     if (identical(other, this)) return true;
     return other is UpdateOfferDto &&
         variantId == other.variantId &&
+        verticalId == other.verticalId &&
         originalPrice == other.originalPrice &&
         offerPrice == other.offerPrice &&
         isActive == other.isActive &&
@@ -58,6 +62,7 @@ class _$UpdateOfferDto extends UpdateOfferDto {
   int get hashCode {
     var _$hash = 0;
     _$hash = $jc(_$hash, variantId.hashCode);
+    _$hash = $jc(_$hash, verticalId.hashCode);
     _$hash = $jc(_$hash, originalPrice.hashCode);
     _$hash = $jc(_$hash, offerPrice.hashCode);
     _$hash = $jc(_$hash, isActive.hashCode);
@@ -72,6 +77,7 @@ class _$UpdateOfferDto extends UpdateOfferDto {
   String toString() {
     return (newBuiltValueToStringHelper(r'UpdateOfferDto')
           ..add('variantId', variantId)
+          ..add('verticalId', verticalId)
           ..add('originalPrice', originalPrice)
           ..add('offerPrice', offerPrice)
           ..add('isActive', isActive)
@@ -89,6 +95,10 @@ class UpdateOfferDtoBuilder
   String? _variantId;
   String? get variantId => _$this._variantId;
   set variantId(String? variantId) => _$this._variantId = variantId;
+
+  JsonObject? _verticalId;
+  JsonObject? get verticalId => _$this._verticalId;
+  set verticalId(JsonObject? verticalId) => _$this._verticalId = verticalId;
 
   num? _originalPrice;
   num? get originalPrice => _$this._originalPrice;
@@ -123,6 +133,7 @@ class UpdateOfferDtoBuilder
     final $v = _$v;
     if ($v != null) {
       _variantId = $v.variantId;
+      _verticalId = $v.verticalId;
       _originalPrice = $v.originalPrice;
       _offerPrice = $v.offerPrice;
       _isActive = $v.isActive;
@@ -152,6 +163,7 @@ class UpdateOfferDtoBuilder
         _$v ??
         _$UpdateOfferDto._(
           variantId: variantId,
+          verticalId: verticalId,
           originalPrice: originalPrice,
           offerPrice: offerPrice,
           isActive: isActive,

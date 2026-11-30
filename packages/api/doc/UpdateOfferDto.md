@@ -9,6 +9,7 @@ import 'package:api/api.dart';
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **variantId** | **String** | Optional variant ID | [optional] 
+**verticalId** | [**JsonObject**](.md) | Optional business type (VendorVertical) ID. Pass null to move offer back to Home screen. | [optional] 
 **originalPrice** | **num** |  | [optional] 
 **offerPrice** | **num** |  | [optional] 
 **isActive** | **bool** |  | [optional] 

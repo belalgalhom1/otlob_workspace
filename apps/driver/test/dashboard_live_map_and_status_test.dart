@@ -140,6 +140,7 @@ class _MutableFakeGeolocatorPlatform extends GeolocatorPlatform {
 
 class _MutableDriverProfile extends DriverProfile {
   Map<String, dynamic> _data;
+  final List<String> updatedStatuses = <String>[];
   _MutableDriverProfile(this._data);
 
   @override
@@ -152,12 +153,23 @@ class _MutableDriverProfile extends DriverProfile {
 
   @override
   Future<void> fetchProfile() async {}
+
+  @override
+  Future<void> updateStatus(String nextStatus) async {
+    updatedStatuses.add(nextStatus);
+    updateProfile({..._data, 'status': nextStatus});
+  }
 }
 
 class _FakeConfiguration extends Configuration {
+  final bool driverShiftsEnabled;
+  _FakeConfiguration({this.driverShiftsEnabled = false});
+
   @override
-  AsyncValue<Map<String, dynamic>> build() =>
-      const AsyncValue.data({'currency': 'EGP'});
+  AsyncValue<Map<String, dynamic>> build() => AsyncValue.data({
+    'currency': 'EGP',
+    'driverShiftsEnabled': driverShiftsEnabled,
+  });
 }
 
 class _FakeDriverOrdersRepository extends Fake
@@ -215,12 +227,15 @@ void main() {
     ThemeData? theme,
     Stream<bool>? connectivityStream,
     Key? scopeKey,
+    bool driverShiftsEnabled = false,
   }) {
     return ProviderScope(
       key: scopeKey,
       overrides: [
         baseUrlProvider.overrideWithValue('https://api.otlob-test.invalid'),
-        configurationProvider.overrideWith(_FakeConfiguration.new),
+        configurationProvider.overrideWith(
+          () => _FakeConfiguration(driverShiftsEnabled: driverShiftsEnabled),
+        ),
         driverProfileProvider.overrideWith(() => profileNotifier),
         driverOrdersRepositoryProvider.overrideWithValue(
           _FakeDriverOrdersRepository(),
@@ -523,6 +538,116 @@ void main() {
       await tester.pump(const Duration(milliseconds: 150));
       expect(find.text('صلاحية الموقع مطلوبة'), findsOneWidget);
       expect(find.text('فتح الإعدادات'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'shows manual Go Online / Go Offline toggle for non-motorcycle/bicycle vehicles when shifts are enabled, and hides it for motorcycle & bicycle',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      // 1. CAR driver with shifts enabled -> CAN manually toggle ONLINE/OFFLINE
+      final carProfile = _MutableDriverProfile({
+        'status': 'OFFLINE',
+        'name': 'كابتن كريم',
+        'vehicleType': 'CAR',
+        'vehiclePlate': 'أ ب ج 123',
+      });
+      await tester.pumpWidget(
+        buildDashboard(
+          profileNotifier: carProfile,
+          locale: const Locale('ar'),
+          driverShiftsEnabled: true,
+          scopeKey: UniqueKey(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+
+      final toggleFinder = find.byKey(
+        const ValueKey('driver_manual_status_toggle'),
+      );
+      expect(toggleFinder, findsOneWidget);
+      expect(find.text('ابدأ العمل'), findsOneWidget);
+
+      await tester.tap(toggleFinder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(carProfile.updatedStatuses, ['ONLINE']);
+      expect(find.text('إيقاف'), findsOneWidget);
+
+      await tester.tap(toggleFinder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(carProfile.updatedStatuses, ['ONLINE', 'OFFLINE']);
+
+      // Status bar remains compact (< 64px) even with the toggle pill in 360px Arabic RTL.
+      final statusRect = tester.getRect(
+        find.byKey(const ValueKey('driver_dashboard_status_card')),
+      );
+      expect(statusRect.height, lessThan(64));
+      expect(tester.takeException(), isNull);
+
+      // 2. MOTORCYCLE driver with shifts enabled -> NO manual toggle
+      final motoProfile = _MutableDriverProfile({
+        'status': 'OFFLINE',
+        'name': 'Captain Moto',
+        'vehicleType': 'MOTORCYCLE',
+      });
+      await tester.pumpWidget(
+        buildDashboard(
+          profileNotifier: motoProfile,
+          locale: const Locale('en'),
+          driverShiftsEnabled: true,
+          scopeKey: UniqueKey(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(toggleFinder, findsNothing);
+
+      // 3. BICYCLE driver with shifts enabled -> NO manual toggle
+      final bikeProfile = _MutableDriverProfile({
+        'status': 'OFFLINE',
+        'name': 'Captain Bike',
+        'vehicleType': 'BICYCLE',
+      });
+      await tester.pumpWidget(
+        buildDashboard(
+          profileNotifier: bikeProfile,
+          locale: const Locale('en'),
+          driverShiftsEnabled: true,
+          scopeKey: UniqueKey(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(toggleFinder, findsNothing);
+
+      // 4. MOTORCYCLE driver when shifts are DISABLED -> CAN manually toggle
+      final motoNoShiftsProfile = _MutableDriverProfile({
+        'status': 'OFFLINE',
+        'name': 'Captain Moto',
+        'vehicleType': 'MOTORCYCLE',
+      });
+      await tester.pumpWidget(
+        buildDashboard(
+          profileNotifier: motoNoShiftsProfile,
+          locale: const Locale('en'),
+          driverShiftsEnabled: false,
+          scopeKey: UniqueKey(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(toggleFinder, findsOneWidget);
+      expect(find.text('Go Online'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

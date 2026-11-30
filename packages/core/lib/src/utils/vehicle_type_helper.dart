@@ -32,6 +32,21 @@ abstract final class VehicleTypeHelper {
     bicycle,
   ];
 
+  /// Vehicle types that require an active shift when `driverShiftsEnabled` is true.
+  /// All other vehicle types may go online manually without a shift to receive
+  /// Ride and Custom Delivery orders.
+  static const List<String> shiftRequiredVehicles = <String>[
+    motorcycle,
+    bicycle,
+  ];
+
+  /// Returns true if [raw] is a vehicle type that requires an active shift when
+  /// shifts are enabled (`MOTORCYCLE` or `BICYCLE`).
+  static bool isShiftRequiredForVehicle(String? raw) {
+    final norm = normalize(raw);
+    return norm == motorcycle || norm == bicycle;
+  }
+
   /// Default eligible vehicle types for RIDE requests (Ride Tab).
   static const List<String> rideEligibleVehicles = <String>[
     motorcycle,

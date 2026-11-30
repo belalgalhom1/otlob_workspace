@@ -7,11 +7,14 @@ import {
   DriverTier,
   OrderStatus,
   OrderType,
+  VehicleType,
 } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import {
+  SHIFT_REQUIRED_VEHICLE_TYPES,
   requiresActiveShiftForOrderType,
+  resolveShiftRequiredVehicleTypes,
   toMoneyCents,
   centsToWholeEgp,
   multiplyMoneyRatioToWholeEgp,
@@ -759,18 +762,52 @@ describe('Unified Gold / Silver / Bronze Financial Rules Across All Service Type
   });
 
   describe('Scenarios 10-11: Shift Independence Across Custom Delivery, Rides & Standard Orders', () => {
-    it('keeps Custom Delivery independent of driverShiftsEnabled while preserving Standard and Ride shift rules (Scenarios 10 & 11)', () => {
-      expect(requiresActiveShiftForOrderType(true, OrderType.STANDARD)).toBe(true);
-      expect(requiresActiveShiftForOrderType(true, OrderType.RIDE)).toBe(true);
-      expect(requiresActiveShiftForOrderType(true, OrderType.CUSTOM_DELIVERY)).toBe(false);
+    it('exempts all non-motorcycle/non-bicycle vehicles from active shift requirements on Custom Delivery and Ride orders', () => {
+      // Standard orders always require active shift when driverShiftsEnabled=true
+      expect(requiresActiveShiftForOrderType(true, OrderType.STANDARD, VehicleType.MOTORCYCLE)).toBe(true);
+      expect(requiresActiveShiftForOrderType(true, OrderType.STANDARD, VehicleType.BICYCLE)).toBe(true);
 
-      expect(requiresActiveShiftForOrderType(false, OrderType.STANDARD)).toBe(false);
-      expect(requiresActiveShiftForOrderType(false, OrderType.RIDE)).toBe(false);
-      expect(requiresActiveShiftForOrderType(false, OrderType.CUSTOM_DELIVERY)).toBe(false);
+      // MOTORCYCLE & BICYCLE still require active shift on RIDE and CUSTOM_DELIVERY
+      expect(requiresActiveShiftForOrderType(true, OrderType.RIDE, VehicleType.MOTORCYCLE)).toBe(true);
+      expect(requiresActiveShiftForOrderType(true, OrderType.RIDE, VehicleType.BICYCLE)).toBe(true);
+      expect(requiresActiveShiftForOrderType(true, OrderType.CUSTOM_DELIVERY, VehicleType.MOTORCYCLE)).toBe(true);
+      expect(requiresActiveShiftForOrderType(true, OrderType.CUSTOM_DELIVERY, VehicleType.BICYCLE)).toBe(true);
+
+      // All other vehicle types do NOT require active shift on RIDE or CUSTOM_DELIVERY
+      for (const exemptVehicle of [
+        VehicleType.CAR,
+        VehicleType.MINIBUS,
+        VehicleType.TUK_TUK,
+        VehicleType.MOTOR_TRICYCLE,
+        VehicleType.QUARTER_TRUCK,
+        VehicleType.HALF_TRUCK,
+      ]) {
+        expect(requiresActiveShiftForOrderType(true, OrderType.RIDE, exemptVehicle)).toBe(false);
+        expect(requiresActiveShiftForOrderType(true, OrderType.CUSTOM_DELIVERY, exemptVehicle)).toBe(false);
+        expect(resolveShiftRequiredVehicleTypes(true, OrderType.RIDE, exemptVehicle)).toBeUndefined();
+        expect(resolveShiftRequiredVehicleTypes(true, OrderType.CUSTOM_DELIVERY, exemptVehicle)).toBeUndefined();
+      }
+
+      // Mixed pool (no requestedVehicleType) scopes SQL shift check strictly to MOTORCYCLE & BICYCLE
+      expect(resolveShiftRequiredVehicleTypes(true, OrderType.RIDE, null)).toEqual(SHIFT_REQUIRED_VEHICLE_TYPES);
+      expect(resolveShiftRequiredVehicleTypes(true, OrderType.CUSTOM_DELIVERY, null)).toEqual(SHIFT_REQUIRED_VEHICLE_TYPES);
+      expect(resolveShiftRequiredVehicleTypes(true, OrderType.STANDARD, null)).toBeUndefined();
+
+      // When driverShiftsEnabled=false, NO vehicle type requires a shift
+      expect(requiresActiveShiftForOrderType(false, OrderType.STANDARD, VehicleType.MOTORCYCLE)).toBe(false);
+      expect(requiresActiveShiftForOrderType(false, OrderType.RIDE, VehicleType.MOTORCYCLE)).toBe(false);
+      expect(requiresActiveShiftForOrderType(false, OrderType.CUSTOM_DELIVERY, VehicleType.MOTORCYCLE)).toBe(false);
     });
 
-    it('passes exact shift requirements per order type in DispatchService and DriverAssistMatchingService', async () => {
+    it('passes exact vehicle-aware shift requirements in DispatchService and DriverAssistMatchingService', async () => {
       const geoSearch = { findNearbyDrivers: jest.fn().mockResolvedValue([]) };
+      const locationContextByOrder: Record<string, string | null> = {
+        'custom-truck': VehicleType.QUARTER_TRUCK,
+        'custom-moto': VehicleType.MOTORCYCLE,
+        'ride-car': VehicleType.CAR,
+        'ride-moto': VehicleType.MOTORCYCLE,
+        'std-1': VehicleType.MOTORCYCLE,
+      };
       const dispatch = new DispatchService(
         { acquireDispatchLock: jest.fn(), releaseDispatchLock: jest.fn() } as any,
         {} as any,
@@ -784,7 +821,11 @@ describe('Unified Gold / Silver / Bronze Financial Rules Across All Service Type
             findUnique: jest.fn().mockImplementation(({ where }: any) =>
               Promise.resolve({
                 id: where.id,
-                type: where.id === 'custom-1' ? OrderType.CUSTOM_DELIVERY : where.id === 'ride-1' ? OrderType.RIDE : OrderType.STANDARD,
+                type: where.id.startsWith('custom-')
+                  ? OrderType.CUSTOM_DELIVERY
+                  : where.id.startsWith('ride-')
+                    ? OrderType.RIDE
+                    : OrderType.STANDARD,
                 status: OrderStatus.LOOKING_FOR_DRIVER,
                 pickupAddress: 'Addr',
                 deliveryFee: 30,
@@ -794,26 +835,30 @@ describe('Unified Gold / Silver / Bronze Financial Rules Across All Service Type
           },
           orderDeliveryGroup: {
             count: jest.fn().mockResolvedValue(1),
-            findFirst: jest.fn().mockResolvedValue({
-              id: 'grp-1',
-              orderId: 'ord',
-              sequence: 1,
-              status: DeliveryGroupStatus.LOOKING_FOR_DRIVER,
-              deliveryFee: 30,
-              distanceKm: 2,
-              primaryDriverId: null,
-              items: [],
-            }),
+            findFirst: jest.fn().mockImplementation(({ where }: any) =>
+              Promise.resolve({
+                id: 'grp-1',
+                orderId: where.orderId,
+                sequence: 1,
+                status: DeliveryGroupStatus.LOOKING_FOR_DRIVER,
+                deliveryFee: 30,
+                distanceKm: 2,
+                primaryDriverId: null,
+                items: [],
+              }),
+            ),
           },
         } as any,
         {
-          getOrderLocationContext: jest.fn().mockResolvedValue({
-            requestedVehicleType: 'MOTORCYCLE',
-            lng: 31.2,
-            lat: 30.0,
-            deliveryLng: 31.25,
-            deliveryLat: 30.05,
-          }),
+          getOrderLocationContext: jest.fn().mockImplementation((orderId: string) =>
+            Promise.resolve({
+              requestedVehicleType: locationContextByOrder[orderId] ?? VehicleType.MOTORCYCLE,
+              lng: 31.2,
+              lat: 30.0,
+              deliveryLng: 31.25,
+              deliveryLat: 30.05,
+            }),
+          ),
           getDistanceKm: jest.fn().mockResolvedValue(2),
           getDeliveryGroupPickupLocation: jest.fn().mockResolvedValue({ lng: 31.2, lat: 30.0 }),
         } as any,
@@ -822,44 +867,40 @@ describe('Unified Gold / Silver / Bronze Financial Rules Across All Service Type
         { add: jest.fn() } as any,
       );
 
-      // Force findFirst to echo matching orderId
-      (dispatch as any).prisma.orderDeliveryGroup.findFirst.mockImplementation(({ where }: any) =>
-        Promise.resolve({
-          id: 'grp-1',
-          orderId: where.orderId,
-          sequence: 1,
-          status: DeliveryGroupStatus.LOOKING_FOR_DRIVER,
-          deliveryFee: 30,
-          distanceKm: 2,
-          primaryDriverId: null,
-          items: [],
-        }),
-      );
+      await dispatch.attemptDispatch({ orderId: 'custom-truck', orderNumber: 'CD-1', attempt: 1 });
+      expect(geoSearch.findNearbyDrivers.mock.calls[0][5]).toBe(false); // Custom Delivery (QUARTER_TRUCK): NO shift required
 
-      await dispatch.attemptDispatch({ orderId: 'custom-1', orderNumber: 'CD-1', attempt: 1 });
-      expect(geoSearch.findNearbyDrivers.mock.calls[0][5]).toBe(false); // Custom Delivery: NO shift required
+      await dispatch.attemptDispatch({ orderId: 'custom-moto', orderNumber: 'CD-2', attempt: 1 });
+      expect(geoSearch.findNearbyDrivers.mock.calls[1][5]).toBe(true); // Custom Delivery (MOTORCYCLE): shift required
 
-      await dispatch.attemptDispatch({ orderId: 'ride-1', orderNumber: 'RD-1', attempt: 1 });
-      expect(geoSearch.findNearbyDrivers.mock.calls[1][5]).toBe(true); // Ride: shift required when driverShiftsEnabled=true
+      await dispatch.attemptDispatch({ orderId: 'ride-car', orderNumber: 'RD-1', attempt: 1 });
+      expect(geoSearch.findNearbyDrivers.mock.calls[2][5]).toBe(false); // Ride (CAR): NO shift required
+
+      await dispatch.attemptDispatch({ orderId: 'ride-moto', orderNumber: 'RD-2', attempt: 1 });
+      expect(geoSearch.findNearbyDrivers.mock.calls[3][5]).toBe(true); // Ride (MOTORCYCLE): shift required
 
       await dispatch.attemptDispatch({ orderId: 'std-1', orderNumber: 'ST-1', attempt: 1 });
-      expect(geoSearch.findNearbyDrivers.mock.calls[2][5]).toBe(true); // Standard: shift required when driverShiftsEnabled=true
+      expect(geoSearch.findNearbyDrivers.mock.calls[4][5]).toBe(true); // Standard: shift required
 
-      // Assist matching also skips shift check for CUSTOM_DELIVERY even when driverShiftsEnabled=true
+      // Assist matching skips shift check for non-motorcycle/bicycle vehicles on CUSTOM_DELIVERY
       const shiftFindMany = jest.fn().mockResolvedValue([]);
       const assistOrderFindUnique = jest.fn().mockResolvedValue({ type: OrderType.CUSTOM_DELIVERY });
+      const assistDriverFindMany = jest
+        .fn()
+        .mockResolvedValue([{ id: 'drv-unshifted-tricycle', vehicleType: VehicleType.MOTOR_TRICYCLE }]);
       const assist = new DriverAssistMatchingService(
         {
           $queryRaw: jest.fn().mockResolvedValue([
             { id: 'drv-p', lng: 31.2, lat: 30.0 },
-            { id: 'drv-unshifted', lng: 31.201, lat: 30.001 },
+            { id: 'drv-unshifted-tricycle', lng: 31.201, lat: 30.001 },
+            { id: 'drv-unshifted-moto', lng: 31.201, lat: 30.001 },
           ]),
           driverAssistRequest: { findUnique: jest.fn() },
           orderDeliveryGroup: {
             findUnique: jest.fn().mockResolvedValue({ primaryDriverId: 'drv-p' }),
             findMany: jest.fn().mockResolvedValue([]),
           },
-          driver: { findMany: jest.fn().mockResolvedValue([{ id: 'drv-unshifted', vehicleType: 'MOTORCYCLE' }]) },
+          driver: { findMany: assistDriverFindMany },
           order: { findUnique: assistOrderFindUnique },
           driverShift: { findMany: shiftFindMany, findFirst: jest.fn().mockResolvedValue(null) },
         } as any,
@@ -873,13 +914,16 @@ describe('Unified Gold / Silver / Bronze Financial Rules Across All Service Type
       );
 
       const candidate = await assist.findBestCandidate({ deliveryGroupId: 'grp-1', orderId: 'custom-1' });
-      expect(candidate).toBe('drv-unshifted');
+      expect(candidate).toBe('drv-unshifted-tricycle');
       expect(shiftFindMany).not.toHaveBeenCalled();
 
-      // While STANDARD still requires active shift for assist candidates when driverShiftsEnabled=true
-      assistOrderFindUnique.mockResolvedValueOnce({ type: OrderType.STANDARD });
+      // While MOTORCYCLE still requires active shift for CUSTOM_DELIVERY & STANDARD assist candidates
+      assistDriverFindMany.mockResolvedValueOnce([
+        { id: 'drv-unshifted-moto', vehicleType: VehicleType.MOTORCYCLE },
+      ]);
+      assistOrderFindUnique.mockResolvedValueOnce({ type: OrderType.CUSTOM_DELIVERY });
       await expect(
-        assist.findBestCandidate({ deliveryGroupId: 'grp-1', orderId: 'std-1' }),
+        assist.findBestCandidate({ deliveryGroupId: 'grp-1', orderId: 'custom-moto' }),
       ).rejects.toThrow(BadRequestException);
       expect(shiftFindMany).toHaveBeenCalledTimes(1);
     });

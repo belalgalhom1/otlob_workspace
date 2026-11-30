@@ -11,7 +11,7 @@ final adminCustomersRepositoryProvider = Provider<AdminCustomersRepository>((ref
 final adminDriverRankingRepositoryProvider = Provider<AdminDriverRankingRepository>((ref) => AdminDriverRankingRepository(ref.watch(apiClientProvider).getDriverRankingApi()));
 final adminDriverShiftsRepositoryProvider = Provider<AdminDriverShiftsRepository>((ref) => AdminDriverShiftsRepository(ref.watch(apiClientProvider).getDriverShiftsApi()));
 final adminDriversRepositoryProvider = Provider<AdminDriversRepository>((ref) => AdminDriversRepository(ref.watch(apiClientProvider).getDriversApi(), ref.watch(apiClientProvider).getOrdersApi(), ref.watch(apiClientProvider).getDriverShiftsApi(), dio: ref.watch(dioProvider)));
-final adminOffersRepositoryProvider = Provider<AdminOffersRepository>((ref) => AdminOffersRepository(ref.watch(apiClientProvider).getOffersApi()));
+final adminOffersRepositoryProvider = Provider<AdminOffersRepository>((ref) => AdminOffersRepository(ref.watch(apiClientProvider).getOffersApi(), dio: ref.watch(apiClientProvider).dio));
 final adminOrdersRepositoryProvider = Provider<AdminOrdersRepository>((ref) => AdminOrdersRepository(ref.watch(apiClientProvider).getOrdersApi()));
 final adminPlatformSettingsRepositoryProvider = Provider<AdminPlatformSettingsRepository>((ref) => AdminPlatformSettingsRepository(ref.watch(apiClientProvider).getPlatformSettingsVersioningApi(), dio: ref.watch(dioProvider)));
 final adminStatisticsRepositoryProvider = Provider<AdminStatisticsRepository>((ref) => AdminStatisticsRepository(ref.watch(apiClientProvider).getStatisticsApi(), dio: ref.watch(dioProvider)));

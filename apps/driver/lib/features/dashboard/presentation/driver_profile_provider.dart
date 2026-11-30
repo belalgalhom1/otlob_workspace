@@ -109,6 +109,26 @@ class DriverProfile extends _$DriverProfile {
     }
   }
 
+  Future<void> updateStatus(String nextStatus) async {
+    final normalized = nextStatus.toUpperCase().trim();
+    try {
+      final repository = ref.read(driverProfileRepositoryProvider);
+      await repository.updateStatus(normalized);
+      if (!ref.mounted) return;
+
+      if (normalized == 'ONLINE') {
+        ref.read(coreSocketServiceProvider).connect();
+        ref.read(locationServiceProvider).startTracking();
+      } else if (normalized == 'OFFLINE') {
+        ref.read(locationServiceProvider).stopTracking();
+      }
+
+      await fetchProfile();
+    } catch (e) {
+      throw ApiErrorMapper.fromError(e);
+    }
+  }
+
   Future<void> removeAvatar() async {
     final prev = state;
     try {

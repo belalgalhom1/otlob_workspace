@@ -11,8 +11,13 @@ import 'dart:io';
 
 class TopUpBottomSheet extends ConsumerStatefulWidget {
   final List<dynamic> platformWallets;
+  final Future<XFile?> Function(ImageSource source)? imagePicker;
 
-  const TopUpBottomSheet({super.key, required this.platformWallets});
+  const TopUpBottomSheet({
+    super.key,
+    required this.platformWallets,
+    this.imagePicker,
+  });
 
   @override
   ConsumerState<TopUpBottomSheet> createState() => _TopUpBottomSheetState();
@@ -39,18 +44,24 @@ class _TopUpBottomSheetState extends ConsumerState<TopUpBottomSheet> {
     super.dispose();
   }
 
-  Future<void> _pickImage() async {
-    final picker = ImagePicker();
+  Future<void> _pickImage(ImageSource source) async {
     try {
-      final pickedFile = await picker.pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1280,
-        maxHeight: 1280,
-        imageQuality: 80,
-      );
+      final XFile? pickedFile;
+      if (widget.imagePicker != null) {
+        pickedFile = await widget.imagePicker!(source);
+      } else {
+        final picker = ImagePicker();
+        pickedFile = await picker.pickImage(
+          source: source,
+          maxWidth: 1280,
+          maxHeight: 1280,
+          imageQuality: 80,
+        );
+      }
       if (pickedFile != null && mounted) {
         setState(() {
-          _receiptImage = File(pickedFile.path);
+          _receiptImage = File(pickedFile!.path);
+          _error = null;
         });
       }
     } catch (e) {
@@ -69,7 +80,7 @@ class _TopUpBottomSheetState extends ConsumerState<TopUpBottomSheet> {
       });
       return;
     }
-    
+
     final amount = double.tryParse(amountText);
     if (amount == null || amount <= 0 || amount % 1 != 0) {
       setState(() {
@@ -124,8 +135,147 @@ class _TopUpBottomSheetState extends ConsumerState<TopUpBottomSheet> {
     }
   }
 
+  Widget _buildSourceButton({
+    required Key key,
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    required bool emphasized,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final bgColor = emphasized
+        ? colorScheme.primary.withValues(alpha: 0.14)
+        : colorScheme.onSurface.withValues(alpha: 0.06);
+    final borderColor = emphasized
+        ? colorScheme.primary.withValues(alpha: 0.45)
+        : colorScheme.outline.withValues(alpha: 0.35);
+    final fgColor = emphasized ? colorScheme.primary : colorScheme.onSurface;
+
+    return Expanded(
+      child: Material(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(11),
+        child: InkWell(
+          key: key,
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(11),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 46),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: borderColor),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 18, color: fgColor),
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: fgColor,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReceiptPickerSection(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final cameraLabel = isAr ? 'تصوير بالكاميرا' : 'Take Photo';
+    final galleryLabel = isAr ? 'من المعرض' : 'Gallery';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        border: Border.all(
+          color: colorScheme.outline.withValues(alpha: 0.45),
+        ),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_receiptImage != null) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.file(
+                _receiptImage!,
+                height: 140,
+                width: double.infinity,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ] else ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  LucideIcons.receipt,
+                  size: 20,
+                  color: colorScheme.onSurface.withValues(alpha: 0.8),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    l10n.uploadReceiptImage,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colorScheme.onSurface,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+          ],
+          Row(
+            children: [
+              _buildSourceButton(
+                key: const ValueKey('top_up_pick_camera'),
+                icon: LucideIcons.camera,
+                label: cameraLabel,
+                onTap: () => _pickImage(ImageSource.camera),
+                emphasized: true,
+              ),
+              const SizedBox(width: 10),
+              _buildSourceButton(
+                key: const ValueKey('top_up_pick_gallery'),
+                icon: LucideIcons.image,
+                label: galleryLabel,
+                onTap: () => _pickImage(ImageSource.gallery),
+                emphasized: false,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+
     return Container(
       padding: EdgeInsets.only(
         left: 24,
@@ -145,110 +295,99 @@ class _TopUpBottomSheetState extends ConsumerState<TopUpBottomSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              AppLocalizations.of(context)!.topUpWallet,
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurface),
+              l10n.topUpWallet,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             ),
             const SizedBox(height: 24),
             DropdownButtonFormField<String>(
               isExpanded: true,
               initialValue: _selectedWalletId,
-            decoration: InputDecoration(
-              labelText: AppLocalizations.of(context)!.selectPlatformWallet,
-              border: const OutlineInputBorder(),
-            ),
-            items: widget.platformWallets.map((wallet) {
-              final isAr = Localizations.localeOf(context).languageCode == 'ar';
-              final rawType = (wallet['type'] ?? '').toString().toUpperCase();
-              final friendlyType = rawType.contains('INSTAPAY')
-                  ? (isAr ? 'إنستا باي' : 'InstaPay')
-                  : (isAr ? 'محفظة إلكترونية' : 'Mobile Wallet');
-              final number = wallet['number']?.toString() ?? '';
-              return DropdownMenuItem<String>(
-                value: wallet['id'],
-                child: Text(
-                  '$friendlyType - $number',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              );
-            }).toList(),
-            onChanged: (value) {
-              setState(() {
-                _selectedWalletId = value;
-              });
-            },
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _amountController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: AppLocalizations.of(context)!.amount,
-              border: const OutlineInputBorder(),
-              suffixText:
-                  ref.watch(configurationProvider).value?['currency']?.toString() ??
-                      'EGP',
-            ),
-          ),
-          const SizedBox(height: 16),
-          InkWell(
-            onTap: _pickImage,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 120),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                decoration: BoxDecoration(
-                  border: Border.all(color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.5)),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: _receiptImage != null
-                    ? ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.file(_receiptImage!, height: 120, fit: BoxFit.cover),
-                      )
-                    : Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(LucideIcons.camera, size: 32, color: Theme.of(context).colorScheme.onSurface),
-                          const SizedBox(height: 8),
-                          Text(
-                            AppLocalizations.of(context)!.uploadReceiptImage,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-                          ),
-                        ],
-                      ),
+              decoration: InputDecoration(
+                labelText: l10n.selectPlatformWallet,
+                border: const OutlineInputBorder(),
               ),
-            ),
-          ),
-          const SizedBox(height: 32),
-          if (_error != null) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(LucideIcons.alertCircle, size: 16, color: Theme.of(context).colorScheme.error),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 13)),
-                ),
-              ],
+              items: widget.platformWallets.map((wallet) {
+                final rawType = (wallet['type'] ?? '').toString().toUpperCase();
+                final friendlyType = rawType.contains('INSTAPAY')
+                    ? (isAr ? 'إنستا باي' : 'InstaPay')
+                    : (isAr ? 'محفظة إلكترونية' : 'Mobile Wallet');
+                final number = wallet['number']?.toString() ?? '';
+                return DropdownMenuItem<String>(
+                  value: wallet['id'],
+                  child: Text(
+                    '$friendlyType - $number',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                );
+              }).toList(),
+              onChanged: (value) {
+                setState(() {
+                  _selectedWalletId = value;
+                });
+              },
             ),
             const SizedBox(height: 16),
-          ],
-          FilledButton(
-            onPressed: _isLoading ? null : _submit,
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 16),
+            TextField(
+              controller: _amountController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: l10n.amount,
+                border: const OutlineInputBorder(),
+                suffixText: ref
+                        .watch(configurationProvider)
+                        .value?['currency']
+                        ?.toString() ??
+                    'EGP',
+              ),
             ),
-            child: _isLoading
-                ? SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(color: Theme.of(context).colorScheme.onPrimary, strokeWidth: 2),
-                  )
-                : Text(AppLocalizations.of(context)!.submitRequest),
-          ),
-        ],
-      ),
+            const SizedBox(height: 16),
+            _buildReceiptPickerSection(context),
+            const SizedBox(height: 28),
+            if (_error != null) ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    LucideIcons.alertCircle,
+                    size: 16,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+            FilledButton(
+              onPressed: _isLoading ? null : _submit,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+              ),
+              child: _isLoading
+                  ? SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(
+                        color: Theme.of(context).colorScheme.onPrimary,
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : Text(l10n.submitRequest),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -129,6 +129,8 @@ class HomeController extends _$HomeController {
           'vendorId': offer['vendorId'],
           'productId': offer['productId'],
           'variantId': offer['variantId'],
+          'verticalId': offer['verticalId'] ?? offer['vertical']?['id'],
+          'verticalSlug': offer['vertical']?['slug'],
           'isActive': offer['isActive'],
           'sortOrder': offer['sortOrder'],
           'startDate': offer['startDate'],

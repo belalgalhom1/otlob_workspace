@@ -59,6 +59,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     with SingleTickerProviderStateMixin {
   int _selectedIndex = 0;
   bool _isRefreshing = false;
+  bool _isUpdatingStatus = false;
   final Set<String> _respondingAssistOfferIds = <String>{};
   late final AnimationController _refreshAnimController;
 
@@ -1012,6 +1013,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildCompactStatusBar(
+              currentStatus: currentStatus,
               statusInfo: statusInfo,
               isNetworkOnline: isNetworkOnline,
               vehicleType: vehicleType,
@@ -1107,7 +1109,31 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     );
   }
 
+  Future<void> _toggleManualStatus(String currentStatus) async {
+    if (_isUpdatingStatus) return;
+    final nextStatus = currentStatus == 'ONLINE' ? 'OFFLINE' : 'ONLINE';
+    setState(() => _isUpdatingStatus = true);
+    try {
+      HapticFeedback.selectionClick();
+      await ref.read(driverProfileProvider.notifier).updateStatus(nextStatus);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ErrorUtils.translate(context, e)),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isUpdatingStatus = false);
+      }
+    }
+  }
+
   Widget _buildCompactStatusBar({
+    required String currentStatus,
     required DriverStatusPresentation statusInfo,
     required bool isNetworkOnline,
     required String vehicleType,
@@ -1139,6 +1165,22 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     final vehicleSummary = plate.isNotEmpty
         ? '$vehicleLabel • $plate'
         : vehicleLabel;
+
+    final bool shiftsEnabled =
+        ref.watch(configurationProvider).value?['driverShiftsEnabled'] == true;
+    final bool canToggleManualStatus =
+        isNetworkOnline &&
+        (currentStatus == 'OFFLINE' || currentStatus == 'ONLINE') &&
+        (!shiftsEnabled ||
+            !VehicleTypeHelper.isShiftRequiredForVehicle(resolvedVehicleType));
+    final bool isGoingOnline = currentStatus != 'ONLINE';
+    final Color toggleBg = isGoingOnline
+        ? AppColors.success
+        : onSurface.withValues(alpha: isDark ? 0.12 : 0.08);
+    final Color toggleFg = isGoingOnline ? Colors.white : AppColors.error;
+    final String toggleLabel = isGoingOnline
+        ? (isAr ? 'ابدأ العمل' : 'Go Online')
+        : (isAr ? 'إيقاف' : 'Go Offline');
 
     return Container(
       key: const ValueKey('driver_dashboard_status_card'),
@@ -1203,7 +1245,60 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                 ],
               ),
             ),
-            const SizedBox(width: 10),
+            if (canToggleManualStatus) ...[
+              const SizedBox(width: 8),
+              Material(
+                color: toggleBg,
+                borderRadius: BorderRadius.circular(999),
+                child: InkWell(
+                  key: const ValueKey('driver_manual_status_toggle'),
+                  onTap: _isUpdatingStatus
+                      ? null
+                      : () => _toggleManualStatus(currentStatus),
+                  borderRadius: BorderRadius.circular(999),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: isGoingOnline
+                        ? null
+                        : BoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: AppColors.error.withValues(alpha: 0.45),
+                            ),
+                          ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_isUpdatingStatus)
+                          SizedBox(
+                            width: 12,
+                            height: 12,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.8,
+                              color: toggleFg,
+                            ),
+                          )
+                        else
+                          Icon(LucideIcons.power, size: 13, color: toggleFg),
+                        const SizedBox(width: 5),
+                        Text(
+                          toggleLabel,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: toggleFg,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(width: 8),
             Expanded(
               child: Align(
                 alignment: AlignmentDirectional.centerEnd,

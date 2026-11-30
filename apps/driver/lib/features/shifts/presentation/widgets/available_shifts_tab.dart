@@ -1,5 +1,3 @@
-import 'dart:ui' as ui show TextDirection;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -655,14 +653,15 @@ class _AvailableShiftsTabState extends ConsumerState<AvailableShiftsTab> {
     final rawStart = pool['startTime'] ?? '';
     final startDate = DateTime.tryParse(rawStart.toString())?.toLocal();
     final dayLabel = startDate == null ? '' : _format(startDate, 'EEEE, MMM d', l10n.localeName);
-    final startTime = startDate == null
-        ? ''
-        : DateFormat.jm().format(startDate);
     final rawEnd = pool['endTime'];
     final endDate = rawEnd == null
         ? null
         : DateTime.tryParse(rawEnd.toString())?.toLocal();
-    final endTime = endDate == null ? '' : DateFormat.jm().format(endDate);
+    final timeRange = TimeFormatter.formatTimeRange12h(
+      startDate,
+      endDate,
+      locale: l10n.localeName,
+    );
     final isWeekly = pool['type'] == 'WEEKLY';
 
     return Padding(
@@ -684,16 +683,13 @@ class _AvailableShiftsTabState extends ConsumerState<AvailableShiftsTab> {
                     ),
                   ),
                 const SizedBox(height: 2),
-                Directionality(
-                  textDirection: ui.TextDirection.ltr,
-                  child: Text(
-                    '$startTime - $endTime',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.7),
-                    ),
+                Text(
+                  timeRange,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.7),
                   ),
                 ),
               ],

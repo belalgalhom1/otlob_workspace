@@ -441,18 +441,24 @@ export class DriverAssistMatchingService {
     const freeCandidateIds = candidateIds.filter((id) => !busyIds.has(id));
     if (freeCandidateIds.length === 0) return [];
 
-    let activeShiftDriverIds: Set<string> | null = null;
-    const requireActiveShift = requiresActiveShiftForOrderType(
-      settings.driverShiftsEnabled,
-      orderRow?.type ?? null,
+    const candidateVehicleById = new Map(
+      vehicleFilteredCandidates.map((c) => [c.id, c.vehicleType]),
     );
+    const shiftRequiredCandidateIds = freeCandidateIds.filter((id) =>
+      requiresActiveShiftForOrderType(
+        settings.driverShiftsEnabled,
+        orderRow?.type ?? null,
+        candidateVehicleById.get(id),
+      ),
+    );
+    let activeShiftDriverIds: Set<string> | null = null;
     if (
-      requireActiveShift &&
+      shiftRequiredCandidateIds.length > 0 &&
       typeof this.prisma.driverShift?.findMany === 'function'
     ) {
       const activeShifts = await this.prisma.driverShift.findMany({
         where: {
-          driverId: { in: freeCandidateIds },
+          driverId: { in: shiftRequiredCandidateIds },
           status: DriverShiftStatus.ACTIVE,
         },
         select: { driverId: true },
@@ -466,7 +472,12 @@ export class DriverAssistMatchingService {
       const ll = locations.get(candidateId);
       if (!ll) continue;
       const dist = haversineKm({ lng: ll.lng, lat: ll.lat }, { lng, lat });
-      if (requireActiveShift) {
+      const candidateRequiresShift = requiresActiveShiftForOrderType(
+        settings.driverShiftsEnabled,
+        orderRow?.type ?? null,
+        candidateVehicleById.get(candidateId),
+      );
+      if (candidateRequiresShift) {
         if (activeShiftDriverIds !== null) {
           if (!activeShiftDriverIds.has(candidateId)) continue;
         } else {

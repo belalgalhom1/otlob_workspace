@@ -1,5 +1,3 @@
-import 'dart:ui' as ui show TextDirection;
-
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -80,11 +78,11 @@ class SwapBoardTab extends ConsumerWidget {
       }
       if (startTime.isNotEmpty) {
         final d = DateTime.parse(startTime).toLocal();
-        startTime = DateFormat.jm().format(d);
+        startTime = TimeFormatter.formatTime12h(d, locale: l10n.localeName);
       }
       if (endTime.isNotEmpty) {
         final d = DateTime.parse(endTime).toLocal();
-        endTime = DateFormat.jm().format(d);
+        endTime = TimeFormatter.formatTime12h(d, locale: l10n.localeName);
       }
     } catch (_) {}
 
@@ -182,8 +180,7 @@ class SwapBoardTab extends ConsumerWidget {
             children: [
               Icon(LucideIcons.clock, size: 16, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6)),
               const SizedBox(width: 8),
-              Directionality(
-                textDirection: ui.TextDirection.ltr,
+              Flexible(
                 child: Text(
                   '$startTime - $endTime',
                   style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurface),

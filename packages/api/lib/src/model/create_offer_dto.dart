@@ -3,6 +3,7 @@
 //
 
 // ignore_for_file: unused_element
+import 'package:built_value/json_object.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
 
@@ -14,6 +15,7 @@ part 'create_offer_dto.g.dart';
 /// * [productId] 
 /// * [variantId] - Optional variant ID. If omitted, applies to product directly or all variants.
 /// * [vendorId] 
+/// * [verticalId] - Optional business type (VendorVertical) ID. When set, the offer appears at the top of that business type screen; when omitted/null, it appears on the Home screen.
 /// * [originalPrice] 
 /// * [offerPrice] 
 /// * [sortOrder] 
@@ -30,6 +32,10 @@ abstract class CreateOfferDto implements Built<CreateOfferDto, CreateOfferDtoBui
 
   @BuiltValueField(wireName: r'vendorId')
   String get vendorId;
+
+  /// Optional business type (VendorVertical) ID. When set, the offer appears at the top of that business type screen; when omitted/null, it appears on the Home screen.
+  @BuiltValueField(wireName: r'verticalId')
+  JsonObject? get verticalId;
 
   @BuiltValueField(wireName: r'originalPrice')
   num get originalPrice;
@@ -86,6 +92,13 @@ class _$CreateOfferDtoSerializer implements PrimitiveSerializer<CreateOfferDto> 
       object.vendorId,
       specifiedType: const FullType(String),
     );
+    if (object.verticalId != null) {
+      yield r'verticalId';
+      yield serializers.serialize(
+        object.verticalId,
+        specifiedType: const FullType.nullable(JsonObject),
+      );
+    }
     yield r'originalPrice';
     yield serializers.serialize(
       object.originalPrice,
@@ -160,6 +173,14 @@ class _$CreateOfferDtoSerializer implements PrimitiveSerializer<CreateOfferDto> 
             specifiedType: const FullType(String),
           ) as String;
           result.vendorId = valueDes;
+          break;
+        case r'verticalId':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(JsonObject),
+          ) as JsonObject?;
+          if (valueDes == null) continue;
+          result.verticalId = valueDes;
           break;
         case r'originalPrice':
           final valueDes = serializers.deserialize(

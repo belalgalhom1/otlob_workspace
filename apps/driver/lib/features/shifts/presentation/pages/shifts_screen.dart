@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' as ui show TextDirection;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -792,11 +791,11 @@ class _MyShiftsTabState extends ConsumerState<_MyShiftsTab> {
       }
       if (startTime.isNotEmpty) {
         final d = DateTime.parse(startTime).toLocal();
-        startTime = DateFormat.jm().format(d);
+        startTime = TimeFormatter.formatTime12h(d, locale: l10n.localeName);
       }
       if (endTime.isNotEmpty) {
         final d = DateTime.parse(endTime).toLocal();
-        endTime = DateFormat.jm().format(d);
+        endTime = TimeFormatter.formatTime12h(d, locale: l10n.localeName);
       }
     } catch (_) {}
 
@@ -998,8 +997,7 @@ class _MyShiftsTabState extends ConsumerState<_MyShiftsTab> {
                 ).colorScheme.onSurface.withValues(alpha: 0.6),
               ),
               const SizedBox(width: 8),
-              Directionality(
-                textDirection: ui.TextDirection.ltr,
+              Flexible(
                 child: Text(
                   '$startTime - $endTime',
                   style: TextStyle(

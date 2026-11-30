@@ -215,6 +215,12 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
                 final descAr = (p['descriptionAr'] ?? '').toString().toLowerCase();
                 final type = (p['type'] ?? '').toString().toLowerCase();
                 final discount = (p['discountValue'] ?? '').toString().toLowerCase();
+                final product = p['product'] as Map?;
+                final productName = (product?['name'] ?? '').toString().toLowerCase();
+                final productNameAr = (product?['nameAr'] ?? '').toString().toLowerCase();
+                final vendor = p['vendor'] as Map?;
+                final vendorName = (vendor?['storeName'] ?? '').toString().toLowerCase();
+                final vendorNameAr = (vendor?['storeNameAr'] ?? '').toString().toLowerCase();
                 final vertical = p['vertical'] as Map?;
                 final verticalName = (vertical?['name'] ?? '').toString().toLowerCase();
                 final verticalNameAr = (vertical?['nameAr'] ?? '').toString().toLowerCase();
@@ -224,6 +230,10 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
                     descAr.contains(_searchQuery) ||
                     type.contains(_searchQuery) ||
                     discount.contains(_searchQuery) ||
+                    productName.contains(_searchQuery) ||
+                    productNameAr.contains(_searchQuery) ||
+                    vendorName.contains(_searchQuery) ||
+                    vendorNameAr.contains(_searchQuery) ||
                     verticalName.contains(_searchQuery) ||
                     verticalNameAr.contains(_searchQuery);
               }).toList();
@@ -468,7 +478,7 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
                       ),
                       if (isOffer && variantName != null && variantName.toString().isNotEmpty)
                         _buildBadge(variantName.toString().toUpperCase(), Colors.purple),
-                      if (!isOffer) ...[
+                      if (isOffer) ...[
                         () {
                           final vertical = promo['vertical'] as Map?;
                           final verticalLabel = vertical != null
@@ -643,8 +653,6 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
         String? id;
 
         if (promotion != null) {
-          final previousVerticalId = promotion['verticalId']?.toString();
-          final nextVerticalId = result['verticalId']?.toString();
           final dto = UpdatePromotionDto((b) {
             if (result['title'] != null && result['title'].toString().isNotEmpty) b.title = result['title'];
             if (result['titleAr'] != null && result['titleAr'].toString().isNotEmpty) b.titleAr = result['titleAr'];
@@ -660,9 +668,6 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
             }
             if (result['vendorId'] != null) b.vendorId = result['vendorId'];
             if (result['productId'] != null) b.productId = result['productId'];
-            if (nextVerticalId != null && nextVerticalId.isNotEmpty) {
-              b.verticalId = JsonObject(nextVerticalId);
-            }
             if (result['externalUrl'] != null) b.externalUrl = result['externalUrl'];
             if (result['isActive'] != null) b.isActive = result['isActive'];
             if (result['sortOrder'] != null) b.sortOrder = result['sortOrder'];
@@ -673,14 +678,6 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
           final responseData = await ref
               .read(adminVendorsRepositoryProvider)
               .updatePromotion(promoId, dto);
-          // built_value omits null fields on serialization, so send an explicit
-          // null PATCH only when clearing an existing business-type placement.
-          if (previousVerticalId != null &&
-              (nextVerticalId == null || nextVerticalId.isEmpty)) {
-            await ref
-                .read(adminVendorsRepositoryProvider)
-                .updatePromotionVertical(promoId, null);
-          }
           success = responseData != null;
           id = promoId;
         } else {
@@ -750,29 +747,60 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
 
     if (result != null && context.mounted) {
       try {
+        final nextVerticalId = result['verticalId']?.toString();
         if (offer != null) {
-          await ref
-              .read(adminOffersRepositoryProvider)
-              .offersUpdate(id: offer['id'] ?? offer['_id'], updateOfferDto: UpdateOfferDto((b) => b
-                ..variantId = result['variantId']
-                ..originalPrice = result['originalPrice']
-                ..offerPrice = result['offerPrice']
-                ..sortOrder = result['sortOrder']
-                ..isActive = result['isActive']
-                ..startDate = result['startDate'] != null ? DateTime.parse(result['startDate']) : null
-                ..endDate = result['endDate'] != null ? DateTime.parse(result['endDate']) : null
-              ));
+          final offerId = (offer['id'] ?? offer['_id']).toString();
+          final previousVerticalId =
+              offer['verticalId']?.toString() ??
+              offer['vertical']?['id']?.toString();
+          await ref.read(adminOffersRepositoryProvider).offersUpdate(
+            id: offerId,
+            updateOfferDto: UpdateOfferDto((b) {
+              b.variantId = result['variantId'];
+              if (nextVerticalId != null && nextVerticalId.isNotEmpty) {
+                b.verticalId = JsonObject(nextVerticalId);
+              }
+              b.originalPrice = result['originalPrice'];
+              b.offerPrice = result['offerPrice'];
+              b.sortOrder = result['sortOrder'];
+              b.isActive = result['isActive'];
+              b.startDate = result['startDate'] != null
+                  ? DateTime.parse(result['startDate'])
+                  : null;
+              b.endDate = result['endDate'] != null
+                  ? DateTime.parse(result['endDate'])
+                  : null;
+            }),
+          );
+          // built_value omits null fields on serialization, so send an explicit
+          // null PATCH only when clearing an existing business-type placement.
+          if (previousVerticalId != null &&
+              previousVerticalId.isNotEmpty &&
+              (nextVerticalId == null || nextVerticalId.isEmpty)) {
+            await ref
+                .read(adminOffersRepositoryProvider)
+                .updateOfferVertical(offerId, null);
+          }
         } else {
-          await ref.read(adminOffersRepositoryProvider).createOffer(CreateOfferDto((b) => b
-            ..productId = result['productId'] ?? ''
-            ..variantId = result['variantId']
-            ..vendorId = result['vendorId'] ?? ''
-            ..originalPrice = result['originalPrice'] ?? 0
-            ..offerPrice = result['offerPrice'] ?? 0
-            ..sortOrder = result['sortOrder'] ?? 0
-            ..startDate = result['startDate'] != null ? DateTime.parse(result['startDate']) : null
-            ..endDate = result['endDate'] != null ? DateTime.parse(result['endDate']) : null
-          ));
+          await ref.read(adminOffersRepositoryProvider).createOffer(
+            CreateOfferDto((b) {
+              b.productId = result['productId'] ?? '';
+              b.variantId = result['variantId'];
+              b.vendorId = result['vendorId'] ?? '';
+              if (nextVerticalId != null && nextVerticalId.isNotEmpty) {
+                b.verticalId = JsonObject(nextVerticalId);
+              }
+              b.originalPrice = result['originalPrice'] ?? 0;
+              b.offerPrice = result['offerPrice'] ?? 0;
+              b.sortOrder = result['sortOrder'] ?? 0;
+              b.startDate = result['startDate'] != null
+                  ? DateTime.parse(result['startDate'])
+                  : null;
+              b.endDate = result['endDate'] != null
+                  ? DateTime.parse(result['endDate'])
+                  : null;
+            }),
+          );
         }
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

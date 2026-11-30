@@ -1131,6 +1131,7 @@ export class DriverAssistService {
           (rawSettings as { driverShiftsEnabled?: boolean } | null)
             ?.driverShiftsEnabled,
           orderContext.orderType,
+          candidate.vehicleType,
         ) &&
         typeof this.prisma.driverShift?.findFirst === 'function'
       ) {

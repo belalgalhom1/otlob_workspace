@@ -16,7 +16,7 @@ import '../providers/discovery_search_controller.dart';
 import '../widgets/category_icon_image.dart';
 import '../widgets/vendor_card.dart';
 import '../widgets/vendor_card_helpers.dart';
-import '../widgets/vertical_promo_banners.dart';
+import '../widgets/vertical_offer_banners.dart';
 
 class AllVendorsScreen extends ConsumerStatefulWidget {
   final String type;
@@ -86,22 +86,22 @@ class _AllVendorsScreenState extends ConsumerState<AllVendorsScreen> {
                 }
               }
 
-              // Business-type-specific promotional banners
-              final verticalBanners = data.promotions.where((promo) {
-                final promoVerticalId =
-                    promo['verticalId']?.toString().trim() ?? '';
-                final promoVerticalSlug =
-                    promo['verticalSlug']?.toString().trim() ?? '';
+              // Business-type-specific featured offers (same design as Home Hot Deals, banner sized)
+              final verticalOffers = data.offers.where((offer) {
+                final offerVerticalId =
+                    offer['verticalId']?.toString().trim() ?? '';
+                final offerVerticalSlug =
+                    offer['verticalSlug']?.toString().trim() ?? '';
                 if (widget.type == 'all') {
-                  return promoVerticalId.isEmpty;
+                  return offerVerticalId.isEmpty;
                 }
                 if (currentVerticalId != null &&
                     currentVerticalId.isNotEmpty &&
-                    promoVerticalId == currentVerticalId) {
+                    offerVerticalId == currentVerticalId) {
                   return true;
                 }
-                if (promoVerticalSlug.isNotEmpty &&
-                    promoVerticalSlug == widget.type) {
+                if (offerVerticalSlug.isNotEmpty &&
+                    offerVerticalSlug == widget.type) {
                   return true;
                 }
                 return false;
@@ -135,11 +135,13 @@ class _AllVendorsScreenState extends ConsumerState<AllVendorsScreen> {
                       child: _buildSearchBar(s, isDark),
                     ),
                   ),
-                  if (_searchQuery.isEmpty && verticalBanners.isNotEmpty)
+                  if (_searchQuery.isEmpty && verticalOffers.isNotEmpty)
                     SliverToBoxAdapter(
-                      child: VerticalPromoBanners(
-                        banners: verticalBanners,
+                      child: VerticalOfferBanners(
+                        offers: verticalOffers,
                         vendors: allVendors,
+                        isDark: isDark,
+                        s: s,
                       ),
                     ),
                   SliverPadding(

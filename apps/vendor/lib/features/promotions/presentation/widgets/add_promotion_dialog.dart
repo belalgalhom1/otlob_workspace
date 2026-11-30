@@ -35,7 +35,6 @@ class _AddPromotionDialogState extends ConsumerState<AddPromotionDialog> {
   late bool _isActive;
   String? _selectedVendorId;
   String? _selectedProductId;
-  String? _selectedVerticalId;
 
   XFile? _imageFile;
   Uint8List? _imageFileBytes;
@@ -46,7 +45,6 @@ class _AddPromotionDialogState extends ConsumerState<AddPromotionDialog> {
 
   List<dynamic> _vendors = [];
   List<dynamic> _products = [];
-  List<dynamic> _verticals = [];
   bool _isLoadingProducts = false;
 
   @override
@@ -70,7 +68,6 @@ class _AddPromotionDialogState extends ConsumerState<AddPromotionDialog> {
     _isActive = p?['isActive'] ?? true;
     _selectedVendorId = p?['vendorId'];
     _selectedProductId = p?['productId'];
-    _selectedVerticalId = p?['verticalId']?.toString();
 
     if (p?['startDate'] != null) {
       _startDate = DateTime.tryParse(p['startDate'].toString());
@@ -80,7 +77,6 @@ class _AddPromotionDialogState extends ConsumerState<AddPromotionDialog> {
     }
 
     _fetchVendors();
-    _fetchVerticals();
   }
 
   @override
@@ -113,24 +109,6 @@ class _AddPromotionDialogState extends ConsumerState<AddPromotionDialog> {
       }
     } catch (e) {
       debugPrint('AddPromotionDialog fetchVendors Error: $e');
-    }
-  }
-
-  Future<void> _fetchVerticals() async {
-    try {
-      final result = await ref
-          .read(adminVerticalsRepositoryProvider)
-          .verticalsFindAll();
-      if (mounted) {
-        final list = result is List
-            ? result
-            : (result is Map ? (result['data'] ?? []) : []);
-        setState(() {
-          _verticals = List<dynamic>.from(list as Iterable);
-        });
-      }
-    } catch (e) {
-      debugPrint('AddPromotionDialog fetchVerticals Error: $e');
     }
   }
 
@@ -197,22 +175,14 @@ class _AddPromotionDialogState extends ConsumerState<AddPromotionDialog> {
             AppFieldLabel(label: l10n.promotionType, isRequired: true),
             _buildTypeDropdown(l10n),
 
-            const SizedBox(height: 16),
-            AppFieldLabel(
-              label: Localizations.localeOf(context).languageCode == 'ar'
-                  ? 'مكان العرض (نوع العمل)'
-                  : 'Display Placement (Business Type)',
-            ),
-            _buildVerticalDropdown(),
-
             if (_type == 'VENDOR' || _type == 'PRODUCT') ...[
               const SizedBox(height: 16),
               AppFieldLabel(label: l10n.selectVendor, isRequired: true),
-              _buildVendorDropdown(l10n),
+              _buildVendorSelector(l10n),
               if (_type == 'PRODUCT' && _selectedVendorId != null) ...[
                 const SizedBox(height: 16),
                 AppFieldLabel(label: l10n.selectProduct, isRequired: true),
-                _buildProductDropdown(l10n),
+                _buildProductSelector(l10n),
               ],
             ],
 
@@ -481,97 +451,49 @@ class _AddPromotionDialogState extends ConsumerState<AddPromotionDialog> {
     );
   }
 
-  Widget _buildVerticalDropdown() {
-    final theme = Theme.of(context);
+  Widget _buildVendorSelector(AppLocalizations l10n) {
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
-    final validVerticalIds = _verticals
-        .map((v) => v['id']?.toString())
-        .whereType<String>()
-        .toSet();
-    final safeValue =
-        (_selectedVerticalId != null && validVerticalIds.contains(_selectedVerticalId))
-            ? _selectedVerticalId
-            : null;
-
-    return DropdownButtonFormField<String?>(
-      initialValue: safeValue,
-      isExpanded: true,
-      dropdownColor: AppDialogStyles.dropdownColor(context),
-      style: theme.textTheme.bodyMedium?.copyWith(
-        fontSize: 14,
-        color: theme.colorScheme.onSurface,
-      ),
-      decoration: AppDialogStyles.inputDecoration(
-        context,
-        icon: LucideIcons.layoutGrid,
-      ),
-      items: [
-        DropdownMenuItem<String?>(
-          value: null,
-          child: Text(
-            isAr ? 'الصفحة الرئيسية (عام)' : 'Home Screen (General)',
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        ..._verticals.map((v) {
-          final id = v['id']?.toString();
-          final label = isAr
-              ? (v['nameAr']?.toString().trim().isNotEmpty == true
-                  ? v['nameAr'].toString()
-                  : (v['name'] ?? '').toString())
-              : (v['name'] ?? v['nameAr'] ?? '').toString();
-          return DropdownMenuItem<String?>(
-            value: id,
-            child: Text(
-              label,
-              overflow: TextOverflow.ellipsis,
-            ),
-          );
-        }),
-      ],
-      onChanged: (v) => setState(() => _selectedVerticalId = v),
-    );
-  }
-
-  Widget _buildVendorDropdown(AppLocalizations l10n) {
-    final theme = Theme.of(context);
-    return DropdownButtonFormField<String>(
-      initialValue: _selectedVendorId,
-      isExpanded: true,
-      dropdownColor: AppDialogStyles.dropdownColor(context),
-      style: theme.textTheme.bodyMedium?.copyWith(
-        fontSize: 14,
-        color: theme.colorScheme.onSurface,
-      ),
-      decoration: AppDialogStyles.inputDecoration(
-        context,
-        hintText: l10n.selectVendor,
+    final items = _vendors.map((v) {
+      final id = v['id']?.toString();
+      final nameEn = (v['storeName'] ?? '').toString().trim();
+      final nameAr = (v['storeNameAr'] ?? '').toString().trim();
+      final primary = isAr
+          ? (nameAr.isNotEmpty ? nameAr : nameEn)
+          : (nameEn.isNotEmpty ? nameEn : nameAr);
+      final secondary = isAr
+          ? (nameEn.isNotEmpty && nameEn != primary ? nameEn : null)
+          : (nameAr.isNotEmpty && nameAr != primary ? nameAr : null);
+      return AppSearchableSelectItem<String?>(
+        value: id,
+        label: primary,
+        subtitle: secondary,
         icon: LucideIcons.store,
-      ),
-      items: _vendors
-          .map(
-            (v) => DropdownMenuItem<String>(
-              value: v['id'],
-              child: Text(
-                v['storeName'] ?? '',
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          )
-          .toList(),
-      validator: (v) => v == null ? l10n.fieldRequired : null,
+        searchTerms: [nameEn, nameAr],
+      );
+    }).toList();
+
+    return AppSearchableSelectField<String?>(
+      key: const ValueKey('promotion_vendor_selector'),
+      value: _selectedVendorId,
+      items: items,
+      hintText: l10n.selectVendor,
+      dialogTitle: l10n.selectVendor,
+      searchHintText: isAr ? 'ابحث عن المتجر...' : 'Search store...',
+      emptyResultsText: isAr ? 'لا توجد متاجر مطابقة' : 'No matching stores',
+      icon: LucideIcons.store,
+      validator: (v) => (v == null || v.isEmpty) ? l10n.fieldRequired : null,
       onChanged: (v) {
         setState(() {
           _selectedVendorId = v;
           _selectedProductId = null;
         });
-        if (v != null && _type == 'PRODUCT') _fetchProducts(v);
+        if (v != null && v.isNotEmpty && _type == 'PRODUCT') _fetchProducts(v);
       },
     );
   }
 
-  Widget _buildProductDropdown(AppLocalizations l10n) {
-    final theme = Theme.of(context);
+  Widget _buildProductSelector(AppLocalizations l10n) {
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
     if (_isLoadingProducts) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 12),
@@ -582,28 +504,35 @@ class _AddPromotionDialogState extends ConsumerState<AddPromotionDialog> {
       return AppDialogErrorBanner(message: l10n.noProductsFound);
     }
 
-    return DropdownButtonFormField<String>(
-      initialValue: _selectedProductId,
-      isExpanded: true,
-      dropdownColor: AppDialogStyles.dropdownColor(context),
-      style: theme.textTheme.bodyMedium?.copyWith(
-        fontSize: 14,
-        color: theme.colorScheme.onSurface,
-      ),
-      decoration: AppDialogStyles.inputDecoration(
-        context,
-        hintText: l10n.selectProduct,
+    final items = _products.map((p) {
+      final id = p['id']?.toString();
+      final nameEn = (p['name'] ?? '').toString().trim();
+      final nameAr = (p['nameAr'] ?? '').toString().trim();
+      final primary = isAr
+          ? (nameAr.isNotEmpty ? nameAr : nameEn)
+          : (nameEn.isNotEmpty ? nameEn : nameAr);
+      final secondary = isAr
+          ? (nameEn.isNotEmpty && nameEn != primary ? nameEn : null)
+          : (nameAr.isNotEmpty && nameAr != primary ? nameAr : null);
+      return AppSearchableSelectItem<String?>(
+        value: id,
+        label: primary,
+        subtitle: secondary,
         icon: LucideIcons.package,
-      ),
-      items: _products
-          .map(
-            (p) => DropdownMenuItem<String>(
-              value: p['id'],
-              child: Text(p['name'] ?? '', overflow: TextOverflow.ellipsis),
-            ),
-          )
-          .toList(),
-      validator: (v) => v == null ? l10n.fieldRequired : null,
+        searchTerms: [nameEn, nameAr],
+      );
+    }).toList();
+
+    return AppSearchableSelectField<String?>(
+      key: const ValueKey('promotion_product_selector'),
+      value: _selectedProductId,
+      items: items,
+      hintText: l10n.selectProduct,
+      dialogTitle: l10n.selectProduct,
+      searchHintText: isAr ? 'ابحث عن المنتج...' : 'Search product...',
+      emptyResultsText: isAr ? 'لا توجد منتجات مطابقة' : 'No matching products',
+      icon: LucideIcons.package,
+      validator: (v) => (v == null || v.isEmpty) ? l10n.fieldRequired : null,
       onChanged: (v) => setState(() => _selectedProductId = v),
     );
   }
@@ -737,7 +666,6 @@ class _AddPromotionDialogState extends ConsumerState<AddPromotionDialog> {
             ? null
             : _descriptionArController.text.trim(),
         'type': _type,
-        'verticalId': _selectedVerticalId,
         'vendorId':
             (_type == 'VENDOR' || _type == 'PRODUCT') ? _selectedVendorId : null,
         'productId': _type == 'PRODUCT' ? _selectedProductId : null,

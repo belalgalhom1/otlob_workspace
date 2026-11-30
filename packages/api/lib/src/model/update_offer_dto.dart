@@ -3,6 +3,7 @@
 //
 
 // ignore_for_file: unused_element
+import 'package:built_value/json_object.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
 
@@ -12,6 +13,7 @@ part 'update_offer_dto.g.dart';
 ///
 /// Properties:
 /// * [variantId] - Optional variant ID
+/// * [verticalId] - Optional business type (VendorVertical) ID. Pass null to move offer back to Home screen.
 /// * [originalPrice] 
 /// * [offerPrice] 
 /// * [isActive] 
@@ -23,6 +25,10 @@ abstract class UpdateOfferDto implements Built<UpdateOfferDto, UpdateOfferDtoBui
   /// Optional variant ID
   @BuiltValueField(wireName: r'variantId')
   String? get variantId;
+
+  /// Optional business type (VendorVertical) ID. Pass null to move offer back to Home screen.
+  @BuiltValueField(wireName: r'verticalId')
+  JsonObject? get verticalId;
 
   @BuiltValueField(wireName: r'originalPrice')
   num? get originalPrice;
@@ -70,6 +76,13 @@ class _$UpdateOfferDtoSerializer implements PrimitiveSerializer<UpdateOfferDto> 
       yield serializers.serialize(
         object.variantId,
         specifiedType: const FullType(String),
+      );
+    }
+    if (object.verticalId != null) {
+      yield r'verticalId';
+      yield serializers.serialize(
+        object.verticalId,
+        specifiedType: const FullType.nullable(JsonObject),
       );
     }
     if (object.originalPrice != null) {
@@ -143,6 +156,14 @@ class _$UpdateOfferDtoSerializer implements PrimitiveSerializer<UpdateOfferDto> 
             specifiedType: const FullType(String),
           ) as String;
           result.variantId = valueDes;
+          break;
+        case r'verticalId':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(JsonObject),
+          ) as JsonObject?;
+          if (valueDes == null) continue;
+          result.verticalId = valueDes;
           break;
         case r'originalPrice':
           final valueDes = serializers.deserialize(

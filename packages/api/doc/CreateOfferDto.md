@@ -11,6 +11,7 @@ Name | Type | Description | Notes
 **productId** | **String** |  | 
 **variantId** | **String** | Optional variant ID. If omitted, applies to product directly or all variants. | [optional] 
 **vendorId** | **String** |  | 
+**verticalId** | [**JsonObject**](.md) | Optional business type (VendorVertical) ID. When set, the offer appears at the top of that business type screen; when omitted/null, it appears on the Home screen. | [optional] 
 **originalPrice** | **num** |  | 
 **offerPrice** | **num** |  | 
 **sortOrder** | **num** |  | [optional] 

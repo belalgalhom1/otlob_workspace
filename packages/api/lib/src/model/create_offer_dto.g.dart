@@ -14,6 +14,8 @@ class _$CreateOfferDto extends CreateOfferDto {
   @override
   final String vendorId;
   @override
+  final JsonObject? verticalId;
+  @override
   final num originalPrice;
   @override
   final num offerPrice;
@@ -31,6 +33,7 @@ class _$CreateOfferDto extends CreateOfferDto {
     required this.productId,
     this.variantId,
     required this.vendorId,
+    this.verticalId,
     required this.originalPrice,
     required this.offerPrice,
     this.sortOrder,
@@ -51,6 +54,7 @@ class _$CreateOfferDto extends CreateOfferDto {
         productId == other.productId &&
         variantId == other.variantId &&
         vendorId == other.vendorId &&
+        verticalId == other.verticalId &&
         originalPrice == other.originalPrice &&
         offerPrice == other.offerPrice &&
         sortOrder == other.sortOrder &&
@@ -64,6 +68,7 @@ class _$CreateOfferDto extends CreateOfferDto {
     _$hash = $jc(_$hash, productId.hashCode);
     _$hash = $jc(_$hash, variantId.hashCode);
     _$hash = $jc(_$hash, vendorId.hashCode);
+    _$hash = $jc(_$hash, verticalId.hashCode);
     _$hash = $jc(_$hash, originalPrice.hashCode);
     _$hash = $jc(_$hash, offerPrice.hashCode);
     _$hash = $jc(_$hash, sortOrder.hashCode);
@@ -79,6 +84,7 @@ class _$CreateOfferDto extends CreateOfferDto {
           ..add('productId', productId)
           ..add('variantId', variantId)
           ..add('vendorId', vendorId)
+          ..add('verticalId', verticalId)
           ..add('originalPrice', originalPrice)
           ..add('offerPrice', offerPrice)
           ..add('sortOrder', sortOrder)
@@ -103,6 +109,10 @@ class CreateOfferDtoBuilder
   String? _vendorId;
   String? get vendorId => _$this._vendorId;
   set vendorId(String? vendorId) => _$this._vendorId = vendorId;
+
+  JsonObject? _verticalId;
+  JsonObject? get verticalId => _$this._verticalId;
+  set verticalId(JsonObject? verticalId) => _$this._verticalId = verticalId;
 
   num? _originalPrice;
   num? get originalPrice => _$this._originalPrice;
@@ -135,6 +145,7 @@ class CreateOfferDtoBuilder
       _productId = $v.productId;
       _variantId = $v.variantId;
       _vendorId = $v.vendorId;
+      _verticalId = $v.verticalId;
       _originalPrice = $v.originalPrice;
       _offerPrice = $v.offerPrice;
       _sortOrder = $v.sortOrder;
@@ -173,6 +184,7 @@ class CreateOfferDtoBuilder
             r'CreateOfferDto',
             'vendorId',
           ),
+          verticalId: verticalId,
           originalPrice: BuiltValueNullFieldError.checkNotNull(
             originalPrice,
             r'CreateOfferDto',

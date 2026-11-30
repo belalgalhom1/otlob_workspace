@@ -452,6 +452,7 @@ export class DispatchLifecycleService {
     const requireActiveShift = requiresActiveShiftForOrderType(
       settings.driverShiftsEnabled,
       dispatchData.type,
+      dispatchData.requestedVehicleType,
     );
     const candidateIds = Array.from(
       new Set(unresponded.map((c) => c.driverId)),
@@ -579,9 +580,14 @@ export class DispatchLifecycleService {
             ) &&
             (!dispatchData.requestedVehicleType ||
               driver.vehicleType === dispatchData.requestedVehicleType)));
+      const candidateRequiresActiveShift = requiresActiveShiftForOrderType(
+        settings.driverShiftsEnabled,
+        dispatchData.type,
+        driver?.vehicleType ?? dispatchData.requestedVehicleType,
+      );
       const shiftEligible =
         (!candidate.driverShiftId || activeShiftIds.has(candidate.driverShiftId)) &&
-        (!requireActiveShift || driversWithActiveShift.has(candidate.driverId));
+        (!candidateRequiresActiveShift || driversWithActiveShift.has(candidate.driverId));
 
       if (statusEligible && vehicleEligible && canTakeAnotherOrder && shiftEligible) {
         expired.push(candidate);

@@ -98,15 +98,39 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
         final offer = widget.offers[index % widget.offers.length];
         return Padding(
           padding: EdgeInsetsDirectional.only(end: isMultiple ? 10 : 0),
-          child: _buildOfferCard(context, offer, palette),
+          child: OfferDealCard(
+            offer: offer,
+            palette: palette,
+            s: widget.s,
+            allVendors: widget.allVendors,
+          ),
         );
       },
     );
   }
+}
+
+/// Reusable Hot Deals / Business-Type Offer card displaying product image,
+/// red offer badge, store name + rating, product title, independent live
+/// countdown, offer & original prices, discount percentage badge, and Order CTA.
+class OfferDealCard extends StatelessWidget {
+  final Map<String, dynamic> offer;
+  final HomePalette palette;
+  final AppStrings s;
+  final List<Map<String, dynamic>> allVendors;
+  final bool bannerStyle;
+
+  const OfferDealCard({
+    super.key,
+    required this.offer,
+    required this.palette,
+    required this.s,
+    required this.allVendors,
+    this.bannerStyle = false,
+  });
 
   void _openOfferVendor(
     BuildContext context,
-    Map<String, dynamic> offer,
     String? vendorId,
     String vendorName,
   ) {
@@ -122,12 +146,9 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
     );
   }
 
-  Widget _buildOfferCard(
-    BuildContext context,
-    Map<String, dynamic> offer,
-    HomePalette palette,
-  ) {
-    final isAr = widget.s.isArabic;
+  @override
+  Widget build(BuildContext context) {
+    final isAr = s.isArabic;
 
     final productName =
         (isAr &&
@@ -170,7 +191,7 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
         _toDouble(offer['productComparePrice']);
 
     final vendorId = offer['vendorId']?.toString();
-    final vendorObj = widget.allVendors
+    final vendorObj = allVendors
         .where((v) => v['id']?.toString() == vendorId)
         .firstOrNull;
     final double? vendorRating = vendorObj != null
@@ -186,10 +207,18 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
         '${vendorId ?? ''}_${offer['productId'] ?? ''}_${offer['variantId'] ?? ''}';
     final endDate = _parseDate(offer['endDate']);
 
+    final double cardPadding = bannerStyle ? 11.0 : 7.0;
+    final double imageWidth = bannerStyle ? 134.0 : 106.0;
+    final double gapWidth = bannerStyle ? 12.0 : 10.0;
+    final double titleFontSize = bannerStyle ? 15.5 : 14.5;
+    final double priceFontSize = bannerStyle ? 16.0 : 15.0;
+    final double ctaHPad = bannerStyle ? 15.0 : 13.0;
+    final double ctaVPad = bannerStyle ? 6.0 : 4.5;
+
     return GestureDetector(
-      onTap: () => _openOfferVendor(context, offer, vendorId, vendorName),
+      onTap: () => _openOfferVendor(context, vendorId, vendorName),
       child: Container(
-        padding: const EdgeInsets.all(7),
+        padding: EdgeInsets.all(cardPadding),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
           gradient: LinearGradient(
@@ -204,8 +233,8 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
           boxShadow: [
             BoxShadow(
               color: palette.cardShadowColor,
-              blurRadius: 12,
-              offset: const Offset(0, 4),
+              blurRadius: bannerStyle ? 14 : 12,
+              offset: Offset(0, bannerStyle ? 5 : 4),
             ),
           ],
         ),
@@ -217,7 +246,7 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
               // Product Image Container (Start / Right in RTL): clean & unobstructed
               SizedBox(
                 key: ValueKey('offer_product_image_$offerId'),
-                width: 106,
+                width: imageWidth,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: Stack(
@@ -228,7 +257,7 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
                           imageUrl: imageUrl,
                           mode: BackgroundRemovalMode.autoUniform,
                           fit: BoxFit.contain,
-                          maxCacheDimension: 300,
+                          maxCacheDimension: 320,
                           placeholderBuilder: (_) => const Center(
                             child: SizedBox(
                               width: 18,
@@ -285,7 +314,7 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
                               ),
                               const SizedBox(width: 2),
                               Text(
-                                widget.s.offerBadge,
+                                s.offerBadge,
                                 style: HomeDesignTokens.text(
                                   size: 10.5,
                                   weight: FontWeight.w900,
@@ -302,7 +331,7 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
                 ),
               ),
 
-              const SizedBox(width: 10),
+              SizedBox(width: gapWidth),
 
               // Details Column (End / Left in RTL): fills card height cleanly, space-between
               Expanded(
@@ -324,7 +353,7 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: HomeDesignTokens.text(
-                                  size: 12.0,
+                                  size: bannerStyle ? 12.5 : 12.0,
                                   weight: FontWeight.w800,
                                   color: palette.textMuted,
                                   height: 1.15,
@@ -337,26 +366,26 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
                             ],
                           ],
                         ),
-                        const SizedBox(height: 2),
+                        SizedBox(height: bannerStyle ? 3.5 : 2),
                         Text(
                           displayTitle,
                           key: ValueKey('offer_product_title_$offerId'),
-                          maxLines: 1,
+                          maxLines: bannerStyle ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
                           style: HomeDesignTokens.text(
-                            size: 14.5,
+                            size: titleFontSize,
                             weight: FontWeight.w900,
                             color: palette.textPrimary,
                             height: 1.18,
                           ),
                         ),
                         if (endDate != null) ...[
-                          const SizedBox(height: 3.5),
+                          SizedBox(height: bannerStyle ? 5.0 : 3.5),
                           OfferCountdownBadge(
                             key: ValueKey('offer_countdown_$offerId'),
                             endDate: endDate,
                             palette: palette,
-                            s: widget.s,
+                            s: s,
                           ),
                         ],
                       ],
@@ -377,9 +406,9 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
                               children: [
                                 if (offerPrice != null)
                                   Text(
-                                    '${offerPrice.toStringAsFixed(0)} ${widget.s.egp.trim()}',
+                                    '${offerPrice.toStringAsFixed(0)} ${s.egp.trim()}',
                                     style: HomeDesignTokens.numeric(
-                                      size: 15.0,
+                                      size: priceFontSize,
                                       weight: FontWeight.w900,
                                       color: palette.textPrimary,
                                       height: 1.0,
@@ -390,7 +419,7 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
                                   Text(
                                     originalPrice.toStringAsFixed(0),
                                     style: HomeDesignTokens.numeric(
-                                      size: 12.0,
+                                      size: bannerStyle ? 12.5 : 12.0,
                                       weight: FontWeight.w600,
                                       color: palette.textMuted,
                                       height: 1.0,
@@ -416,15 +445,14 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
                           child: InkWell(
                             onTap: () => _openOfferVendor(
                               context,
-                              offer,
                               vendorId,
                               vendorName,
                             ),
                             borderRadius: BorderRadius.circular(8),
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 13,
-                                vertical: 4.5,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: ctaHPad,
+                                vertical: ctaVPad,
                               ),
                               child: Text(
                                 isAr ? 'اطلب' : 'Order',
