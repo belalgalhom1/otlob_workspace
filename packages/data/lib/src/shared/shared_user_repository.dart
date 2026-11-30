@@ -28,6 +28,13 @@ class SharedUserRepository {
     return ResponseParser.parse(response);
   }
 
+  Future<dynamic> setPassword(String newPassword) async {
+    final response = await _api.usersControllerSetPassword(
+      setPasswordDto: SetPasswordDto((b) => b..newPassword = newPassword),
+    );
+    return ResponseParser.parse(response);
+  }
+
   Future<dynamic> uploadAvatar(MultipartFile file) async {
     final response = await _api.usersControllerUploadAvatar(file: file);
     return ResponseParser.parse(response);

@@ -109,11 +109,20 @@ export class UsersService {
         autoReplyMessage: true,
         createdAt: true,
         notificationSettings: true,
+        password: true,
+        accounts: {
+          select: { provider: true },
+        },
       },
     });
 
     if (!user) throw new NotFoundException(UserErrors.USER_NOT_FOUND);
-    return user;
+    const { password, accounts, ...safeUser } = user;
+    return {
+      ...safeUser,
+      hasPassword: Boolean(password),
+      linkedProviders: accounts.map((a) => a.provider),
+    };
   }
 
   async updateUser(userId: string, dto: UpdateUserDto) {
@@ -190,6 +199,36 @@ export class UsersService {
     }
 
     return { avatar: avatarUrl, message: CommonSuccess.RESOURCE_UPDATED };
+  }
+
+  async deleteAvatar(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        avatar: true,
+        driver: { select: { avatar: true } },
+      },
+    });
+    if (!user) throw new NotFoundException(UserErrors.USER_NOT_FOUND);
+
+    const urlsToDelete = new Set<string>();
+    if (user.avatar) urlsToDelete.add(user.avatar);
+    if (user.driver?.avatar) urlsToDelete.add(user.driver.avatar);
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { avatar: null },
+    });
+    await this.prisma.driver?.updateMany?.({
+      where: { userId },
+      data: { avatar: null },
+    });
+
+    for (const url of urlsToDelete) {
+      await this.storage.delete(url).catch(() => undefined);
+    }
+
+    return { avatar: null, message: CommonSuccess.RESOURCE_UPDATED };
   }
 
   async changeEmail(userId: string, dto: ChangeEmailDto) {

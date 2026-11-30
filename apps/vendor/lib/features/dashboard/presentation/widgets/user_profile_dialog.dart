@@ -34,6 +34,8 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
   bool _isLoading = true;
   bool _isSaving = false;
   bool _isUploadingAvatar = false;
+  bool _hasPassword = true;
+  List<String> _linkedProviders = const [];
   String? _avatarUrl;
   String? _role;
   String? _errorMessage;
@@ -67,6 +69,15 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
           _phoneController.text = data['phone']?.toString() ?? '';
           _avatarUrl = data['avatar']?.toString();
           _role = data['role']?.toString();
+          if (data['hasPassword'] is bool) {
+            _hasPassword = data['hasPassword'] as bool;
+          }
+          if (data['linkedProviders'] is Iterable) {
+            _linkedProviders = (data['linkedProviders'] as Iterable)
+                .map((p) => p.toString().trim().toUpperCase())
+                .where((p) => p.isNotEmpty)
+                .toList();
+          }
           _isLoading = false;
         });
       }
@@ -226,6 +237,7 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
     showDialog(
       context: context,
       builder: (dialogCtx) => ChangePasswordDialog(
+        errorFormatter: ErrorUtils.translate,
         onSubmit: (currentPassword, newPassword) async {
           final userRepo = ref.read(sharedUserRepositoryProvider);
           await userRepo.changePassword(currentPassword, newPassword);
@@ -237,6 +249,89 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
                 backgroundColor: AppColors.success,
               ),
             );
+          }
+        },
+      ),
+    );
+  }
+
+  void _showSetPassword() {
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => SetPasswordDialog(
+        errorFormatter: ErrorUtils.translate,
+        onSubmit: (newPassword) async {
+          await ref.read(sharedUserRepositoryProvider).setPassword(newPassword);
+          if (mounted) {
+            setState(() => _hasPassword = true);
+          }
+          if (dialogCtx.mounted) {
+            final isAr = Localizations.localeOf(dialogCtx).languageCode == 'ar';
+            ScaffoldMessenger.of(dialogCtx).showSnackBar(
+              SnackBar(
+                content: Text(
+                  isAr
+                      ? 'تم تعيين كلمة المرور بنجاح'
+                      : 'Password set successfully',
+                ),
+                backgroundColor: AppColors.success,
+              ),
+            );
+          }
+        },
+      ),
+    );
+  }
+
+  void _showLinkedAccounts() {
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => LinkedAccountsDialog(
+        initialLinkedProviders: _linkedProviders,
+        initialHasPassword: _hasPassword,
+        userEmail: _emailController.text.trim(),
+        errorFormatter: ErrorUtils.translate,
+        onLinkProvider: (provider) async {
+          final normalized = provider.trim().toUpperCase();
+          if (normalized != 'GOOGLE') {
+            throw Exception('auth.error.unsupported_social_provider');
+          }
+          final idToken = await GoogleSignInService.getIdToken();
+          final dto = SocialLoginDto(
+            (b) => b
+              ..provider = SocialLoginDtoProviderEnum.GOOGLE
+              ..idToken = idToken
+              ..app = SocialLoginDtoAppEnum.vendor,
+          );
+          await ref.read(sharedAuthRepositoryProvider).linkSocialAccount(dto);
+          if (mounted) {
+            setState(() {
+              _linkedProviders = {..._linkedProviders, normalized}.toList();
+            });
+          }
+          await _fetchProfile();
+        },
+        onUnlinkProvider: (provider) async {
+          final normalized = provider.trim().toUpperCase();
+          await ref
+              .read(sharedAuthRepositoryProvider)
+              .unlinkSocialAccount(normalized);
+          if (normalized == 'GOOGLE') {
+            await GoogleSignInService.signOut();
+          }
+          if (mounted) {
+            setState(() {
+              _linkedProviders = _linkedProviders
+                  .where((p) => p.toUpperCase() != normalized)
+                  .toList();
+            });
+          }
+          await _fetchProfile();
+        },
+        onSetPassword: (newPassword) async {
+          await ref.read(sharedUserRepositoryProvider).setPassword(newPassword);
+          if (mounted) {
+            setState(() => _hasPassword = true);
           }
         },
       ),
@@ -426,10 +521,39 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
                         ),
                         const SizedBox(height: 10),
                         OutlinedButton.icon(
-                          onPressed: _isSaving ? null : _showChangePassword,
+                          onPressed: _isSaving
+                              ? null
+                              : (_hasPassword
+                                    ? _showChangePassword
+                                    : _showSetPassword),
                           icon: const Icon(LucideIcons.keyRound, size: 16),
                           label: Text(
-                            isAr ? 'تغيير كلمة المرور' : 'Change Password',
+                            _hasPassword
+                                ? (isAr ? 'تغيير كلمة المرور' : 'Change Password')
+                                : (isAr ? 'تعيين كلمة مرور' : 'Set Password'),
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(44),
+                            foregroundColor: theme.colorScheme.onSurface,
+                            side: BorderSide(
+                              color: AppDialogStyles.borderColor(context),
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: _isSaving ? null : _showLinkedAccounts,
+                          icon: const Icon(LucideIcons.link2, size: 16),
+                          label: Text(
+                            _linkedProviders.isEmpty
+                                ? (isAr ? 'الحسابات المرتبطة' : 'Linked Accounts')
+                                : (isAr
+                                      ? 'الحسابات المرتبطة (${_linkedProviders.map((p) => p == 'GOOGLE' ? 'Google' : (p == 'APPLE' ? 'Apple' : p)).join(' • ')})'
+                                      : 'Linked Accounts (${_linkedProviders.map((p) => p == 'GOOGLE' ? 'Google' : (p == 'APPLE' ? 'Apple' : p)).join(' • ')})'),
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                           style: OutlinedButton.styleFrom(

@@ -3,10 +3,11 @@ import 'package:image_picker/image_picker.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:data/providers.dart';
 import 'package:api/api.dart';
-import 'package:core/core.dart' hide tokenServiceProvider;
+import 'package:core/core.dart' hide TokenService, tokenServiceProvider;
 import '../../../../core/providers/app_settings_provider.dart';
 import '../../../../core/services/token_service.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
+import 'package:data/data.dart' show GoogleSignInService;
 import 'package:flutter/foundation.dart';
 
 part 'profile_controller.g.dart';
@@ -17,6 +18,8 @@ class ProfileState {
   final String phone;
   final String avatar;
   final bool isArabic;
+  final bool hasPassword;
+  final List<String> linkedProviders;
   final List<Map<String, dynamic>> addresses;
 
   const ProfileState({
@@ -25,6 +28,8 @@ class ProfileState {
     required this.phone,
     required this.avatar,
     required this.isArabic,
+    this.hasPassword = true,
+    this.linkedProviders = const [],
     this.addresses = const [],
   });
 
@@ -34,6 +39,8 @@ class ProfileState {
     String? phone,
     String? avatar,
     bool? isArabic,
+    bool? hasPassword,
+    List<String>? linkedProviders,
     List<Map<String, dynamic>>? addresses,
   }) {
     return ProfileState(
@@ -42,6 +49,8 @@ class ProfileState {
       phone: phone ?? this.phone,
       avatar: avatar ?? this.avatar,
       isArabic: isArabic ?? this.isArabic,
+      hasPassword: hasPassword ?? this.hasPassword,
+      linkedProviders: linkedProviders ?? this.linkedProviders,
       addresses: addresses ?? this.addresses,
     );
   }
@@ -61,6 +70,8 @@ class Profile extends _$Profile {
           email: '',
           phone: '',
           avatar: '',
+          hasPassword: true,
+          linkedProviders: const [],
           addresses: [],
         );
       }
@@ -73,6 +84,8 @@ class Profile extends _$Profile {
       phone: '',
       avatar: '',
       isArabic: settings.languageCode == 'ar',
+      hasPassword: true,
+      linkedProviders: const [],
       addresses: [],
     );
     
@@ -106,34 +119,7 @@ class Profile extends _$Profile {
     );
 
     // 2. Fetch latest from backend to ensure accuracy
-    try {
-      final data = await userRepo.getUser();
-      if (!ref.mounted || ref.read(authControllerProvider) != AuthStatus.authenticated) {
-        return;
-      }
-      final name = data['name'] ?? '';
-      final email = data['email'] ?? '';
-      final phone = data['phone'] ?? '';
-      final avatar = data['avatar'] ?? '';
-      
-      // Sync to local storage
-      await tokenService.saveUserName(name);
-      await tokenService.saveUserEmail(email);
-      await tokenService.saveUserPhone(phone);
-      await tokenService.saveUserAvatar(avatar);
-      if (!ref.mounted || ref.read(authControllerProvider) != AuthStatus.authenticated) {
-        return;
-      }
-
-      state = state.copyWith(
-        name: name, 
-        email: email, 
-        phone: phone,
-        avatar: avatar,
-      );
-    } catch (e) {
-      debugPrint('Failed to fetch profile: $e');
-    }
+    await _refreshUserFromBackend(userRepo, tokenService);
 
     // 3. Fetch addresses
     try {
@@ -147,6 +133,103 @@ class Profile extends _$Profile {
     } catch (e) {
       debugPrint('Failed to fetch addresses: $e');
     }
+  }
+
+  Future<void> _refreshUserFromBackend(
+    dynamic userRepo,
+    TokenService tokenService,
+  ) async {
+    try {
+      final raw = await userRepo.getUser();
+      if (!ref.mounted || ref.read(authControllerProvider) != AuthStatus.authenticated) {
+        return;
+      }
+      final Map<String, dynamic> data =
+          raw is Map && raw['data'] is Map
+              ? Map<String, dynamic>.from(raw['data'] as Map)
+              : (raw is Map ? Map<String, dynamic>.from(raw) : const {});
+
+      final name = data['name']?.toString() ?? '';
+      final email = data['email']?.toString() ?? '';
+      final phone = data['phone']?.toString() ?? '';
+      final avatar = data['avatar']?.toString() ?? '';
+      final hasPassword = data['hasPassword'] is bool
+          ? data['hasPassword'] as bool
+          : state.hasPassword;
+      final linkedProviders = data['linkedProviders'] is Iterable
+          ? (data['linkedProviders'] as Iterable)
+              .map((p) => p.toString().trim().toUpperCase())
+              .where((p) => p.isNotEmpty)
+              .toList()
+          : state.linkedProviders;
+
+      // Sync to local storage
+      await tokenService.saveUserName(name);
+      await tokenService.saveUserEmail(email);
+      await tokenService.saveUserPhone(phone);
+      await tokenService.saveUserAvatar(avatar);
+      if (!ref.mounted || ref.read(authControllerProvider) != AuthStatus.authenticated) {
+        return;
+      }
+
+      state = state.copyWith(
+        name: name,
+        email: email,
+        phone: phone,
+        avatar: avatar,
+        hasPassword: hasPassword,
+        linkedProviders: linkedProviders,
+      );
+    } catch (e) {
+      debugPrint('Failed to fetch profile: $e');
+    }
+  }
+
+  Future<void> refreshProfile() async {
+    if (ref.read(authControllerProvider) != AuthStatus.authenticated) return;
+    await _refreshUserFromBackend(
+      ref.read(sharedUserRepositoryProvider),
+      ref.read(tokenServiceProvider),
+    );
+  }
+
+  Future<void> linkSocialAccount(String provider) async {
+    final normalized = provider.trim().toUpperCase();
+    if (normalized != 'GOOGLE') {
+      throw Exception('auth.error.unsupported_social_provider');
+    }
+    final idToken = await GoogleSignInService.getIdToken();
+    final authRepo = ref.read(sharedAuthRepositoryProvider);
+    final dto = SocialLoginDto(
+      (b) => b
+        ..provider = SocialLoginDtoProviderEnum.GOOGLE
+        ..idToken = idToken
+        ..app = SocialLoginDtoAppEnum.customer,
+    );
+    await authRepo.linkSocialAccount(dto);
+    final updated = {...state.linkedProviders, normalized}.toList();
+    state = state.copyWith(linkedProviders: updated);
+    await refreshProfile();
+  }
+
+  Future<void> unlinkSocialAccount(String provider) async {
+    final normalized = provider.trim().toUpperCase();
+    final authRepo = ref.read(sharedAuthRepositoryProvider);
+    await authRepo.unlinkSocialAccount(normalized);
+    if (normalized == 'GOOGLE') {
+      await GoogleSignInService.signOut();
+    }
+    final updated = state.linkedProviders
+        .where((p) => p.toUpperCase() != normalized)
+        .toList();
+    state = state.copyWith(linkedProviders: updated);
+    await refreshProfile();
+  }
+
+  Future<void> setPassword(String newPassword) async {
+    final userRepo = ref.read(sharedUserRepositoryProvider);
+    await userRepo.setPassword(newPassword);
+    state = state.copyWith(hasPassword: true);
   }
 
   Future<void> updateProfileData({required String name, required String email, required String phone}) async {

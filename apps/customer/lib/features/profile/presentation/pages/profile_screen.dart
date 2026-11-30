@@ -30,6 +30,16 @@ class ProfileScreen extends ConsumerStatefulWidget {
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _isLoggingOut = false;
 
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(profileProvider.notifier).refreshProfile();
+      }
+    });
+  }
+
   void _navigateToLoginAfterLogout({
     required bool hasSeenOnboarding,
     required NavigationService navService,
@@ -172,8 +182,64 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         _buildNavTile(
                           context: context,
                           icon: Icons.lock_reset_rounded,
-                          title: s.isArabic ? 'تغيير كلمة المرور' : 'Change Password',
-                          onTap: () => _showChangePassword(context, ref, s),
+                          title: profileState.hasPassword
+                              ? (s.isArabic ? 'تغيير كلمة المرور' : 'Change Password')
+                              : (s.isArabic ? 'تعيين كلمة مرور' : 'Set Password'),
+                          onTap: () => profileState.hasPassword
+                              ? _showChangePassword(context, ref, s)
+                              : _showSetPassword(context, ref, s),
+                        ),
+                        _buildNavTile(
+                          context: context,
+                          icon: Icons.link_rounded,
+                          title: s.isArabic ? 'الحسابات المرتبطة' : 'Linked Accounts',
+                          trailing: profileState.linkedProviders.isNotEmpty
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.success
+                                            .withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        profileState.linkedProviders
+                                            .map((p) => p == 'GOOGLE'
+                                                ? 'Google'
+                                                : (p == 'APPLE' ? 'Apple' : p))
+                                            .join(' • '),
+                                        style: const TextStyle(
+                                          color: AppColors.success,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.all(4),
+                                      decoration: BoxDecoration(
+                                        color: Colors.grey.withValues(alpha: 0.1),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const AppAdaptiveChevron(
+                                        color: Colors.grey,
+                                        size: 20,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : null,
+                          onTap: () => _showLinkedAccounts(
+                            context,
+                            ref,
+                            profileState,
+                          ),
                         ),
                         _buildNavTile(
                           context: context,
@@ -801,6 +867,52 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             );
           }
         },
+      ),
+    );
+  }
+
+  void _showSetPassword(BuildContext context, WidgetRef ref, AppStrings s) {
+    showDialog(
+      context: context,
+      builder: (ctx) => SetPasswordDialog(
+        errorFormatter: ErrorUtils.translate,
+        onSubmit: (newPassword) async {
+          await ref.read(profileProvider.notifier).setPassword(newPassword);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  s.isArabic
+                      ? 'تم تعيين كلمة المرور بنجاح'
+                      : 'Password set successfully',
+                ),
+                backgroundColor: AppColors.success,
+              ),
+            );
+          }
+        },
+      ),
+    );
+  }
+
+  void _showLinkedAccounts(
+    BuildContext context,
+    WidgetRef ref,
+    ProfileState profileState,
+  ) {
+    showDialog(
+      context: context,
+      builder: (ctx) => LinkedAccountsDialog(
+        initialLinkedProviders: profileState.linkedProviders,
+        initialHasPassword: profileState.hasPassword,
+        userEmail: profileState.email,
+        errorFormatter: ErrorUtils.translate,
+        onLinkProvider: (provider) =>
+            ref.read(profileProvider.notifier).linkSocialAccount(provider),
+        onUnlinkProvider: (provider) =>
+            ref.read(profileProvider.notifier).unlinkSocialAccount(provider),
+        onSetPassword: (newPassword) =>
+            ref.read(profileProvider.notifier).setPassword(newPassword),
       ),
     );
   }

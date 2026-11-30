@@ -158,6 +158,20 @@ class SharedAuthRepository {
     return _persistAuthResponse(response);
   }
 
+  Future<dynamic> linkSocialAccount(SocialLoginDto socialLoginDto) async {
+    final response = await _api.authControllerLinkSocialAccount(
+      socialLoginDto: socialLoginDto,
+    );
+    return ResponseParser.parse(response);
+  }
+
+  Future<dynamic> unlinkSocialAccount(String provider) async {
+    final response = await _api.authControllerUnlinkSocialAccount(
+      provider: provider.toUpperCase(),
+    );
+    return ResponseParser.parse(response);
+  }
+
   Future<void> clearLocalSession() => _tokenService.clearSession();
 
   Future<void> logout({

@@ -77,6 +77,14 @@ export class UsersController {
   }
 
   @ApiStandardResponse()
+  @Delete('me/avatar')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Remove my avatar' })
+  deleteAvatar(@CurrentUser('sub') userId: string) {
+    return this.userService.deleteAvatar(userId);
+  }
+
+  @ApiStandardResponse()
   @Post('me/change-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Change my password' })
