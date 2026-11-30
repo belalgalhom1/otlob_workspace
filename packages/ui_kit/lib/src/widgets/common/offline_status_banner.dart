@@ -10,6 +10,7 @@ class OfflineStatusBanner extends StatefulWidget {
   final String? onlineMessage;
   final VoidCallback? onRetry;
   final bool useSafeArea;
+  final Widget? child;
 
   const OfflineStatusBanner({
     super.key,
@@ -18,6 +19,7 @@ class OfflineStatusBanner extends StatefulWidget {
     this.onlineMessage,
     this.onRetry,
     this.useSafeArea = true,
+    this.child,
   });
 
   @override
@@ -108,7 +110,9 @@ class _OfflineStatusBannerState extends State<OfflineStatusBanner>
 
     final text = _showBackOnlineBanner ? onlineText : offlineText;
 
-    return ClipRect(
+    final isBannerActive = !widget.isOnline || _showBackOnlineBanner;
+
+    final banner = ClipRect(
       child: SizeTransition(
         sizeFactor: _heightFactor,
         child: Material(
@@ -168,6 +172,23 @@ class _OfflineStatusBannerState extends State<OfflineStatusBanner>
           ),
         ),
       ),
+    );
+
+    if (widget.child == null) {
+      return banner;
+    }
+
+    return Column(
+      children: [
+        banner,
+        Expanded(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: isBannerActive && widget.useSafeArea,
+            child: widget.child!,
+          ),
+        ),
+      ],
     );
   }
 }

@@ -51,17 +51,9 @@ class App extends ConsumerWidget {
                 builder: (context, ref, _) {
                   final isOnlineAsync = ref.watch(isOnlineStreamProvider);
                   final isOnline = isOnlineAsync.asData?.value ?? true;
-                  return Column(
-                    children: [
-                      OfflineStatusBanner(isOnline: isOnline),
-                      Expanded(
-                        child: MediaQuery.removePadding(
-                          context: context,
-                          removeTop: !isOnline,
-                          child: child ?? const SizedBox.shrink(),
-                        ),
-                      ),
-                    ],
+                  return OfflineStatusBanner(
+                    isOnline: isOnline,
+                    child: child ?? const SizedBox.shrink(),
                   );
                 },
               ),

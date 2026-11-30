@@ -82,21 +82,29 @@ void main() {
       expect(find.text('لا يوجد اتصال بالإنترنت'), findsOneWidget);
     });
 
-    testWidgets('renders with Material ancestor and no underline when mounted in MaterialApp.builder', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          builder: (context, child) => Column(
-            children: [
-              const OfflineStatusBanner(isOnline: false),
-              Expanded(child: child ?? const SizedBox.shrink()),
-            ],
+    testWidgets('renders without underline and removes duplicate top padding during both Offline and Back Online states', (tester) async {
+      double? childTopPadding;
+
+      Widget buildApp(bool isOnline) => MediaQuery(
+        data: const MediaQueryData(padding: EdgeInsets.only(top: 44)),
+        child: MaterialApp(
+          builder: (context, child) => OfflineStatusBanner(
+            isOnline: isOnline,
+            child: child ?? const SizedBox.shrink(),
           ),
-          home: const Scaffold(body: SizedBox.shrink()),
+          home: Builder(
+            builder: (ctx) {
+              childTopPadding = MediaQuery.paddingOf(ctx).top;
+              return const Scaffold(body: SizedBox.shrink());
+            },
+          ),
         ),
       );
 
-      final textWidget = tester.widget<Text>(find.text('No Internet Connection'));
-      expect(textWidget.style?.decoration, TextDecoration.none);
+      await tester.pumpWidget(buildApp(false));
+
+      final offlineText = tester.widget<Text>(find.text('No Internet Connection'));
+      expect(offlineText.style?.decoration, TextDecoration.none);
       expect(
         find.ancestor(
           of: find.text('No Internet Connection'),
@@ -104,6 +112,27 @@ void main() {
         ),
         findsWidgets,
       );
+      expect(childTopPadding, 0.0);
+
+      // Transition to Back Online: banner stays visible for 2.2s, no underline, no top gap
+      await tester.pumpWidget(buildApp(true));
+      await tester.pump();
+
+      final backOnlineText = tester.widget<Text>(find.text('Back Online'));
+      expect(backOnlineText.style?.decoration, TextDecoration.none);
+      expect(
+        find.ancestor(
+          of: find.text('Back Online'),
+          matching: find.byType(Material),
+        ),
+        findsWidgets,
+      );
+      expect(childTopPadding, 0.0);
+
+      // After 2.2s + 300ms hide animation, top safe area padding is restored cleanly
+      await tester.pump(const Duration(milliseconds: 2300));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(childTopPadding, 44.0);
     });
   });
 }
