@@ -29,6 +29,8 @@ import {
   ConfirmPaymentDto,
   CancelOrderDto,
   OrderFeeEstimateDto,
+  QueryQuickReorderDto,
+  QuickReorderResponseDto,
 } from './dto/order.dto';
 import { RejectVendorFulfillmentDto } from './dto/vendor-decision.dto';
 import { PlaceMultiVendorOrderDto } from './dto/multi-vendor-order.dto';
@@ -173,6 +175,20 @@ export class OrdersController {
     @Query() dto: QueryOrdersDto,
   ) {
     return this.ordersService.getMyOrdersAsCustomer(actor, dto);
+  }
+
+  @ApiStandardResponse(QuickReorderResponseDto)
+  @Get('my/quick-reorder')
+  @Roles(Role.CUSTOMER, Role.SUPER_ADMIN)
+  @ApiOperation({
+    summary:
+      'Get frequently ordered, currently available items from past delivered orders for 1-tap quick reorder',
+  })
+  getQuickReorderItems(
+    @CurrentUser() actor: JwtAccessPayload,
+    @Query() dto: QueryQuickReorderDto,
+  ) {
+    return this.ordersService.getQuickReorderItems(actor, dto.limit ?? 12);
   }
 
   // ═══════════════════════════════════════════════════════════════════════════

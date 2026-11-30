@@ -447,3 +447,118 @@ export class CancelOrderDto {
   @IsOptional()
   responsibleDriverId?: string;
 }
+
+export class QueryQuickReorderDto {
+  @ApiPropertyOptional({
+    example: 12,
+    default: 12,
+    minimum: 1,
+    maximum: 20,
+    description: 'Maximum number of quick-reorder items to return',
+  })
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  @IsOptional()
+  @Type(() => Number)
+  limit?: number;
+}
+
+export class QuickReorderOptionDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  nameAr?: string | null;
+
+  @ApiProperty()
+  priceAdded!: number;
+}
+
+export class QuickReorderItemDto {
+  @ApiProperty({
+    description:
+      'Stable deduplication key for (vendorId, productId, variantId, selectedUnit, optionIds)',
+  })
+  key!: string;
+
+  @ApiProperty()
+  productId!: string;
+
+  @ApiProperty()
+  productName!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  productNameAr?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  variantId?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  variantName?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  variantNameAr?: string | null;
+
+  @ApiProperty({ example: 'package', enum: ['package', 'strip'] })
+  selectedUnit!: string;
+
+  @ApiProperty({ type: [String] })
+  optionIds!: string[];
+
+  @ApiProperty({ type: [QuickReorderOptionDto] })
+  options!: QuickReorderOptionDto[];
+
+  @ApiPropertyOptional({ nullable: true })
+  imageUrl?: string | null;
+
+  @ApiProperty({
+    description:
+      'Current live unit price (EGP), including active offers, strip pricing, and selected option add-ons',
+  })
+  unitPrice!: number;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Original unit price before active offer / comparePrice discount, if discounted',
+  })
+  originalPrice?: number | null;
+
+  @ApiProperty()
+  vendorId!: string;
+
+  @ApiProperty()
+  vendorName!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  vendorNameAr?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  vendorLogo?: string | null;
+
+  @ApiProperty({ example: 'OPEN' })
+  vendorStatus!: string;
+
+  @ApiProperty()
+  isVendorOpen!: boolean;
+
+  @ApiProperty({
+    description: 'Number of past delivered orders containing this exact item',
+  })
+  orderCount!: number;
+
+  @ApiProperty({
+    description: 'ISO timestamp of the most recent delivered order for this item',
+  })
+  lastOrderedAt!: string;
+}
+
+export class QuickReorderResponseDto {
+  @ApiProperty({ type: [QuickReorderItemDto] })
+  items!: QuickReorderItemDto[];
+}
+

@@ -109,18 +109,6 @@ class VendorCard extends ConsumerWidget {
         ? vendor['nameAr'].toString().trim()
         : (vendor['name'] ?? vendor['storeName'] ?? '').toString().trim();
 
-    final rawDescription = isAr
-        ? (vendor['vendorAr'] ??
-                vendor['descriptionAr'] ??
-                vendor['vendor'] ??
-                vendor['description'] ??
-                '')
-            .toString()
-            .trim()
-        : (vendor['vendor'] ?? vendor['description'] ?? '').toString().trim();
-    final showDescription = rawDescription.isNotEmpty &&
-        !isRedundantVendorDescription(name, rawDescription);
-
     final rawTag = (vendor['tag'] as String? ?? '').trim();
     final isClosed = _isClosedVendor(vendor, rawTag);
     final hasExplicitStatus =
@@ -422,19 +410,15 @@ class VendorCard extends ConsumerWidget {
                         ),
                       ],
 
-                      // Row 3: Delivery price badge + promo tag or concise subtitle
-                      if (deliveryFeeLabel != null ||
-                          promoTag.isNotEmpty ||
-                          showDescription) ...[
+                      // Row 3: Delivery price badge + optional promo tag
+                      if (deliveryFeeLabel != null || promoTag.isNotEmpty) ...[
                         const SizedBox(height: 6),
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             if (deliveryFeeLabel != null)
                               Flexible(
-                                flex: (promoTag.isNotEmpty || showDescription)
-                                    ? 3
-                                    : 1,
+                                flex: promoTag.isNotEmpty ? 3 : 1,
                                 fit: FlexFit.loose,
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
@@ -485,7 +469,7 @@ class VendorCard extends ConsumerWidget {
                                 ),
                               ),
                             if (deliveryFeeLabel != null &&
-                                (promoTag.isNotEmpty || showDescription))
+                                promoTag.isNotEmpty)
                               const SizedBox(width: 6),
                             if (promoTag.isNotEmpty)
                               Flexible(
@@ -512,22 +496,6 @@ class VendorCard extends ConsumerWidget {
                                       color: _tagColor(promoTag),
                                       height: 1.15,
                                     ),
-                                  ),
-                                ),
-                              )
-                            else if (showDescription)
-                              Flexible(
-                                flex: 2,
-                                fit: FlexFit.loose,
-                                child: Text(
-                                  rawDescription,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: HomeDesignTokens.text(
-                                    size: 11,
-                                    weight: FontWeight.w500,
-                                    color: palette.textMuted,
-                                    height: 1.2,
                                   ),
                                 ),
                               ),

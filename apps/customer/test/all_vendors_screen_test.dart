@@ -224,11 +224,14 @@ void main() {
       // Featured Suggestions section has been removed.
       expect(find.byIcon(Icons.auto_awesome), findsNothing);
 
-      // Compact horizontal VendorCard rows render cleanly with Arabic names.
+      // Compact horizontal VendorCard rows render cleanly with Arabic names
+      // and omit vendor descriptions.
       final cardFinder = find.byType(VendorCard);
       expect(cardFinder, findsAtLeastNWidgets(2));
       expect(find.text('برجر كينج'), findsAtLeastNWidgets(1));
       expect(find.text('بلبن'), findsAtLeastNWidgets(1));
+      expect(find.text('برجر وبطاطس مقرمشة'), findsNothing);
+      expect(find.text('حلويات شرقية'), findsNothing);
 
       // Each store card takes a compact horizontal slice (< 140px tall).
       final firstCardSize = tester.getSize(cardFinder.first);

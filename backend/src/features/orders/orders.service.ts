@@ -7,7 +7,7 @@ import {
 import { OrdersRepository } from './orders.repository';
 import { QueryOrdersDto } from './dto/order.dto';
 import { JwtAccessPayload } from '../../common/interfaces/jwt-payload.interface';
-import { Role } from '@prisma/client';
+import { OrderStatus, OrderType, Role } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 import {
@@ -20,6 +20,7 @@ import {
   OrderRoleProjector,
   RoleProjectionContext,
 } from './projections/order-role.projector';
+import { buildQuickReorderItems } from './helpers/quick-reorder.helper';
 
 @Injectable()
 export class OrdersService {
@@ -76,6 +77,156 @@ export class OrdersService {
       ),
     );
     return result;
+  }
+
+  async getQuickReorderItems(actor: JwtAccessPayload, limit = 12) {
+    const customer = await this.prisma.customer.findUnique({
+      where: { userId: actor.sub },
+      select: { id: true },
+    });
+    if (!customer) {
+      return { items: [] };
+    }
+
+    const orderItems = await this.prisma.orderItem.findMany({
+      where: {
+        rejectedAt: null,
+        productId: { not: null },
+        order: {
+          customerId: customer.id,
+          status: OrderStatus.DELIVERED,
+          orderType: OrderType.STANDARD,
+        },
+      },
+      orderBy: { order: { createdAt: 'desc' } },
+      take: 150,
+      select: {
+        productId: true,
+        variantId: true,
+        selectedUnit: true,
+        order: {
+          select: {
+            id: true,
+            createdAt: true,
+          },
+        },
+        selectedOptions: {
+          select: {
+            optionId: true,
+            option: {
+              select: {
+                id: true,
+                name: true,
+                nameAr: true,
+                priceAdded: true,
+                isActive: true,
+              },
+            },
+          },
+        },
+        product: {
+          select: {
+            id: true,
+            vendorId: true,
+            name: true,
+            nameAr: true,
+            imageUrl: true,
+            basePrice: true,
+            comparePrice: true,
+            sellByStrip: true,
+            stripsPerPackage: true,
+            hasVariants: true,
+            stock: true,
+            tracksStock: true,
+            isActive: true,
+            deletedAt: true,
+            offers: {
+              where: { isActive: true },
+              select: {
+                id: true,
+                variantId: true,
+                offerPrice: true,
+                originalPrice: true,
+                isActive: true,
+                startDate: true,
+                endDate: true,
+              },
+            },
+            optionGroups: {
+              select: {
+                id: true,
+                isRequired: true,
+                minSelect: true,
+                maxSelect: true,
+                options: {
+                  where: { isActive: true },
+                  select: {
+                    id: true,
+                    name: true,
+                    nameAr: true,
+                    priceAdded: true,
+                    isActive: true,
+                  },
+                },
+              },
+            },
+            vendor: {
+              select: {
+                id: true,
+                storeName: true,
+                storeNameAr: true,
+                logo: true,
+                status: true,
+                deletedAt: true,
+                branches: {
+                  select: {
+                    isOpen: true,
+                    is24Hours: true,
+                    isScheduleActive: true,
+                    workingHours: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        variant: {
+          select: {
+            id: true,
+            name: true,
+            nameAr: true,
+            imageUrl: true,
+            basePrice: true,
+            comparePrice: true,
+            stock: true,
+            tracksStock: true,
+            isActive: true,
+            optionGroups: {
+              select: {
+                id: true,
+                isRequired: true,
+                minSelect: true,
+                maxSelect: true,
+                options: {
+                  where: { isActive: true },
+                  select: {
+                    id: true,
+                    name: true,
+                    nameAr: true,
+                    priceAdded: true,
+                    isActive: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return {
+      items: buildQuickReorderItems(orderItems, { limit }),
+    };
   }
 
   async getVendorOrders(
