@@ -108,4 +108,17 @@ class DriverProfile extends _$DriverProfile {
       throw ApiErrorMapper.fromError(e);
     }
   }
+
+  Future<void> removeAvatar() async {
+    final prev = state;
+    try {
+      await ref.read(sharedUserRepositoryProvider).deleteAvatar();
+      await fetchProfile();
+    } catch (e) {
+      if (prev.hasValue) {
+        state = prev;
+      }
+      throw ApiErrorMapper.fromError(e);
+    }
+  }
 }

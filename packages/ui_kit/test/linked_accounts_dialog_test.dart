@@ -121,4 +121,44 @@ void main() {
     expect(find.text('إلغاء الربط'), findsOneWidget);
     expect(find.text('تعيين كلمة مرور'), findsOneWidget);
   });
+
+  testWidgets('AvatarActionsSheet shows remove confirmation when user has an avatar', (
+    tester,
+  ) async {
+    AvatarAction? result;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () async {
+                result = await AvatarActionsSheet.show(
+                  context,
+                  hasAvatar: true,
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('avatar_action_upload')), findsOneWidget);
+    expect(find.byKey(const ValueKey('avatar_action_remove')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('avatar_action_remove')));
+    await tester.pumpAndSettle();
+
+    // Destructive confirmation dialog appears
+    expect(find.text('Remove Profile Picture'), findsOneWidget);
+    await tester.tap(find.text('Remove').last);
+    await tester.pumpAndSettle();
+
+    expect(result, AvatarAction.remove);
+  });
 }

@@ -400,6 +400,47 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                 children: [
                   GestureDetector(
                     onTap: () async {
+                      final hasAvatar =
+                          avatarUrl != null && avatarUrl.trim().isNotEmpty;
+                      final action = await AvatarActionsSheet.show(
+                        context,
+                        hasAvatar: hasAvatar,
+                      );
+                      if (action == null || !mounted) return;
+
+                      if (action == AvatarAction.remove) {
+                        try {
+                          await ref
+                              .read(driverProfileProvider.notifier)
+                              .removeAvatar();
+                          if (mounted) {
+                            final isAr =
+                                Localizations.localeOf(context).languageCode ==
+                                    'ar';
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  isAr
+                                      ? 'تمت إزالة الصورة الشخصية بنجاح'
+                                      : 'Profile picture removed successfully',
+                                ),
+                                backgroundColor: AppColors.success,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(ErrorUtils.translate(context, e)),
+                                backgroundColor: AppColors.error,
+                              ),
+                            );
+                          }
+                        }
+                        return;
+                      }
+
                       final picker = ImagePicker();
                       XFile? pickedFile;
                       try {

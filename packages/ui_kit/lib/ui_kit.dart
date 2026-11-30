@@ -41,6 +41,7 @@ export 'src/widgets/chat/chat_reply_banner.dart';
 export 'src/widgets/profile/change_password_dialog.dart';
 export 'src/widgets/profile/set_password_dialog.dart';
 export 'src/widgets/profile/linked_accounts_dialog.dart';
+export 'src/widgets/profile/avatar_actions_sheet.dart';
 export 'src/widgets/profile/delete_account_dialog.dart';
 
 export 'src/widgets/trend_bar_chart.dart';

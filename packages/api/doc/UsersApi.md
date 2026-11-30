@@ -21,6 +21,7 @@ Method | HTTP request | Description
 [**usersControllerChangeEmail**](UsersApi.md#userscontrollerchangeemail) | **POST** /users/me/change-email | Change my email (requires current password)
 [**usersControllerChangePassword**](UsersApi.md#userscontrollerchangepassword) | **POST** /users/me/change-password | Change my password
 [**usersControllerDeleteAccount**](UsersApi.md#userscontrollerdeleteaccount) | **DELETE** /users/me | Delete my account
+[**usersControllerDeleteAvatar**](UsersApi.md#userscontrollerdeleteavatar) | **DELETE** /users/me/avatar | Remove my avatar
 [**usersControllerGetNotificationSettings**](UsersApi.md#userscontrollergetnotificationsettings) | **GET** /users/me/notification-settings | Get my notification settings
 [**usersControllerGetUser**](UsersApi.md#userscontrollergetuser) | **GET** /users/me | Get my profile
 [**usersControllerSetPassword**](UsersApi.md#userscontrollersetpassword) | **POST** /users/me/set-password | Set a password for social-only accounts (no password yet)
@@ -510,6 +511,43 @@ try {
     print(response);
 } on DioException catch (e) {
     print('Exception when calling UsersApi->usersControllerDeleteAccount: $e\n');
+}
+```
+
+### Parameters
+This endpoint does not need any parameter.
+
+### Return type
+
+[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+
+### Authorization
+
+[bearer](../README.md#bearer)
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **usersControllerDeleteAvatar**
+> ApiControllerRoot200Response usersControllerDeleteAvatar()
+
+Remove my avatar
+
+### Example
+```dart
+import 'package:api/api.dart';
+
+final api = Api().getUsersApi();
+
+try {
+    final response = api.usersControllerDeleteAvatar();
+    print(response);
+} on DioException catch (e) {
+    print('Exception when calling UsersApi->usersControllerDeleteAvatar: $e\n');
 }
 ```
 

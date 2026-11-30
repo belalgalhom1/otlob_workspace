@@ -40,6 +40,11 @@ class SharedUserRepository {
     return ResponseParser.parse(response);
   }
 
+  Future<dynamic> deleteAvatar() async {
+    final response = await _api.usersControllerDeleteAvatar();
+    return ResponseParser.parse(response);
+  }
+
   Future<dynamic> deleteAccount() async {
     final response = await _api.usersControllerDeleteAccount();
     return ResponseParser.parse(response);

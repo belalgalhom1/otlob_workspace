@@ -487,20 +487,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       bottom: 4,
                       end: 4,
                       child: GestureDetector(
-                        onTap: () async {
-                          try {
-                            await ref
-                                .read(profileProvider.notifier)
-                                .pickAndUploadAvatar();
-                          } catch (e) {
-                            if (context.mounted) {
-                              MediaPermissionHelper.handlePickerError(
-                                e,
-                                context: context,
-                              );
-                            }
-                          }
-                        },
+                        onTap: () => _handleAvatarAction(
+                          context,
+                          ref,
+                          s,
+                          hasAvatar: avatarUrl != null,
+                        ),
                         child: Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
@@ -848,6 +840,55 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       emailCtrl.dispose();
       phoneCtrl.dispose();
     });
+  }
+
+  Future<void> _handleAvatarAction(
+    BuildContext context,
+    WidgetRef ref,
+    AppStrings s, {
+    required bool hasAvatar,
+  }) async {
+    final action = await AvatarActionsSheet.show(
+      context,
+      hasAvatar: hasAvatar,
+    );
+    if (action == null || !context.mounted) return;
+
+    if (action == AvatarAction.upload) {
+      try {
+        await ref.read(profileProvider.notifier).pickAndUploadAvatar();
+      } catch (e) {
+        if (context.mounted) {
+          MediaPermissionHelper.handlePickerError(e, context: context);
+        }
+      }
+      return;
+    }
+
+    try {
+      await ref.read(profileProvider.notifier).removeAvatar();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.isArabic
+                  ? 'تمت إزالة الصورة الشخصية بنجاح'
+                  : 'Profile picture removed successfully',
+            ),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ErrorUtils.translate(context, e)),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    }
   }
 
   void _showChangePassword(BuildContext context, WidgetRef ref, AppStrings s) {

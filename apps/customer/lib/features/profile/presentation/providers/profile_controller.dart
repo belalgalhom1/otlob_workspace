@@ -383,5 +383,17 @@ class Profile extends _$Profile {
       }
     }
   }
+
+  Future<void> removeAvatar() async {
+    final userRepo = ref.read(sharedUserRepositoryProvider);
+    final tokenService = ref.read(tokenServiceProvider);
+    try {
+      await userRepo.deleteAvatar();
+      await tokenService.saveUserAvatar('');
+      state = state.copyWith(avatar: '');
+    } catch (e) {
+      throw ApiErrorMapper.fromError(e);
+    }
+  }
 }
 

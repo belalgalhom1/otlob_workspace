@@ -321,6 +321,7 @@ Class | Method | HTTP request | Description
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerChangeEmail**](doc/UsersApi.md#userscontrollerchangeemail) | **POST** /users/me/change-email | Change my email (requires current password)
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerChangePassword**](doc/UsersApi.md#userscontrollerchangepassword) | **POST** /users/me/change-password | Change my password
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerDeleteAccount**](doc/UsersApi.md#userscontrollerdeleteaccount) | **DELETE** /users/me | Delete my account
+[*UsersApi*](doc/UsersApi.md) | [**usersControllerDeleteAvatar**](doc/UsersApi.md#userscontrollerdeleteavatar) | **DELETE** /users/me/avatar | Remove my avatar
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerGetNotificationSettings**](doc/UsersApi.md#userscontrollergetnotificationsettings) | **GET** /users/me/notification-settings | Get my notification settings
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerGetUser**](doc/UsersApi.md#userscontrollergetuser) | **GET** /users/me | Get my profile
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerSetPassword**](doc/UsersApi.md#userscontrollersetpassword) | **POST** /users/me/set-password | Set a password for social-only accounts (no password yet)

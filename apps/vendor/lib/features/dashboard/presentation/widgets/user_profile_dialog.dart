@@ -187,6 +187,56 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
     }
   }
 
+  Future<void> _handleAvatarAction() async {
+    final hasAvatar = _avatarUrl != null && _avatarUrl!.trim().isNotEmpty;
+    final action = await AvatarActionsSheet.show(
+      context,
+      hasAvatar: hasAvatar,
+    );
+    if (action == null || !mounted) return;
+    if (action == AvatarAction.upload) {
+      await _pickAndUploadAvatar();
+    } else {
+      await _removeAvatar();
+    }
+  }
+
+  Future<void> _removeAvatar() async {
+    if (!mounted) return;
+    setState(() {
+      _isUploadingAvatar = true;
+      _errorMessage = null;
+    });
+    try {
+      await ref.read(sharedUserRepositoryProvider).deleteAvatar();
+      if (mounted) {
+        setState(() {
+          _avatarUrl = null;
+          _isUploadingAvatar = false;
+        });
+        widget.onProfileUpdated?.call();
+        final isAr = Localizations.localeOf(context).languageCode == 'ar';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isAr
+                  ? 'تمت إزالة الصورة الشخصية بنجاح'
+                  : 'Profile picture removed successfully',
+            ),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isUploadingAvatar = false;
+          _errorMessage = ApiErrorMapper.fromError(e);
+        });
+      }
+    }
+  }
+
   Future<void> _saveProfile() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -431,7 +481,7 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
                           bottom: 0,
                           end: 0,
                           child: InkWell(
-                            onTap: busy ? null : _pickAndUploadAvatar,
+                            onTap: busy ? null : _handleAvatarAction,
                             borderRadius: BorderRadius.circular(20),
                             child: Container(
                               padding: const EdgeInsets.all(8),
@@ -454,7 +504,51 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  if (_avatarUrl != null && _avatarUrl!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Center(
+                      child: TextButton.icon(
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                final confirmed = await AppConfirmDialog.show(
+                                  context,
+                                  title: isAr
+                                      ? 'إزالة الصورة الشخصية'
+                                      : 'Remove Profile Picture',
+                                  message: isAr
+                                      ? 'هل أنت متأكد من رغبتك في إزالة صورتك الشخصية؟'
+                                      : 'Are you sure you want to remove your profile picture?',
+                                  confirmLabel: isAr ? 'إزالة' : 'Remove',
+                                  cancelLabel: isAr ? 'إلغاء' : 'Cancel',
+                                  icon: LucideIcons.trash2,
+                                  confirmIcon: LucideIcons.trash2,
+                                  isDestructive: true,
+                                );
+                                if (confirmed == true && mounted) {
+                                  await _removeAvatar();
+                                }
+                              },
+                        icon: const Icon(
+                          LucideIcons.trash2,
+                          size: 14,
+                          color: AppColors.error,
+                        ),
+                        label: Text(
+                          isAr ? 'إزالة الصورة الشخصية' : 'Remove Profile Picture',
+                          style: const TextStyle(
+                            color: AppColors.error,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
 
                   // Form Fields
                   AppFieldLabel(label: l10n.name, isRequired: true),
