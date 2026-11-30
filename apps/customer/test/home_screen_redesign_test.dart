@@ -20,6 +20,7 @@ import 'package:otlob_customer/features/home/presentation/providers/home_state.d
 import 'package:otlob_customer/features/home/presentation/widgets/category_icon_image.dart';
 import 'package:otlob_customer/features/home/presentation/widgets/home_suggested_store_card.dart';
 import 'package:otlob_customer/features/home/presentation/widgets/offers_auto_scroller.dart';
+import 'package:otlob_customer/features/home/presentation/widgets/promo_banner_image.dart';
 import 'package:otlob_customer/features/profile/presentation/providers/coin_history_provider.dart';
 import 'package:otlob_customer/features/profile/presentation/providers/delivery_address_provider.dart';
 import 'package:otlob_customer/features/profile/presentation/providers/profile_controller.dart';
@@ -1218,6 +1219,60 @@ void main() {
       expect(foregroundImage.fit, BoxFit.contain);
       expect(foregroundImage.filterQuality, FilterQuality.high);
       expect(foregroundImage.isAntiAlias, isTrue);
+    },
+  );
+
+  test(
+    'detectBannerLetterboxCrop trims baked-in black bars while preserving full colorful and dark banners',
+    () {
+      const w = 100;
+      const h = 50;
+
+      // 1. Banner with 6px black bar on top and 10px black bar on bottom
+      final letterboxed = Uint8List(w * h * 4);
+      for (var y = 0; y < h; y++) {
+        final isBar = y < 6 || y >= h - 10;
+        for (var x = 0; x < w; x++) {
+          final off = (y * w + x) * 4;
+          letterboxed[off] = isBar ? 0 : 40;
+          letterboxed[off + 1] = isBar ? 0 : 150;
+          letterboxed[off + 2] = isBar ? 0 : 220;
+          letterboxed[off + 3] = 255;
+        }
+      }
+      final crop = detectBannerLetterboxCrop(
+        rgbaBytes: letterboxed,
+        width: w,
+        height: h,
+      );
+      expect(crop, isNotNull);
+      expect(crop!.left, 0.0);
+      expect(crop.right, 1.0);
+      expect(crop.top, closeTo(7 / h, 0.01));
+      expect(crop.bottom, closeTo(39 / h, 0.01));
+
+      // 2. Clean full-bleed banner with no bars -> returns null
+      final clean = Uint8List(w * h * 4);
+      for (var i = 0; i < w * h; i++) {
+        clean[i * 4] = 80;
+        clean[i * 4 + 1] = 180;
+        clean[i * 4 + 2] = 240;
+        clean[i * 4 + 3] = 255;
+      }
+      expect(
+        detectBannerLetterboxCrop(rgbaBytes: clean, width: w, height: h),
+        isNull,
+      );
+
+      // 3. Solid black image -> safety guard returns null (never collapses)
+      final allBlack = Uint8List(w * h * 4);
+      for (var i = 0; i < w * h; i++) {
+        allBlack[i * 4 + 3] = 255;
+      }
+      expect(
+        detectBannerLetterboxCrop(rgbaBytes: allBlack, width: w, height: h),
+        isNull,
+      );
     },
   );
 }

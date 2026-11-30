@@ -411,22 +411,21 @@ class _AddPromotionDialogState extends ConsumerState<AddPromotionDialog> {
       try {
         final cropped = await ImageCropper().cropImage(
           sourcePath: image.path,
-          aspectRatio: const CropAspectRatio(ratioX: 16, ratioY: 8),
-          compressQuality: 82,
-          maxWidth: 1440,
-          maxHeight: 720,
+          compressQuality: 88,
+          maxWidth: 1600,
+          maxHeight: 1000,
           uiSettings: [
             AndroidUiSettings(
               toolbarTitle: 'Crop Banner',
               toolbarColor: const Color(0xFFD4920E),
               toolbarWidgetColor: Colors.white,
               activeControlsWidgetColor: const Color(0xFFD4920E),
-              lockAspectRatio: true,
+              lockAspectRatio: false,
             ),
             IOSUiSettings(
               title: 'Crop Banner',
-              aspectRatioLockEnabled: true,
-              resetAspectRatioEnabled: false,
+              aspectRatioLockEnabled: false,
+              resetAspectRatioEnabled: true,
             ),
           ],
         );
