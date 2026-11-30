@@ -10,6 +10,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
+import { VendorVerticalErrors } from '../../../../common/constants/response.constants';
 
 export class CreateVendorVerticalDto {
   @ApiProperty({ example: 'Food & Drinks' })
@@ -29,7 +30,7 @@ export class CreateVendorVerticalDto {
   @IsNotEmpty()
   @MaxLength(100)
   @Matches(/^[a-z0-9-]+$/, {
-    message: 'slug must contain only lowercase letters, numbers, and hyphens',
+    message: VendorVerticalErrors.INVALID_SLUG,
   })
   slug!: string;
 
@@ -72,7 +73,7 @@ export class UpdateVendorVerticalDto {
   @IsOptional()
   @MaxLength(100)
   @Matches(/^[a-z0-9-]+$/, {
-    message: 'slug must contain only lowercase letters, numbers, and hyphens',
+    message: VendorVerticalErrors.INVALID_SLUG,
   })
   slug?: string;
 

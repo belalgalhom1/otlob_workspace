@@ -12,6 +12,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { ReviewErrors } from '../../../common/constants/response.constants';
 
 export class FulfillmentRatingInputDto {
   @ApiProperty({ example: 'uuid-fulfillment' })
@@ -109,8 +110,7 @@ export class CreateReviewDto {
       o.driverRating === undefined,
   )
   @IsInt({
-    message:
-      'At least one vendor portion rating or delivery driver rating must be provided',
+    message: ReviewErrors.RATING_REQUIRED,
   })
   driverRatingRequiredCheck?: number;
 }

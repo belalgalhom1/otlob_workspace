@@ -384,7 +384,8 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                       } else if (state.hasError) {
                         return Center(
                           child: Text(
-                            state.error.toString(),
+                            ErrorUtils.translate(context, state.error),
+                            textAlign: TextAlign.center,
                             style: const TextStyle(color: AppColors.error),
                           ),
                         );

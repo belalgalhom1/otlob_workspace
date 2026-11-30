@@ -938,7 +938,7 @@ class _DriverRankingAdminScreenState
                     if (errMsg != null && errMsg.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Text(
-                        'Error: $errMsg',
+                        '${isAr ? 'خطأ' : 'Error'}: ${ErrorUtils.translate(context, errMsg)}',
                         style: const TextStyle(
                           fontSize: 12,
                           color: AppColors.error,

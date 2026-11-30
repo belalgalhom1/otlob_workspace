@@ -5,6 +5,7 @@ import '../dialogs/app_dialog.dart';
 
 class DeleteAccountDialog extends StatefulWidget {
   final Future<void> Function() onConfirm;
+  final String Function(BuildContext context, Object error)? errorFormatter;
   final String? title;
   final String? content;
   final String? cancelText;
@@ -13,6 +14,7 @@ class DeleteAccountDialog extends StatefulWidget {
   const DeleteAccountDialog({
     super.key,
     required this.onConfirm,
+    this.errorFormatter,
     this.title,
     this.content,
     this.cancelText,
@@ -28,6 +30,7 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
   String? _errorMessage;
 
   Future<void> _handleDelete() async {
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -40,12 +43,32 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
       }
     } catch (e) {
       if (mounted) {
+        final formatted = widget.errorFormatter != null
+            ? widget.errorFormatter!(context, e)
+            : _fallbackError(e, isAr);
         setState(() {
-          _errorMessage = e.toString().replaceFirst('Exception: ', '');
+          _errorMessage = formatted;
           _isLoading = false;
         });
       }
     }
+  }
+
+  static String _fallbackError(Object e, bool isAr) {
+    final raw = e.toString().replaceFirst('Exception: ', '').trim();
+    final isTechnical = raw.isEmpty ||
+        raw.startsWith('DioException') ||
+        raw.startsWith('SocketException') ||
+        raw.startsWith('ClientException') ||
+        raw.startsWith('FormatException') ||
+        raw.startsWith('StateError') ||
+        RegExp(r'^[a-z0-9_]+([.\-][a-z0-9_]+)+$').hasMatch(raw);
+    if (isTechnical) {
+      return isAr
+          ? 'حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى.'
+          : 'An unexpected error occurred. Please try again.';
+    }
+    return raw;
   }
 
   @override

@@ -125,7 +125,7 @@ class VendorNotifier extends _$VendorNotifier {
     final role = await ref.read(sharedAuthRepositoryProvider).getUserRole();
     final vendorId = data['vendorId'] as String? ?? '';
     if (vendorId.isEmpty) {
-      throw Exception('vendorId missing');
+      throw Exception('vendor.error.id_missing');
     }
 
     final dto = CreateProductDto((b) {

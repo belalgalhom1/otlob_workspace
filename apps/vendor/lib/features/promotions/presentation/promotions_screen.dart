@@ -690,7 +690,7 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
           final responseData = await ref.read(adminVendorsRepositoryProvider).createPromotion(dataToSubmit);
           id = responseData is Map ? (responseData['id'] ?? responseData['_id'] ?? responseData['data']?['id'] ?? responseData['data']?['_id'] ?? responseData['promotion']?['id'] ?? responseData['promotion']?['_id'])?.toString() : responseData?.toString();
           if (id == null || id.isEmpty) {
-            throw Exception('Banner created but failed to get ID for image upload. (Response: $responseData)');
+            throw Exception('promotion.error.banner_upload_failed');
           }
           success = true;
         }

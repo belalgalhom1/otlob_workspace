@@ -7,14 +7,42 @@ import 'core/router/app_router.dart';
 import 'core/providers/global_message_listener.dart';
 import 'core/providers/app_preferences_provider.dart';
 
-class App extends ConsumerWidget {
+class App extends ConsumerStatefulWidget {
   const App({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<App> createState() => _AppState();
+}
+
+class _AppState extends ConsumerState<App> {
+  String? _lastSyncedLocaleCode;
+
+  void _syncEasyLocalization(Locale target) {
+    final easyLoc = EasyLocalization.of(context);
+    if (easyLoc == null) return;
+    if (easyLoc.locale.languageCode == target.languageCode) {
+      _lastSyncedLocaleCode = target.languageCode;
+      return;
+    }
+    if (_lastSyncedLocaleCode == target.languageCode) return;
+    _lastSyncedLocaleCode = target.languageCode;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.setLocale(target);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     ref.watch(globalMessageListenerProvider);
     final router = ref.watch(appRouterProvider);
     final appPreferences = ref.watch(appPreferencesProvider);
+
+    ref.listen<AppPreferencesState>(appPreferencesProvider, (_, next) {
+      _syncEasyLocalization(next.locale);
+    });
+    _syncEasyLocalization(appPreferences.locale);
 
     return MaterialApp.router(
       title: 'OTLOB Driver',

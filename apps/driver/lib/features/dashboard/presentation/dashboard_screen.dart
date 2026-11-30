@@ -353,17 +353,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
-            const SizedBox(height: 8),
-            Text(
-              ApiErrorMapper.fromError(error),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.5),
-              ),
-            ),
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: () =>
@@ -475,13 +464,24 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                             SnackBar(content: Text(l10n.uploadingAvatar)),
                           );
                         }
-                        await ref
-                            .read(driverProfileProvider.notifier)
-                            .uploadAvatar(uploadPath);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(l10n.avatarUpdated)),
-                          );
+                        try {
+                          await ref
+                              .read(driverProfileProvider.notifier)
+                              .uploadAvatar(uploadPath);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(l10n.avatarUpdated)),
+                            );
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(ErrorUtils.translate(context, e)),
+                                backgroundColor: AppColors.error,
+                              ),
+                            );
+                          }
                         }
                       }
                     },
@@ -871,28 +871,49 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             final s = data is Map && data.containsKey('data')
                 ? data['data']
                 : (data ?? {});
+            Future<void> handleToggle(Future<void> Function() action) async {
+              try {
+                await action();
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(ErrorUtils.translate(context, e)),
+                      backgroundColor: AppColors.error,
+                    ),
+                  );
+                }
+              }
+            }
+
             return Column(
               children: [
                 SwitchListTile(
                   title: Text(l10n.pushNotifications),
                   value: s['pushEnabled'] ?? true,
-                  onChanged: (val) => ref
-                      .read(settingsProvider.notifier)
-                      .updateNotificationSetting(pushEnabled: val),
+                  onChanged: (val) => handleToggle(
+                    () => ref
+                        .read(settingsProvider.notifier)
+                        .updateNotificationSetting(pushEnabled: val),
+                  ),
                 ),
                 SwitchListTile(
                   title: Text(l10n.orderUpdates),
                   value: s['orderUpdates'] ?? true,
-                  onChanged: (val) => ref
-                      .read(settingsProvider.notifier)
-                      .updateNotificationSetting(orderUpdates: val),
+                  onChanged: (val) => handleToggle(
+                    () => ref
+                        .read(settingsProvider.notifier)
+                        .updateNotificationSetting(orderUpdates: val),
+                  ),
                 ),
                 SwitchListTile(
                   title: Text(l10n.chatMessages),
                   value: s['chatMessages'] ?? true,
-                  onChanged: (val) => ref
-                      .read(settingsProvider.notifier)
-                      .updateNotificationSetting(chatMessages: val),
+                  onChanged: (val) => handleToggle(
+                    () => ref
+                        .read(settingsProvider.notifier)
+                        .updateNotificationSetting(chatMessages: val),
+                  ),
                 ),
               ],
             );

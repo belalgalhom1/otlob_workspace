@@ -42,7 +42,9 @@ void main() async {
       child: EasyLocalization(
         supportedLocales: const [Locale('en'), Locale('ar')],
         path: 'packages/core/assets/translations',
-        fallbackLocale: const Locale('en'),
+        fallbackLocale: const Locale('ar'),
+        startLocale: const Locale('ar'),
+        saveLocale: false,
         useOnlyLangCode: true,
         child: const OtlobAdminApp(),
       ),
@@ -151,14 +153,42 @@ final routerProvider = Provider<GoRouter>((ref) {
 
 final rootScaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
-class OtlobAdminApp extends ConsumerWidget {
+class OtlobAdminApp extends ConsumerStatefulWidget {
   const OtlobAdminApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OtlobAdminApp> createState() => _OtlobAdminAppState();
+}
+
+class _OtlobAdminAppState extends ConsumerState<OtlobAdminApp> {
+  String? _lastSyncedLocaleCode;
+
+  void _syncEasyLocalization(Locale target) {
+    final easyLoc = EasyLocalization.of(context);
+    if (easyLoc == null) return;
+    if (easyLoc.locale.languageCode == target.languageCode) {
+      _lastSyncedLocaleCode = target.languageCode;
+      return;
+    }
+    if (_lastSyncedLocaleCode == target.languageCode) return;
+    _lastSyncedLocaleCode = target.languageCode;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.setLocale(target);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final locale = ref.watch(localeProvider);
     final themeMode = ref.watch(themeProvider);
     final router = ref.watch(routerProvider);
+
+    ref.listen<Locale>(localeProvider, (_, next) {
+      _syncEasyLocalization(next);
+    });
+    _syncEasyLocalization(locale);
 
     // Instant order updates regardless of the visible tab / app focus
     ref.watch(globalOrderListenerProvider);

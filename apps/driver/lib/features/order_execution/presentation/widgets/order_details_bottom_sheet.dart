@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:ui_kit/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:core/core.dart';
+import 'package:driver/core/utils/error_utils.dart';
 import 'package:driver/l10n/app_localizations.dart';
 import 'package:driver/core/providers/configuration_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1377,10 +1378,22 @@ class OrderDetailsBottomSheet extends ConsumerWidget {
                                 child: TextButton.icon(
                                   onPressed: () async {
                                     final reqId = activeAssist!['id'].toString();
-                                    await ref
+                                    final errKey = await ref
                                         .read(orderExecutionProvider.notifier)
                                         .cancelAssist(reqId);
-                                    if (context.mounted) Navigator.pop(context);
+                                    if (!context.mounted) return;
+                                    if (errKey != null) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            ErrorUtils.translate(context, errKey),
+                                          ),
+                                          backgroundColor: AppColors.error,
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    Navigator.pop(context);
                                   },
                                   icon: const Icon(
                                     LucideIcons.xCircle,
@@ -1702,13 +1715,14 @@ class OrderDetailsBottomSheet extends ConsumerWidget {
               isSubmitting = true;
               errorText = null;
             });
-            final ok = await ref.read(orderExecutionProvider.notifier).requestAssist(
+            final errKey = await ref.read(orderExecutionProvider.notifier).requestAssist(
                   reason: selectedReason,
                   note: noteController.text.trim().isNotEmpty
                       ? noteController.text.trim()
                       : null,
                   deliveryGroupId: deliveryGroupId,
                 );
+            final ok = errKey == null;
             if (!ctx.mounted) {
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -1718,9 +1732,7 @@ class OrderDetailsBottomSheet extends ConsumerWidget {
                           ? (isAr
                               ? 'تم إرسال طلب المساعدة بنجاح'
                               : 'Assist request sent successfully')
-                          : (isAr
-                              ? 'تعذر إرسال الطلب'
-                              : 'Failed to send assist request'),
+                          : ErrorUtils.translate(context, errKey),
                     ),
                     backgroundColor: ok ? AppColors.success : AppColors.error,
                   ),
@@ -1747,9 +1759,7 @@ class OrderDetailsBottomSheet extends ConsumerWidget {
             } else {
               setDialogState(() {
                 isSubmitting = false;
-                errorText = isAr
-                    ? 'تعذر إرسال الطلب'
-                    : 'Failed to send assist request';
+                errorText = ErrorUtils.translate(ctx, errKey);
               });
             }
           }

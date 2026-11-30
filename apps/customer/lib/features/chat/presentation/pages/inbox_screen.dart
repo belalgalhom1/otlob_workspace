@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:core/core.dart' show OrderTypeHelper, VehicleTypeHelper;
+import 'package:core/core.dart'
+    show ApiErrorMapper, OrderTypeHelper, VehicleTypeHelper;
 import 'package:ui_kit/ui_kit.dart';
 import 'package:data/providers.dart' hide inboxCountsProvider;
 import '../../../../core/utils/image_utils.dart';
@@ -178,7 +179,11 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    isAr ? 'فشل تحميل المحادثات' : 'Failed to load conversations',
+                    ApiErrorMapper.translate(
+                      inboxState.error,
+                      locale: isAr ? 'ar' : 'en',
+                      context: context,
+                    ),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: isDark ? Colors.white70 : Colors.black54,

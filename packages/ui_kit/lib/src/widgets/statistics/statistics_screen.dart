@@ -10,8 +10,13 @@ import 'statistics_config.dart';
 
 class StatisticsScreen extends StatefulWidget {
   final StatisticsConfig config;
+  final String Function(BuildContext context, Object error)? errorFormatter;
 
-  const StatisticsScreen({super.key, required this.config});
+  const StatisticsScreen({
+    super.key,
+    required this.config,
+    this.errorFormatter,
+  });
 
   @override
   State<StatisticsScreen> createState() => _StatisticsScreenState();
@@ -278,7 +283,15 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                           ),
                           const SizedBox(height: 12),
                           Text(
-                            '${snapshot.error}',
+                            widget.errorFormatter != null &&
+                                    snapshot.error != null
+                                ? widget.errorFormatter!(
+                                    context,
+                                    snapshot.error!,
+                                  )
+                                : (_isArabic
+                                    ? 'تعذر تحميل الإحصائيات. يرجى المحاولة مرة أخرى.'
+                                    : 'Failed to load statistics. Please try again.'),
                             textAlign: TextAlign.center,
                             style: const TextStyle(color: AppColors.error),
                           ),

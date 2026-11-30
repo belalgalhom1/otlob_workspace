@@ -97,7 +97,7 @@ class DriverWallet extends _$DriverWallet {
           ?.toString() ??
           '';
       if (receiptUrl.isEmpty) {
-        throw Exception('Failed to upload receipt: no URL returned by server');
+        throw Exception('wallet.error.receipt_upload_failed');
       }
       // The upload endpoint returns a server-relative path (e.g. /media/receipts/..)
       // but submitTopUpRequest validates receiptUrl as an absolute URL.

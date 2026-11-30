@@ -8,18 +8,9 @@ class ErrorUtils {
     if (error == null) return '';
 
     final l10n = AppLocalizations.of(context);
-    final locale = l10n?.localeName ?? 'ar';
-
-    final message = error is String ? error : ApiErrorMapper.fromError(error);
-    final lowerMessage = message.trim().toLowerCase();
-
-    if (lowerMessage == 'forbidden resource' ||
-        lowerMessage == 'forbidden' ||
-        lowerMessage == 'access denied') {
-      return locale.startsWith('ar')
-          ? 'تم رفض الوصول: ليس لديك صلاحية.'
-          : 'Access Denied: You do not have permission.';
-    }
+    final locale = l10n?.localeName ??
+        Localizations.maybeLocaleOf(context)?.languageCode ??
+        'ar';
 
     return ApiErrorMapper.translate(error, locale: locale, context: context);
   }

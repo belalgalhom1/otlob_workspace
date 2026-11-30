@@ -727,7 +727,7 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
           Navigator.pop(context); // Kick and go back to ticket list!
         }
       } else {
-        throw Exception("Failed to update ticket category");
+        throw Exception('ticket.error.category_update_failed');
       }
     } catch (e) {
       if (mounted) {
@@ -886,7 +886,7 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
           _loadMessages();
         }
       } else {
-        throw Exception("Failed to update ticket status");
+        throw Exception('ticket.error.status_update_failed');
       }
     } catch (e) {
       if (mounted) {

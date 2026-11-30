@@ -141,9 +141,18 @@ class MapNavigationLauncher {
       if (launched) return true;
       return await launchUrl(webUri, mode: LaunchMode.platformDefault);
     } catch (e) {
+      debugPrint('NavigationMapLauncher error: $e');
       if (context != null && context.mounted) {
+        final isAr =
+            Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not open map: $e')),
+          SnackBar(
+            content: Text(
+              isAr
+                  ? 'تعذر فتح تطبيق الخرائط.'
+                  : 'Could not open the map application.',
+            ),
+          ),
         );
       }
       return false;

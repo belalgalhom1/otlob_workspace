@@ -175,10 +175,17 @@ class DataExportService {
           }
       }
     } catch (e) {
+      debugPrint('DataExportService export failed: $e');
       if (context.mounted) {
+        final isAr =
+            Localizations.maybeLocaleOf(context)?.languageCode == 'ar' || isRtl;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Export failed: $e'),
+            content: Text(
+              isAr
+                  ? 'تعذر تصدير التقرير. يرجى المحاولة مرة أخرى.'
+                  : 'Failed to export the report. Please try again.',
+            ),
             backgroundColor: AppColors.error,
           ),
         );

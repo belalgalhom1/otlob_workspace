@@ -24,6 +24,7 @@ import '../../../../core/services/socket_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/services/token_service.dart';
+import '../../../../core/utils/error_utils.dart';
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -1695,7 +1696,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to start chat: $e')),
+          SnackBar(content: Text(ErrorUtils.translate(context, e))),
         );
       }
     }

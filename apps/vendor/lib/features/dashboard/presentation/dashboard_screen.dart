@@ -2085,7 +2085,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(16.0),
                     child: Text(
-                      l10n.errorLoadingOrders,
+                      ErrorUtils.translate(context, e),
+                      textAlign: TextAlign.center,
                       style: const TextStyle(color: AppColors.error),
                     ),
                   ),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:data/data.dart';
 import 'package:ui_kit/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:driver/core/utils/error_utils.dart';
 
 class LegalDocumentViewerPage extends ConsumerStatefulWidget {
   final String type; // 'TERMS_OF_USE' or 'PRIVACY_POLICY'
@@ -53,11 +54,8 @@ class _LegalDocumentViewerPageState
       }
     } catch (e) {
       if (mounted) {
-        final isAr = Localizations.localeOf(context).languageCode == 'ar';
         setState(() {
-          _error = isAr
-              ? 'تعذر تحميل الوثيقة، يرجى التحقق من الاتصال بالإنترنت والمحاولة مجدداً.'
-              : 'Failed to load document. Please check your internet connection and try again.';
+          _error = ErrorUtils.translate(context, e);
           _isLoading = false;
         });
       }

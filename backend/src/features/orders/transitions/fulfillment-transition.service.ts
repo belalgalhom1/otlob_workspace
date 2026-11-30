@@ -407,16 +407,14 @@ export class FulfillmentTransitionService {
       fulfillment.pickedUpAt != null ||
       fulfillment.status === OrderVendorFulfillmentStatus.PICKED_UP
     ) {
-      throw new BadRequestException('Vendor pickup stop already collected');
+      throw new BadRequestException(OrderErrors.PICKUP_STOP_ALREADY_COLLECTED);
     }
 
     if (
       fulfillment.status !== OrderVendorFulfillmentStatus.READY_FOR_PICKUP &&
       !fulfillment.readyAt
     ) {
-      throw new BadRequestException(
-        'Vendor has not marked this portion ready for pickup yet',
-      );
+      throw new BadRequestException(OrderErrors.PORTION_NOT_READY_FOR_PICKUP);
     }
 
     if (
@@ -443,7 +441,7 @@ export class FulfillmentTransitionService {
           !item.fulfillment.pickedUpAt
         ) {
           throw new BadRequestException(
-            'Earlier vendor pickup stop must be completed first',
+            OrderErrors.EARLIER_PICKUP_STOP_REQUIRED,
           );
         }
       }

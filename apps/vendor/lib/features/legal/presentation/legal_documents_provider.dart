@@ -1,3 +1,4 @@
+import 'package:core/core.dart' show ApiErrorMapper;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:data/data.dart';
 
@@ -55,7 +56,7 @@ class LegalDocumentsNotifier extends Notifier<LegalDocumentsState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        error: e.toString(),
+        error: ApiErrorMapper.fromError(e),
       );
     }
   }
@@ -80,7 +81,7 @@ class LegalDocumentsNotifier extends Notifier<LegalDocumentsState> {
       await fetchAllDocuments();
       return true;
     } catch (e) {
-      state = state.copyWith(error: e.toString());
+      state = state.copyWith(error: ApiErrorMapper.fromError(e));
       return false;
     }
   }
@@ -105,7 +106,7 @@ class LegalDocumentsNotifier extends Notifier<LegalDocumentsState> {
       await fetchAllDocuments();
       return true;
     } catch (e) {
-      state = state.copyWith(error: e.toString());
+      state = state.copyWith(error: ApiErrorMapper.fromError(e));
       return false;
     }
   }
@@ -116,7 +117,7 @@ class LegalDocumentsNotifier extends Notifier<LegalDocumentsState> {
       await fetchAllDocuments();
       return true;
     } catch (e) {
-      state = state.copyWith(error: e.toString());
+      state = state.copyWith(error: ApiErrorMapper.fromError(e));
       return false;
     }
   }
@@ -127,7 +128,7 @@ class LegalDocumentsNotifier extends Notifier<LegalDocumentsState> {
       await fetchAllDocuments();
       return true;
     } catch (e) {
-      state = state.copyWith(error: e.toString());
+      state = state.copyWith(error: ApiErrorMapper.fromError(e));
       return false;
     }
   }
@@ -138,7 +139,7 @@ class LegalDocumentsNotifier extends Notifier<LegalDocumentsState> {
       state = state.copyWith(activeDocumentStats: stats);
       return stats;
     } catch (e) {
-      state = state.copyWith(error: e.toString());
+      state = state.copyWith(error: ApiErrorMapper.fromError(e));
       return null;
     }
   }

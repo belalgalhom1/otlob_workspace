@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:driver/core/utils/error_utils.dart';
 import 'package:driver/features/dashboard/presentation/driver_profile_provider.dart';
 import 'package:driver/l10n/app_localizations.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -18,6 +19,7 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     showDialog(
       context: context,
       builder: (ctx) => ChangePasswordDialog(
+        errorFormatter: ErrorUtils.translate,
         onSubmit: (currentPassword, newPassword) async {
           final userRepo = ref.read(sharedUserRepositoryProvider);
           await userRepo.changePassword(currentPassword, newPassword);
@@ -48,16 +50,22 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
       body: profileState.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(l10n.errorLoadingProfile),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: () => ref.invalidate(driverProfileProvider),
-                child: Text(l10n.retry),
-              ),
-            ],
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  ErrorUtils.translate(context, err),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: () => ref.invalidate(driverProfileProvider),
+                  child: Text(l10n.retry),
+                ),
+              ],
+            ),
           ),
         ),
         data: (profileData) {

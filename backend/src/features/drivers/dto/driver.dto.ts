@@ -19,6 +19,7 @@ import {
   VehicleType,
 } from '@prisma/client';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { DriverErrors } from '../../../common/constants/response.constants';
 
 export class RegisterDriverDto {
   @ApiProperty({ example: 'Ahmed Hassan' })
@@ -73,7 +74,7 @@ export class UpdateDriverStatusDto {
       'Deprecated: online status is fully shift-driven (shift start flips ONLINE, shift end flips OFFLINE). Manual flips are rejected.',
   })
   @IsIn([DriverStatus.ONLINE, DriverStatus.OFFLINE], {
-    message: 'Status must be ONLINE or OFFLINE',
+    message: DriverErrors.INVALID_STATUS,
   })
   @IsNotEmpty()
   status!: DriverStatus;

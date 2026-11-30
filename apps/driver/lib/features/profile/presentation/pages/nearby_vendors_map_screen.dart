@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui_kit/ui_kit.dart';
 
+import 'package:driver/core/utils/error_utils.dart';
 import '../nearby_vendors_provider.dart';
 
 /// Shows the vendors around the driver on a live map.
@@ -119,12 +120,14 @@ class _NearbyVendorsMapScreenState
         );
       }
     } catch (e) {
+      debugPrint('NearbyVendorsMapScreen locate error: $e');
       if (!mounted) return;
       setState(() {
         _locating = false;
-        _locationError = _isArabic
-            ? 'تعذر تحديد موقعك: $e'
-            : 'Could not determine your location: $e';
+        _locationError = ErrorUtils.translate(
+          context,
+          'common.error.location_fetch_failed',
+        );
       });
     }
   }
@@ -230,7 +233,7 @@ class _NearbyVendorsMapScreenState
           _buildMap(position, const []),
           _ErrorOverlay(
             isArabic: _isArabic,
-            message: '$error',
+            message: ErrorUtils.translate(context, error),
             onRetry: () => ref.invalidate(
               nearbyVendorsProvider((
                 lat: position.latitude,

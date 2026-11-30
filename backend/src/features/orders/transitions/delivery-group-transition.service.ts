@@ -131,7 +131,7 @@ export class DeliveryGroupTransitionService {
         );
         if (anyUnready) {
           throw new BadRequestException(
-            'Vendor has not marked this portion ready for pickup yet',
+            OrderErrors.PORTION_NOT_READY_FOR_PICKUP,
           );
         }
         if (activeFulfillments.length > 1) {
@@ -141,9 +141,7 @@ export class DeliveryGroupTransitionService {
               f.status !== OrderVendorFulfillmentStatus.PICKED_UP,
           );
           if (anyUncollected) {
-            throw new BadRequestException(
-              'All vendor pickup stops must be collected before marking group picked up',
-            );
+            throw new BadRequestException(OrderErrors.STOPS_NOT_ALL_COLLECTED);
           }
         }
       }
@@ -155,9 +153,7 @@ export class DeliveryGroupTransitionService {
             f.status !== OrderVendorFulfillmentStatus.PICKED_UP,
         );
         if (anyUncollected) {
-          throw new BadRequestException(
-            'All vendor portions must be collected before marking delivered',
-          );
+          throw new BadRequestException(OrderErrors.PORTIONS_NOT_ALL_COLLECTED);
         }
       }
     }

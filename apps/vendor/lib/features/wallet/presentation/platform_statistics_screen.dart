@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:ui_kit/ui_kit.dart';
+import 'package:vendor/core/utils/error_utils.dart';
 
 import '../data/wallet_localization.dart';
 import 'platform_statistics_provider.dart';
@@ -18,6 +19,7 @@ class PlatformStatisticsScreen extends ConsumerWidget {
     final intFmt = NumberFormat('#,##0', 'en_US');
 
     return StatisticsScreen(
+      errorFormatter: ErrorUtils.translate,
       config: StatisticsConfig(
         backgroundColor: Theme.of(context).colorScheme.surface,
         titleAr: 'إحصائيات المنصة',

@@ -10,16 +10,9 @@ class ErrorUtils {
     if (error == null) return '';
 
     final l10n = AppLocalizations.of(context);
-    final locale = l10n?.localeName ?? 'ar';
-
-    final message = error is String ? error : ApiErrorMapper.fromError(error);
-    final lowerMessage = message.trim().toLowerCase();
-
-    if (lowerMessage == 'forbidden resource' ||
-        lowerMessage == 'forbidden' ||
-        lowerMessage == 'access denied') {
-      return l10n?.common_error_forbidden ?? '';
-    }
+    final locale = l10n?.localeName ??
+        Localizations.maybeLocaleOf(context)?.languageCode ??
+        'ar';
 
     return ApiErrorMapper.translate(error, locale: locale, context: context);
   }

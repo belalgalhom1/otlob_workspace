@@ -2562,4 +2562,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reviewedAtLabel => 'Reviewed At';
+
+  @override
+  String get topUpUpper => 'TOP UP';
 }

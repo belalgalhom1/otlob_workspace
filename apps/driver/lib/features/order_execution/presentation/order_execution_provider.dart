@@ -293,14 +293,14 @@ class OrderExecution extends _$OrderExecution {
     handleSocketUpdate(data);
   }
 
-  Future<bool> requestAssist({
+  Future<String?> requestAssist({
     required String reason,
     String? note,
     String? deliveryGroupId,
   }) async {
     final prev = state;
     final orderId = _activeOrderId(prev);
-    if (orderId == null) return false;
+    if (orderId == null) return 'order.error.not_found';
     final resolvedGroupId = (deliveryGroupId != null && deliveryGroupId.isNotEmpty)
         ? deliveryGroupId
         : _activeDeliveryGroupId(prev);
@@ -317,20 +317,20 @@ class OrderExecution extends _$OrderExecution {
         await repository.requestAssistOrder(orderId, reason: reason, note: note);
       }
       await _fetchActiveOrder();
-      return true;
+      return null;
     } catch (e) {
-      return false;
+      return ApiErrorMapper.fromError(e);
     }
   }
 
-  Future<bool> cancelAssist(String requestId) async {
+  Future<String?> cancelAssist(String requestId) async {
     try {
       final repository = ref.read(driverOrdersRepositoryProvider);
       await repository.cancelAssistRequest(requestId);
       await _fetchActiveOrder();
-      return true;
+      return null;
     } catch (e) {
-      return false;
+      return ApiErrorMapper.fromError(e);
     }
   }
 

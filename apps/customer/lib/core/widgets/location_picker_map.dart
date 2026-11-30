@@ -366,10 +366,11 @@ class _LocationPickerMapState extends ConsumerState<LocationPickerMap>
         _reverseGeocode(latLng);
       }
     } catch (e) {
+      debugPrint('LocationPickerMap error: $e');
       _showToast(
         _isAr
             ? 'تعذر تحديد الموقع. حرك الخريطة واختر يدوياً.'
-            : 'Could not fetch location: $e',
+            : 'Could not determine your location. Move the map to select manually.',
       );
     }
   }

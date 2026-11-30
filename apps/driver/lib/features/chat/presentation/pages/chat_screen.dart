@@ -257,7 +257,14 @@ class _OrderChatScreenState extends ConsumerState<OrderChatScreen> {
         if (permission == LocationPermission.denied) {
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Location permission denied')),
+            SnackBar(
+              content: Text(
+                ErrorUtils.translate(
+                  context,
+                  'common.error.location_permission_denied',
+                ),
+              ),
+            ),
           );
           return;
         }
@@ -265,7 +272,14 @@ class _OrderChatScreenState extends ConsumerState<OrderChatScreen> {
       if (permission == LocationPermission.deniedForever) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Location permission permanently denied')),
+          SnackBar(
+            content: Text(
+              ErrorUtils.translate(
+                context,
+                'common.error.location_permission_permanently_denied',
+              ),
+            ),
+          ),
         );
         return;
       }
@@ -290,7 +304,14 @@ class _OrderChatScreenState extends ConsumerState<OrderChatScreen> {
       debugPrint('Error sending location: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to get location: $e')),
+          SnackBar(
+            content: Text(
+              ErrorUtils.translate(
+                context,
+                'common.error.location_fetch_failed',
+              ),
+            ),
+          ),
         );
       }
     }

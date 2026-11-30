@@ -9,7 +9,7 @@ import {
 import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { ApiResponseBuilder } from '../utils/api-response.builder';
-import { CommonErrors } from '../constants/response.constants';
+import { ChatMediaErrors, CommonErrors } from '../constants/response.constants';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -92,7 +92,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = exception.getResponse();
 
     if (typeof response === 'string') {
-      return { messageKey: response, errors };
+      return { messageKey: this.normalizeMessageKey(response), errors };
     }
 
     if (typeof response === 'object' && response !== null) {
@@ -117,7 +117,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         messageKey = CommonErrors.VALIDATION_ERROR;
         errors = this.parseValidationErrors(res.message);
       } else if (res.message) {
-        messageKey = res.message;
+        messageKey = this.normalizeMessageKey(res.message);
       }
 
       // Custom structured details (e.g. which branches block a zone delete)
@@ -129,6 +129,44 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     return { messageKey, errors };
+  }
+
+  private normalizeMessageKey(raw: string): string {
+    const trimmed = raw.trim();
+    const lower = trimmed.toLowerCase();
+    if (lower === 'unauthorized') {
+      return CommonErrors.UNAUTHORIZED;
+    }
+    if (
+      lower === 'forbidden' ||
+      lower === 'forbidden resource' ||
+      lower === 'access denied'
+    ) {
+      return CommonErrors.FORBIDDEN;
+    }
+    if (
+      lower === 'too many requests' ||
+      lower.startsWith('throttlerexception') ||
+      lower.startsWith('too many requests')
+    ) {
+      return CommonErrors.TOO_MANY_REQUESTS;
+    }
+    if (lower === 'file too large') {
+      return ChatMediaErrors.FILE_TOO_LARGE;
+    }
+    if (
+      lower === 'bad request' ||
+      lower.startsWith('validation failed')
+    ) {
+      return CommonErrors.VALIDATION_ERROR;
+    }
+    if (lower === 'not found' || lower.startsWith('cannot ')) {
+      return CommonErrors.RESOURCE_NOT_FOUND;
+    }
+    if (lower === 'internal server error') {
+      return CommonErrors.SERVER_ERROR;
+    }
+    return trimmed;
   }
 
   private parseValidationErrors(messages: unknown[]): Record<string, string[]> {

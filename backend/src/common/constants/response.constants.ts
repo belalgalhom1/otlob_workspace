@@ -140,6 +140,7 @@ export const StorageErrors = {
   INVALID_TARGET_FOLDER: 'storage.error.invalid_target_folder',
   INVALID_IMAGE_CONTENT: 'storage.error.invalid_image_content',
   UNSUPPORTED_FILE_TYPE: 'storage.error.unsupported_file_type',
+  SERVICE_UNAVAILABLE: 'storage.error.service_unavailable',
 };
 
 export const NotificationErrors = {
@@ -172,6 +173,9 @@ export const TicketErrors = {
 
 export const LegalDocumentErrors = {
   NOT_FOUND: 'legal_document.error.not_found',
+  ACTIVE_NOT_FOUND: 'legal_document.error.active_not_found',
+  VERSION_ALREADY_EXISTS: 'legal_document.error.version_already_exists',
+  CANNOT_DELETE_ACTIVE: 'legal_document.error.cannot_delete_active',
 };
 
 export const ZoneErrors = {
@@ -187,6 +191,7 @@ export const VendorVerticalErrors = {
   NOT_FOUND: 'vendor_vertical.error.not_found',
   SLUG_TAKEN: 'vendor_vertical.error.slug_taken',
   IN_USE_BY_VENDORS: 'vendor_vertical.error.in_use_by_vendors',
+  INVALID_SLUG: 'vendor_vertical.error.invalid_slug',
 };
 
 export const VendorErrors = {
@@ -326,6 +331,7 @@ export const DriverErrors = {
   INVALID_EVAL_TIME: 'driver.error.invalid_eval_time',
   INVALID_RANKING_THRESHOLDS: 'driver.error.invalid_ranking_thresholds',
   CANNOT_CANCEL_ASSIGNED_SHIFT: 'driver.error.cannot_cancel_assigned_shift',
+  INVALID_STATUS: 'driver.error.invalid_status',
 };
 
 export const DriverManagerErrors = {
@@ -396,6 +402,11 @@ export const OrderErrors = {
   PRODUCT_NOT_AVAILABLE_AT_BRANCH:
     'order.error.product_not_available_at_branch',
   FULFILLMENT_STOP_NOT_FOUND: 'order.error.fulfillment_stop_not_found',
+  PORTION_NOT_READY_FOR_PICKUP: 'order.error.portion_not_ready_for_pickup',
+  STOPS_NOT_ALL_COLLECTED: 'order.error.stops_not_all_collected',
+  PORTIONS_NOT_ALL_COLLECTED: 'order.error.portions_not_all_collected',
+  PICKUP_STOP_ALREADY_COLLECTED: 'order.error.pickup_stop_already_collected',
+  EARLIER_PICKUP_STOP_REQUIRED: 'order.error.earlier_pickup_stop_required',
 };
 
 export const CartErrors = {
@@ -450,9 +461,11 @@ export const DispatchErrors = {
 export const PlatformSettingsErrors = {
   NOT_FOUND: 'platform_settings.error.not_found',
   UPDATE_FAILED: 'platform_settings.error.update_failed',
+  UNKNOWN_VEHICLE_TYPE: 'platform_settings.error.unknown_vehicle_type',
 };
 
 export const ReviewErrors = {
   NOT_DELIVERED: 'review.error.not_delivered',
   ALREADY_RATED: 'review.error.already_rated',
+  RATING_REQUIRED: 'review.error.rating_required',
 };

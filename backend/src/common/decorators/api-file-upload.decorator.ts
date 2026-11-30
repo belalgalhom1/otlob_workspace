@@ -16,7 +16,11 @@ import {
   ALL_ALLOWED_MIME_TYPES,
   MULTER_MAX_FILE_SIZE,
 } from '../../features/chat/media/media.config';
-import { ChatMediaErrors, CommonErrors } from '../constants/response.constants';
+import {
+  ChatMediaErrors,
+  CommonErrors,
+  StorageErrors,
+} from '../constants/response.constants';
 
 @Injectable()
 export class FileRequiredInterceptor implements NestInterceptor {
@@ -59,12 +63,7 @@ export function ApiFileUpload(options: ApiFileUploadOptions = {}) {
         if (imageMimeTypes.test(file.mimetype)) {
           cb(null, true);
         } else {
-          cb(
-            new BadRequestException(
-              'Validation failed (expected type is /(jpg|jpeg|png|webp|gif)$/i)',
-            ),
-            false,
-          );
+          cb(new BadRequestException(StorageErrors.UNSUPPORTED_FILE_TYPE), false);
         }
       }
     },

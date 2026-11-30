@@ -1,3 +1,4 @@
+import 'package:core/core.dart' show ApiErrorMapper;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:data/providers.dart' show customerLoyaltyRepositoryProvider;
 import '../../../auth/presentation/providers/auth_controller.dart';
@@ -84,7 +85,10 @@ class CoinHistory extends _$CoinHistory {
       }
     } catch (e) {
       if (!ref.mounted) return;
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(
+        isLoading: false,
+        error: ApiErrorMapper.fromError(e),
+      );
     }
   }
 

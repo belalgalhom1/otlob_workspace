@@ -123,9 +123,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 ? s.enabled
                                 : s.disabled,
                             value: (notificationSettings.value is Map && notificationSettings.value.containsKey('data') ? notificationSettings.value['data'] : (notificationSettings.value ?? {}))['pushEnabled'] == true,
-                            onChanged: (val) => ref
-                                .read(sharedNotificationSettingsProvider.notifier)
-                                .updateNotificationSetting(pushEnabled: val),
+                            onChanged: (val) async {
+                              try {
+                                await ref
+                                    .read(sharedNotificationSettingsProvider.notifier)
+                                    .updateNotificationSetting(pushEnabled: val);
+                              } catch (e) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(ErrorUtils.translate(context, e)),
+                                      backgroundColor: AppColors.error,
+                                    ),
+                                  );
+                                }
+                              }
+                            },
                           ),
                         _buildToggleTile(
                           context: context,
@@ -775,6 +788,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     showDialog(
       context: context,
       builder: (ctx) => ChangePasswordDialog(
+        errorFormatter: ErrorUtils.translate,
         onSubmit: (currentPassword, newPassword) async {
           final userRepo = ref.read(sharedUserRepositoryProvider);
           await userRepo.changePassword(currentPassword, newPassword);
@@ -799,6 +813,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     showDialog(
       context: context,
       builder: (ctx) => DeleteAccountDialog(
+        errorFormatter: ErrorUtils.translate,
         onConfirm: () async {
           final userRepo = ref.read(sharedUserRepositoryProvider);
           await userRepo.deleteAccount();

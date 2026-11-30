@@ -111,7 +111,9 @@ class OrdersNotifier extends _$OrdersNotifier {
       if (state.hasValue) {
         // Refresh/pagination failure: keep the stale list visible and flag
         // the error on a side channel so the screen can offer a retry.
-        ref.read(ordersRefreshErrorProvider.notifier).set(e.toString());
+        ref
+            .read(ordersRefreshErrorProvider.notifier)
+            .set(ApiErrorMapper.fromError(e));
       } else {
         state = AsyncValue.error(e, st);
       }

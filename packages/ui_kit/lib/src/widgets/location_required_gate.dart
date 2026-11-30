@@ -124,53 +124,76 @@ class _LocationRequiredGateState extends State<LocationRequiredGate>
                           ),
                         ),
                         const SizedBox(height: 32),
-                        Text(
-                          widget.title ?? 'Location required',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          widget.message ??
-                              'Please enable location services to continue.',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurface.withValues(
-                              alpha: 0.7,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 28),
-                        FilledButton(
-                          onPressed: _openLocationSettings,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 14,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(LucideIcons.navigation, size: 20),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  widget.buttonLabel ?? 'Enable location',
+                        Builder(
+                          builder: (context) {
+                            final isAr = Localizations.maybeLocaleOf(
+                                      context,
+                                    )?.languageCode ==
+                                'ar';
+                            return Column(
+                              children: [
+                                Text(
+                                  widget.title ??
+                                      (isAr
+                                          ? 'تفعيل الموقع مطلوب'
+                                          : 'Location required'),
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(
+                                  style:
+                                      theme.textTheme.headlineSmall?.copyWith(
                                     fontWeight: FontWeight.bold,
-                                    fontSize: 16,
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  widget.message ??
+                                      (isAr
+                                          ? 'يرجى تفعيل خدمات الموقع للمتابعة.'
+                                          : 'Please enable location services to continue.'),
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onSurface
+                                        .withValues(alpha: 0.7),
+                                  ),
+                                ),
+                                const SizedBox(height: 28),
+                                FilledButton(
+                                  onPressed: _openLocationSettings,
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: AppColors.primary,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 20,
+                                      vertical: 14,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        LucideIcons.navigation,
+                                        size: 20,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          widget.buttonLabel ??
+                                              (isAr
+                                                  ? 'تفعيل الموقع'
+                                                  : 'Enable location'),
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 16,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ],
                     ),

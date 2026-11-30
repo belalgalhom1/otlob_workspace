@@ -13,6 +13,7 @@ import {
   DriverErrors,
   UserErrors,
   DriverManagerErrors,
+  StorageErrors,
 } from '../../common/constants/response.constants';
 import {
   assertDriverManagerOwnsDriver,
@@ -162,7 +163,7 @@ export class DriverManagersService {
 
   async uploadPayoutReceipt(file: Express.Multer.File) {
     if (!this.storage) {
-      throw new BadRequestException('Storage service unavailable');
+      throw new BadRequestException(StorageErrors.SERVICE_UNAVAILABLE);
     }
     const receiptUrl = await this.storage.upload(file, 'receipts');
     return { receiptUrl, message: CommonSuccess.RESOURCE_UPDATED };

@@ -4,6 +4,7 @@ import { ThrottlerModule, seconds } from '@nestjs/throttler';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 import Redis, { Cluster } from 'ioredis';
 import { parseRedisConfig } from '../redis/redis.parser';
+import { CommonErrors } from '../../common/constants/response.constants';
 
 let rateLimiterRedisClient: Redis | Cluster | null = null;
 const rateLimiterLogger = new Logger('RateLimiterModule');
@@ -27,7 +28,7 @@ const rateLimiterLogger = new Logger('RateLimiterModule');
           rateLimiterLogger.error(`Rate limiter Redis error: ${message}`);
         });
         return {
-          errorMessage: 'Too many requests. Please slow down.',
+          errorMessage: CommonErrors.TOO_MANY_REQUESTS,
           throttlers: [
             {
               name: 'short',

@@ -36,7 +36,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get uploadSuccess => 'تم رفع الصورة بنجاح';
 
   @override
-  String get uploadError => 'معرفناش نرفع الصورة، جرب تاني.';
+  String get uploadError => 'تعذر رفع الصورة. يرجى المحاولة مرة أخرى.';
 
   @override
   String get generalSettings => 'الإعدادات العامة';
@@ -846,24 +846,27 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get common_error_validation =>
-      'في بيانات ناقصة أو مش مظبوطة، راجع اللي كتبته وجرب تاني.';
+      'خطأ في التحقق من البيانات: يرجى مراجعة المدخلات والمحاولة مرة أخرى.';
 
   @override
   String get common_error_server_error =>
-      'في مشكلة في السيرفر، جرب تاني بعد شوية.';
+      'حدث خطأ في الخادم. يرجى المحاولة مرة أخرى لاحقاً.';
 
   @override
-  String get common_error_unknown => 'حصل خطأ مش معروف، جرب تاني.';
+  String get common_error_unknown =>
+      'حدث خطأ غير معروف. يرجى المحاولة مرة أخرى.';
 
   @override
-  String get common_error_forbidden => 'مش مسموح لك تعمل ده، معندكش الصلاحية.';
+  String get common_error_forbidden =>
+      'تم رفض الوصول: ليس لديك صلاحية لتنفيذ هذا الإجراء.';
 
   @override
-  String get common_error_unauthorized => 'لازم تسجل دخول تاني عشان تكمل.';
+  String get common_error_unauthorized =>
+      'غير مصرح به: يرجى تسجيل الدخول مرة أخرى.';
 
   @override
   String get common_error_too_many_requests =>
-      'بعت طلبات كتير أوي، استنى شوية وجرب تاني.';
+      'تم تجاوز الحد المسموح به من الطلبات. يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.';
 
   @override
   String get common_success_operation => 'تمت العملية بنجاح.';
@@ -879,79 +882,84 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get auth_error_user_exists =>
-      'الحساب ده موجود بالفعل بنفس الإيميل أو الموبايل.';
+      'يوجد حساب مسجل بالفعل بهذا البريد الإلكتروني أو رقم الهاتف.';
 
   @override
-  String get auth_error_invalid_credentials => 'الإيميل أو كلمة المرور مش صح.';
+  String get auth_error_invalid_credentials =>
+      'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
 
   @override
-  String get auth_error_unverified => 'حسابك لسه مش مفعّل.';
+  String get auth_error_unverified => 'الحساب غير مفعّل بعد.';
 
   @override
-  String get auth_error_banned => 'حسابك محظور.';
+  String get auth_error_banned => 'تم حظر حسابك.';
 
   @override
-  String get auth_error_user_not_found => 'مفيش حساب بالبيانات دي.';
+  String get auth_error_user_not_found =>
+      'لم يتم العثور على حساب بهذه البيانات.';
 
   @override
-  String get auth_error_otp_invalid => 'كود التحقق غلط.';
+  String get auth_error_otp_invalid => 'رمز التحقق غير صحيح.';
 
   @override
   String get auth_error_otp_expired =>
-      'كود التحقق انتهت صلاحيته، اطلب واحد جديد.';
+      'انتهت صلاحية رمز التحقق. يرجى طلب رمز جديد.';
 
   @override
-  String get auth_error_session_expired => 'الجلسة انتهت، سجل دخول تاني.';
+  String get auth_error_session_expired =>
+      'انتهت صلاحية الجلسة. يرجى تسجيل الدخول مرة أخرى.';
 
   @override
-  String get user_error_user_not_found => 'المستخدم مش موجود.';
+  String get user_error_user_not_found => 'لم يتم العثور على المستخدم.';
 
   @override
   String get user_error_profile_update_failed =>
-      'معرفناش نحدّث بياناتك، جرب تاني.';
+      'تعذر تحديث الملف الشخصي. يرجى المحاولة مرة أخرى.';
 
   @override
-  String get user_error_avatar_upload_failed => 'معرفناش نرفع صورتك، جرب تاني.';
+  String get user_error_avatar_upload_failed =>
+      'تعذر رفع الصورة الشخصية. يرجى المحاولة مرة أخرى.';
 
   @override
-  String get user_error_invalid_password => 'كلمة المرور الحالية غلط.';
+  String get user_error_invalid_password =>
+      'كلمة المرور الحالية التي أدخلتها غير صحيحة.';
 
   @override
   String get user_error_password_same_as_old =>
-      'كلمة المرور الجديدة لازم تكون مختلفة عن القديمة.';
+      'يجب أن تكون كلمة المرور الجديدة مختلفة عن كلمة المرور القديمة.';
 
   @override
   String get user_error_only_drivers_allowed =>
-      'مسموح لك تدير حسابات السواقين بس.';
+      'لديك صلاحية الوصول إلى حسابات السائقين فقط.';
 
   @override
   String get user_error_only_driver_creation_allowed =>
-      'مسموح لك تنشئ حسابات سواقين بس.';
+      'لديك صلاحية إنشاء حسابات السائقين فقط.';
 
   @override
   String get user_error_only_driver_role_allowed =>
-      'مسموح لك تحدّد رتبة سائق بس.';
+      'لديك صلاحية تعيين دور السائق فقط.';
 
   @override
-  String get vendor_error_not_found => 'المتجر مش موجود.';
+  String get vendor_error_not_found => 'المتجر غير موجود.';
 
   @override
   String get vendor_error_slug_taken => 'اسم المتجر أو الرابط مستخدم بالفعل.';
 
   @override
-  String get vendor_branch_error_not_found => 'الفرع مش موجود.';
+  String get vendor_branch_error_not_found => 'الفرع غير موجود.';
 
   @override
-  String get menu_category_error_not_found => 'القسم مش موجود.';
+  String get menu_category_error_not_found => 'القسم غير موجود.';
 
   @override
-  String get product_error_not_found => 'المنتج مش موجود.';
+  String get product_error_not_found => 'المنتج غير موجود.';
 
   @override
-  String get product_error_sku_taken => 'كود المنتج مستخدم بالفعل.';
+  String get product_error_sku_taken => 'رمز المنتج (SKU) مستخدم بالفعل.';
 
   @override
-  String get vendor_vertical_error_not_found => 'النشاط التجاري مش موجود.';
+  String get vendor_vertical_error_not_found => 'النشاط التجاري غير موجود.';
 
   @override
   String get showMore => 'عرض المزيد';
@@ -1143,7 +1151,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String errorOccurred(String error) {
-    return 'حصل خطأ: $error';
+    return 'حدث خطأ: $error';
   }
 
   @override
@@ -1273,13 +1281,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get noAuditLogsFound => 'لم يتم العثور على سجلات تدقيق';
 
   @override
-  String get errorLoadingOrders => 'حصل خطأ أثناء تحميل الطلبات.';
+  String get errorLoadingOrders => 'حدث خطأ أثناء تحميل الطلبات.';
 
   @override
   String get noSystemLogsFound => 'لم يتم العثور على سجلات للنظام';
 
   @override
-  String get errorLoadingLogs => 'حصل خطأ أثناء تحميل السجلات.';
+  String get errorLoadingLogs => 'حدث خطأ أثناء تحميل السجلات.';
 
   @override
   String get cancelAction => 'إلغاء';
@@ -1753,7 +1761,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String errorSavingSettings(String error) {
-    return 'حصل خطأ أثناء حفظ الإعدادات: $error';
+    return 'حدث خطأ أثناء حفظ الإعدادات: $error';
   }
 
   @override
@@ -1842,7 +1850,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String errorSavingZone(String error) {
-    return 'حصل خطأ أثناء حفظ المنطقة: $error';
+    return 'حدث خطأ أثناء حفظ المنطقة: $error';
   }
 
   @override
@@ -2008,7 +2016,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get profile => 'الملف الشخصي';
 
   @override
-  String get errorLoadingProfile => 'حصل خطأ أثناء تحميل الملف الشخصي.';
+  String get errorLoadingProfile => 'حدث خطأ أثناء تحميل الملف الشخصي.';
 
   @override
   String get uploadingAvatar => 'جاري رفع الصورة...';
@@ -2071,7 +2079,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String errorLoadingSettings(String error) {
-    return 'حصل خطأ أثناء تحميل الإعدادات: $error';
+    return 'حدث خطأ أثناء تحميل الإعدادات: $error';
   }
 
   @override
@@ -2152,7 +2160,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String errorGeneric(String error) {
-    return 'حصل خطأ: $error';
+    return 'حدث خطأ: $error';
   }
 
   @override
@@ -2189,7 +2197,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get endShiftConfirmMessage =>
-      'هتتحول للاوفلاين وهتُسجل الوردية كمكتملة.';
+      'سيتم تحويل حالتك إلى غير متصل وتسجيل الوردية كمكتملة.';
 
   @override
   String get endShiftSuccess => 'تم إنهاء الوردية — أنت الآن غير متصل';
@@ -2541,4 +2549,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get reviewedAtLabel => 'تاريخ المراجعة';
+
+  @override
+  String get topUpUpper => 'شحن الرصيد';
 }

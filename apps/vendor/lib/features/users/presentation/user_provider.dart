@@ -96,7 +96,7 @@ class UserNotifier extends _$UserNotifier {
         b.vendorRole = RegisterDtoVendorRoleEnum.valueOf(resolvedVendorRole);
       }
     }));
-    if (result == null) throw Exception('Failed to add user');
+    if (result == null) throw Exception('user.error.add_failed');
 
     final userIdStr = (result is Map
             ? (result['id'] ??
@@ -157,7 +157,7 @@ class UserNotifier extends _$UserNotifier {
         if (permissions != null) b.permissions.replace(permissions.map((e) => AdminUpdateUserDtoPermissionsEnum.valueOf(e)));
       })
     );
-    if (result == null) throw Exception('Failed to update user');
+    if (result == null) throw Exception('user.error.update_failed');
 
     await fetchUsers(
       page: state.value?.page ?? 1,
@@ -168,7 +168,7 @@ class UserNotifier extends _$UserNotifier {
   Future<void> deleteUser(String id) async {
     final repository = ref.read(adminUsersRepositoryProvider);
     final result = await repository.deleteUser(id);
-    if (result == null) throw Exception('Failed to delete user');
+    if (result == null) throw Exception('user.error.delete_failed');
     await fetchUsers(
       page: state.value?.page ?? 1,
       limit: state.value?.limit ?? 20,

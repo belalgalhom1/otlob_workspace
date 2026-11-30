@@ -19,6 +19,7 @@ import {
 import {
   DriverErrors,
   PlatformSettingErrors,
+  PlatformSettingsErrors,
 } from '../../common/constants/response.constants';
 import { DeliveryFeeCalculator } from './delivery-fee.calculator';
 import {
@@ -420,7 +421,9 @@ export class PlatformSettingsService {
   async uploadVehicleIcon(vehicleType: string, file: Express.Multer.File) {
     const column = VEHICLE_ICON_COLUMNS[vehicleType];
     if (!column) {
-      throw new BadRequestException(`Unknown vehicle type: ${vehicleType}`);
+      throw new BadRequestException(
+        PlatformSettingsErrors.UNKNOWN_VEHICLE_TYPE,
+      );
     }
     return this.replaceSettingAsset(column, file);
   }

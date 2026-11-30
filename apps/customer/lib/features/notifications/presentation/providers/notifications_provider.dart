@@ -127,7 +127,10 @@ class Notifications extends _$Notifications {
       }
     } catch (e) {
       if (!ref.mounted) return;
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(
+        isLoading: false,
+        error: ApiErrorMapper.fromError(e),
+      );
     }
   }
 

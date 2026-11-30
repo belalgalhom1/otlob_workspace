@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:data/data.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui_kit/ui_kit.dart';
+import 'package:driver/core/utils/error_utils.dart';
 import 'package:driver/features/splash/presentation/splash_provider.dart';
 import 'package:driver/features/auth/presentation/auth_provider.dart';
 
@@ -20,7 +21,7 @@ class _TermsAcceptanceGateScreenState
   Map<String, dynamic>? _document;
   bool _isLoading = true;
   bool _isSubmitting = false;
-  String? _error;
+  Object? _error;
   bool _showArabic = true;
 
   @override
@@ -51,7 +52,7 @@ class _TermsAcceptanceGateScreenState
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = e;
           _isLoading = false;
         });
       }
@@ -86,14 +87,9 @@ class _TermsAcceptanceGateScreenState
       }
     } catch (e) {
       if (mounted) {
-        final isAr = Localizations.localeOf(context).languageCode == 'ar';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              isAr
-                  ? 'حدث خطأ أثناء حفظ الموافقة، يرجى المحاولة مرة أخرى'
-                  : 'Failed to record acceptance, please try again',
-            ),
+            content: Text(ErrorUtils.translate(context, e)),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
@@ -176,9 +172,7 @@ class _TermsAcceptanceGateScreenState
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
-                          isAr
-                              ? 'يرجى التحقق من اتصالك بالإنترنت والمحاولة مجدداً.'
-                              : 'Please check your internet connection and try again.',
+                          ErrorUtils.translate(context, _error),
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),

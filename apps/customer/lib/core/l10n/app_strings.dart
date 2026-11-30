@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
+import '../utils/error_utils.dart';
 
 class AppStrings {
   final BuildContext _context;
@@ -245,13 +246,6 @@ class AppStrings {
   String translateStatus(String? status) => status ?? '';
   String translateEta(String? eta) => eta ?? '';
 
-  String translateApiError(String error) {
-    if (error.contains('out_of_delivery_zones')) {
-      return 'customer.error.out_of_delivery_zones'.tr(context: _context);
-    }
-    if (error.contains('Minimum order amount')) {
-      return 'customer.error.minimum_coins_required'.tr(context: _context); // approximation
-    }
-    return error;
-  }
+  String translateApiError(String error) =>
+      ErrorUtils.translate(_context, error);
 }

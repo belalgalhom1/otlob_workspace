@@ -4726,7 +4726,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to open chat: $e')),
+        SnackBar(content: Text(ErrorUtils.translate(context, e))),
       );
     }
   }

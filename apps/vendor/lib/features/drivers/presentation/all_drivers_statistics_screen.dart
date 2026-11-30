@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui_kit/ui_kit.dart';
+import 'package:vendor/core/utils/error_utils.dart';
 
 import 'driver_statistics_provider.dart';
 import 'driver_statistics_screen.dart';
@@ -214,7 +215,7 @@ class _AllDriversStatisticsScreenState
             child: async.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (error, _) => _ErrorState(
-                message: '$error',
+                message: ErrorUtils.translate(context, error),
                 isArabic: _isArabic,
                 onRetry: () => ref.invalidate(
                   allManagedDriversStatsProvider(_query),
@@ -559,7 +560,7 @@ class _AllDriversStatisticsScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            _isArabic ? 'فشل التصدير: $e' : 'Export failed: $e',
+            '${_isArabic ? 'فشل التصدير' : 'Export failed'}: ${ErrorUtils.translate(context, e)}',
           ),
           backgroundColor: AppColors.error,
         ),

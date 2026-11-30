@@ -1476,7 +1476,8 @@ class _LegalDocumentsScreenState extends ConsumerState<LegalDocumentsScreen>
       final ok = await ref
           .read(legalDocumentsProvider.notifier)
           .publishDocument(id);
-      if (context.mounted && ok) {
+      if (!context.mounted) return;
+      if (ok) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -1485,6 +1486,16 @@ class _LegalDocumentsScreenState extends ConsumerState<LegalDocumentsScreen>
                   : 'Version published and activated successfully',
             ),
             backgroundColor: Colors.green,
+          ),
+        );
+      } else {
+        final err = ref.read(legalDocumentsProvider).error;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              ErrorUtils.translate(context, err ?? 'common.error.unknown'),
+            ),
+            backgroundColor: AppColors.error,
           ),
         );
       }
@@ -1514,7 +1525,8 @@ class _LegalDocumentsScreenState extends ConsumerState<LegalDocumentsScreen>
       final ok = await ref
           .read(legalDocumentsProvider.notifier)
           .deleteDocument(id);
-      if (context.mounted && ok) {
+      if (!context.mounted) return;
+      if (ok) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -1522,6 +1534,16 @@ class _LegalDocumentsScreenState extends ConsumerState<LegalDocumentsScreen>
                   ? 'تم حذف الإصدار بنجاح'
                   : 'Version deleted successfully',
             ),
+          ),
+        );
+      } else {
+        final err = ref.read(legalDocumentsProvider).error;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              ErrorUtils.translate(context, err ?? 'common.error.unknown'),
+            ),
+            backgroundColor: AppColors.error,
           ),
         );
       }

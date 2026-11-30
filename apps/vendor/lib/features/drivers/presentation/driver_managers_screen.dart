@@ -74,7 +74,7 @@ class _DriverManagersScreenState extends ConsumerState<DriverManagersScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = ErrorUtils.translate(context, e);
           _isLoading = false;
         });
       }
@@ -812,7 +812,7 @@ class _AssignDriversDialogState extends ConsumerState<_AssignDriversDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = ErrorUtils.translate(context, e);
           _isLoadingDrivers = false;
         });
       }

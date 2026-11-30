@@ -354,7 +354,7 @@ describe('Multi-Vendor Order End-to-End Workflow (1, 2, and 3+ Vendors)', () => 
           'ff-2',
           {} as any,
         ),
-      ).rejects.toThrow('Earlier vendor pickup stop must be completed first');
+      ).rejects.toThrow('order.error.earlier_pickup_stop_required');
 
       // Trying to mark order DELIVERED directly from PARTIALLY_PICKED_UP
       await expect(
@@ -392,9 +392,7 @@ describe('Multi-Vendor Order End-to-End Workflow (1, 2, and 3+ Vendors)', () => 
           status: OrderStatus.PICKED_UP,
           pickupImageUrl: 'https://cdn.test/pick.jpg',
         }),
-      ).rejects.toThrow(
-        'All vendor pickup stops must be collected before marking group picked up',
-      );
+      ).rejects.toThrow('order.error.stops_not_all_collected');
     });
 
     it('3-vendor order: sequential collection Stop 1 -> Stop 2 -> Stop 3 transitions PARTIALLY_PICKED_UP -> PICKED_UP -> DELIVERED', async () => {

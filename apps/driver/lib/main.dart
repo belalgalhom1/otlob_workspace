@@ -29,9 +29,9 @@ Future<void> main() async {
   // guest/first-run always starts in Arabic. Explicit choices are respected.
   final prefs = await SharedPreferences.getInstance();
   final savedLang = prefs.getString('app_locale');
-  if (savedLang == null) {
-    await prefs.remove('locale');
-  }
+  // Clear EasyLocalization's own saved 'locale' so `startLocale` below always
+  // reflects the canonical `app_locale` preference (defaulting to Arabic).
+  await prefs.remove('locale');
 
   runApp(
     ProviderScope(
@@ -40,6 +40,7 @@ Future<void> main() async {
         path: 'packages/core/assets/translations',
         fallbackLocale: const Locale('ar'),
         startLocale: Locale(savedLang ?? 'ar'),
+        saveLocale: false,
         useOnlyLangCode: true,
         child: const App(),
       ),

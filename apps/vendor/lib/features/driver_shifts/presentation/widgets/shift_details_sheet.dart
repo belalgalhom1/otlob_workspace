@@ -1399,7 +1399,9 @@ class _ShiftDetailsSheetState extends ConsumerState<ShiftDetailsSheet> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(isAr ? 'حدث خطأ أثناء تصدير التقرير: ' : 'Export failed: '),
+            content: Text(
+              '${isAr ? 'حدث خطأ أثناء تصدير التقرير' : 'Export failed'}: ${ErrorUtils.translate(context, e)}',
+            ),
             backgroundColor: AppColors.error,
           ),
         );
@@ -1446,7 +1448,9 @@ class _ShiftDetailsSheetState extends ConsumerState<ShiftDetailsSheet> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(isAr ? 'حدث خطأ أثناء تصدير التقرير: ' : 'Export failed: '),
+            content: Text(
+              '${isAr ? 'حدث خطأ أثناء تصدير التقرير' : 'Export failed'}: ${ErrorUtils.translate(context, e)}',
+            ),
             backgroundColor: AppColors.error,
           ),
         );

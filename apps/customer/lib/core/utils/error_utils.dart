@@ -1,25 +1,13 @@
 import 'package:flutter/widgets.dart';
-import 'package:easy_localization/easy_localization.dart';
 import 'package:core/core.dart';
 
 class ErrorUtils {
-  /// Translates a backend error key or Exception to a localized Arabic or
-  /// English string, surfacing the message the backend actually sent instead
-  /// of a generic fallback whenever possible.
+  /// Translates a backend error key or Exception to a localized Arabic (MSA)
+  /// or English string using the shared core translation catalogs.
   static String translate(BuildContext context, dynamic error) {
     if (error == null) return '';
 
     final locale = Localizations.maybeLocaleOf(context)?.languageCode ?? 'ar';
-
-    final message = error is String ? error : ApiErrorMapper.fromError(error);
-    final lowerMessage = message.trim().toLowerCase();
-
-    if (lowerMessage == 'forbidden resource' ||
-        lowerMessage == 'forbidden' ||
-        lowerMessage == 'access denied') {
-      return 'common_error_forbidden'.tr(context: context);
-    }
-
     return ApiErrorMapper.translate(error, locale: locale, context: context);
   }
 

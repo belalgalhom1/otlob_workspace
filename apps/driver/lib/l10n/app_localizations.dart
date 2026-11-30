@@ -4963,6 +4963,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reviewed At'**
   String get reviewedAtLabel;
+
+  /// No description provided for @topUpUpper.
+  ///
+  /// In en, this message translates to:
+  /// **'TOP UP'**
+  String get topUpUpper;
 }
 
 class _AppLocalizationsDelegate

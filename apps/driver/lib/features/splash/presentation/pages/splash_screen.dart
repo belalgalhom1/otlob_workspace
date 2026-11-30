@@ -283,7 +283,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                       }
                     });
                   },
-                  child: const Text('Retry'),
+                  child: Text(
+                    AppLocalizations.of(context)?.retry ??
+                        (Localizations.maybeLocaleOf(context)?.languageCode ==
+                                'ar'
+                            ? 'إعادة المحاولة'
+                            : 'Retry'),
+                  ),
                 ),
               ],
             ],

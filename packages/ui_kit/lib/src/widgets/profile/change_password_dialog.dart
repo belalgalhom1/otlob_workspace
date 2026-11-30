@@ -4,6 +4,7 @@ import '../dialogs/app_dialog.dart';
 
 class ChangePasswordDialog extends StatefulWidget {
   final Future<void> Function(String currentPassword, String newPassword) onSubmit;
+  final String Function(BuildContext context, Object error)? errorFormatter;
   final String? title;
   final String? currentPasswordLabel;
   final String? newPasswordLabel;
@@ -17,6 +18,7 @@ class ChangePasswordDialog extends StatefulWidget {
   const ChangePasswordDialog({
     super.key,
     required this.onSubmit,
+    this.errorFormatter,
     this.title,
     this.currentPasswordLabel,
     this.newPasswordLabel,
@@ -63,8 +65,8 @@ class _ChangePasswordDialogState extends State<ChangePasswordDialog> {
       setState(() {
         _errorMessage = widget.passwordSameAsOldError ??
             (isAr
-                ? 'كلمة المرور الجديدة يجب أن تكون مختلفة عن الحالية'
-                : 'New password must be different from current password');
+                ? 'يجب أن تكون كلمة المرور الجديدة مختلفة عن كلمة المرور الحالية.'
+                : 'New password must be different from current password.');
       });
       return;
     }
@@ -81,12 +83,32 @@ class _ChangePasswordDialogState extends State<ChangePasswordDialog> {
       }
     } catch (e) {
       if (mounted) {
+        final formatted = widget.errorFormatter != null
+            ? widget.errorFormatter!(context, e)
+            : _fallbackError(e, isAr);
         setState(() {
-          _errorMessage = e.toString().replaceFirst('Exception: ', '');
+          _errorMessage = formatted;
           _isLoading = false;
         });
       }
     }
+  }
+
+  static String _fallbackError(Object e, bool isAr) {
+    final raw = e.toString().replaceFirst('Exception: ', '').trim();
+    final isTechnical = raw.isEmpty ||
+        raw.startsWith('DioException') ||
+        raw.startsWith('SocketException') ||
+        raw.startsWith('ClientException') ||
+        raw.startsWith('FormatException') ||
+        raw.startsWith('StateError') ||
+        RegExp(r'^[a-z0-9_]+([.\-][a-z0-9_]+)+$').hasMatch(raw);
+    if (isTechnical) {
+      return isAr
+          ? 'حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى.'
+          : 'An unexpected error occurred. Please try again.';
+    }
+    return raw;
   }
 
   @override

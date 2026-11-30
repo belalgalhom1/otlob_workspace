@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ui_kit/ui_kit.dart';
+import 'package:driver/core/utils/error_utils.dart';
 
 import 'driver_statistics_provider.dart';
 import 'package:driver/features/dashboard/presentation/driver_profile_provider.dart';
@@ -40,6 +41,7 @@ class DriverStatisticsScreen extends ConsumerWidget {
     }
 
     return StatisticsScreen(
+      errorFormatter: ErrorUtils.translate,
       config: StatisticsConfig(
         titleAr: isArabic() ? 'إحصائيات السائق: $driverName' : 'Driver Statistics: $driverName',
         titleEn: 'Driver Statistics: $driverName',

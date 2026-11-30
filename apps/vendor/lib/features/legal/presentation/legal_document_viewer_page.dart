@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:data/data.dart';
 import 'package:ui_kit/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:vendor/core/utils/error_utils.dart';
 
 class LegalDocumentViewerPage extends ConsumerStatefulWidget {
   final String type; // 'TERMS_OF_USE' or 'PRIVACY_POLICY'
@@ -54,7 +55,7 @@ class _LegalDocumentViewerPageState
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = ErrorUtils.translate(context, e);
           _isLoading = false;
         });
       }

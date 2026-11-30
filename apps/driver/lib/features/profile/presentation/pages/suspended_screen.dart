@@ -9,6 +9,7 @@ import 'package:driver/features/wallet/presentation/wallet_provider.dart';
 import 'package:driver/features/wallet/presentation/widgets/top_up_bottom_sheet.dart';
 import 'package:driver/features/dashboard/presentation/driver_profile_provider.dart';
 import 'package:driver/core/providers/configuration_provider.dart';
+import 'package:driver/core/utils/error_utils.dart';
 import 'package:data/data.dart';
 
 class SuspendedScreen extends ConsumerStatefulWidget {
@@ -66,16 +67,10 @@ class _SuspendedScreenState extends ConsumerState<SuspendedScreen> {
           ),
         );
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              Localizations.localeOf(context).languageCode == 'ar'
-                  ? 'تعذر التحقق من حالة الحساب. حاول مرة أخرى.'
-                  : 'Could not verify account status. Please try again.',
-            ),
-          ),
+          SnackBar(content: Text(ErrorUtils.translate(context, e))),
         );
       }
     } finally {

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ui_kit/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:vendor/core/utils/error_utils.dart';
 import 'package:vendor/features/auth/presentation/auth_provider.dart';
 import 'package:vendor/core/providers.dart';
 
@@ -19,7 +20,7 @@ class _TermsAcceptanceGateScreenState
   Map<String, dynamic>? _document;
   bool _isLoading = true;
   bool _isSubmitting = false;
-  String? _error;
+  Object? _error;
   bool _showArabic = true;
 
   @override
@@ -50,7 +51,7 @@ class _TermsAcceptanceGateScreenState
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = e;
           _isLoading = false;
         });
       }
@@ -89,15 +90,9 @@ class _TermsAcceptanceGateScreenState
       context.go('/dashboard');
     } catch (e) {
       if (mounted) {
-        // Handled in finally block
-        final isAr = Localizations.localeOf(context).languageCode == 'ar';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              isAr
-                  ? 'حدث خطأ أثناء حفظ الموافقة، يرجى المحاولة مرة أخرى'
-                  : 'Failed to record acceptance, please try again',
-            ),
+            content: Text(ErrorUtils.translate(context, e)),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
@@ -181,9 +176,11 @@ class _TermsAcceptanceGateScreenState
                       ),
                       const SizedBox(height: AppSpacing.md),
                       Text(
-                        isAr
-                            ? 'حدث خطأ أثناء تحميل شروط الاستخدام'
-                            : 'Error loading Terms of Use',
+                        _error != null
+                            ? ErrorUtils.translate(context, _error)
+                            : (isAr
+                                ? 'حدث خطأ أثناء تحميل شروط الاستخدام'
+                                : 'Error loading Terms of Use'),
                         style: AppTypography.titleMedium,
                         textAlign: TextAlign.center,
                       ),

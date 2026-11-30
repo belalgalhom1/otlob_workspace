@@ -18,7 +18,7 @@ Future<WalletTopUpRequest> topUpDetails(Ref ref, String id) async {
   if (result is Map) {
     return WalletTopUpRequest.fromJson(Map<String, dynamic>.from(result));
   }
-  throw Exception('Invalid top-up details payload');
+  throw Exception('wallet.error.invalid_topup_payload');
 }
 
 @riverpod

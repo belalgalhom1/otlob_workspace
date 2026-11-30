@@ -168,7 +168,7 @@ You have the right to review, update, or request the deletion of your personal a
         orderBy: { publishedAt: 'desc' },
       });
       if (!retry) {
-        throw new NotFoundException(`No active ${type} document found`);
+        throw new NotFoundException(LegalDocumentErrors.ACTIVE_NOT_FOUND);
       }
       return retry;
     }
@@ -343,9 +343,7 @@ You have the right to review, update, or request the deletion of your personal a
     });
 
     if (existing) {
-      throw new BadRequestException(
-        `A document with version "${dto.version}" already exists for ${dto.type}`,
-      );
+      throw new BadRequestException(LegalDocumentErrors.VERSION_ALREADY_EXISTS);
     }
 
     return this.prisma.legalDocument.create({
@@ -381,7 +379,7 @@ You have the right to review, update, or request the deletion of your personal a
 
       if (existing) {
         throw new BadRequestException(
-          `Version "${dto.version}" is already in use for ${doc.type}`,
+          LegalDocumentErrors.VERSION_ALREADY_EXISTS,
         );
       }
     }
@@ -448,9 +446,7 @@ You have the right to review, update, or request the deletion of your personal a
       });
 
       if (others === 0) {
-        throw new BadRequestException(
-          'Cannot delete the currently active published document. Publish an alternative version first.',
-        );
+        throw new BadRequestException(LegalDocumentErrors.CANNOT_DELETE_ACTIVE);
       }
     }
 

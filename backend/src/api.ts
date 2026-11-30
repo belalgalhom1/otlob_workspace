@@ -18,9 +18,23 @@ async function bootstrap() {
       transform: true,
       exceptionFactory: (errors) => {
         const result: Record<string, string[]> = {};
-        errors.forEach((error) => {
-          result[error.property] = Object.values(error.constraints || {});
-        });
+        const collect = (
+          items: typeof errors,
+          parentPath = '',
+        ): void => {
+          items.forEach((error) => {
+            const path = parentPath
+              ? `${parentPath}.${error.property}`
+              : error.property;
+            if (error.constraints) {
+              result[path] = Object.values(error.constraints);
+            }
+            if (error.children && error.children.length > 0) {
+              collect(error.children, path);
+            }
+          });
+        };
+        collect(errors);
         return new BadRequestException({ message: result });
       },
     }),

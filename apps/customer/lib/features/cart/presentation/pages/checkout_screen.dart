@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lottie/lottie.dart';
-import 'package:dio/dio.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui_kit/ui_kit.dart'
     show AppDialog, AppDialogHeader, AppDialogStyles, AppNetworkAvatar;
@@ -10,6 +9,7 @@ import '../../../../core/utils/image_utils.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/l10n/app_strings.dart';
+import 'package:core/core.dart' show ApiErrorMapper;
 import 'package:otlob_customer/core/utils/error_utils.dart';
 import '../providers/cart_controller.dart';
 import '../../../home/presentation/providers/vendor_detail_controller.dart';
@@ -160,22 +160,15 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         });
       }
     } catch (e) {
-      String? message;
-      if (e is DioException) {
-        final data = e.response?.data;
-        if (data is Map && data['message'] != null) {
-          message = data['message'].toString();
-        }
-      }
+      final resolvedKey = ApiErrorMapper.fromError(e);
       if (mounted) {
-        final resolvedError = message ?? e.toString();
         setState(() {
           _estimate = null;
           _lastEstimateKey = null;
-          _estimateError = resolvedError;
+          _estimateError = resolvedKey;
           _isEstimating = false;
         });
-        if (resolvedError.contains('cart.error.is_empty')) {
+        if (resolvedKey == 'cart_error_is_empty') {
           await _recoverFromEmptyCartError(vendorIds);
         }
       }
@@ -316,12 +309,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     }
 
     setState(() => _isProcessing = false);
-    if (errorMsg != null && errorMsg.contains('cart.error.is_empty')) {
+    if (errorMsg != null &&
+        (errorMsg.contains('cart.error.is_empty') ||
+            errorMsg == 'cart_error_is_empty')) {
       final recovered = await _recoverFromEmptyCartError(vendorIds);
       if (!mounted || recovered) return;
     }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(ErrorUtils.translate(context, errorMsg ?? 'Failed to place order')),
+      content: Text(
+        ErrorUtils.translate(context, errorMsg ?? 'order.error.place_failed'),
+      ),
       backgroundColor: Colors.red,
     ));
   }

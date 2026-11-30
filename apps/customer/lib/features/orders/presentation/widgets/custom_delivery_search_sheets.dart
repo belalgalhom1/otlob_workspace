@@ -18,6 +18,7 @@ import 'package:ui_kit/ui_kit.dart'
         MediaPermissionHelper,
         RouteEndpointsCard;
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/error_utils.dart';
 import '../../../../core/utils/image_utils.dart';
 import '../providers/custom_delivery_search_controller.dart';
 import '../providers/orders_provider.dart';
@@ -461,7 +462,9 @@ class _DriverFoundSheetViewState extends ConsumerState<_DriverFoundSheetView> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ErrorUtils.translate(context, e))),
+      );
     } finally {
       if (mounted) setState(() => _openingChat = false);
     }

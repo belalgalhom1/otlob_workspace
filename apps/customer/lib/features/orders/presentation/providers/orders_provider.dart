@@ -27,22 +27,7 @@ class PlaceCustomOrderOutcome {
 }
 
 String? _extractDioErrorKey(Object error) {
-  if (error is DioException) {
-    final data = error.response?.data;
-    if (data is Map) {
-      final msg = data['message'] ?? data['error'];
-      if (msg is List && msg.isNotEmpty) return msg.first.toString();
-      if (msg != null && msg.toString().trim().isNotEmpty) {
-        return msg.toString().trim();
-      }
-    }
-    if (error.type == DioExceptionType.connectionTimeout ||
-        error.type == DioExceptionType.receiveTimeout ||
-        error.type == DioExceptionType.connectionError) {
-      return 'common.error.network';
-    }
-  }
-  return error.toString();
+  return ApiErrorMapper.fromError(error);
 }
 
 final _keyRandom = Random.secure();
@@ -184,7 +169,10 @@ class Orders extends _$Orders {
         hasMorePast: hasMore,
       );
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(
+        isLoading: false,
+        error: ApiErrorMapper.fromError(e),
+      );
     }
   }
 
@@ -556,13 +544,11 @@ class Orders extends _$Orders {
       return (null, orderId); // Success
     } catch (e) {
       debugPrint('Place order error: $e');
-      if (e is DioException) {
-        final data = e.response?.data;
-        if (data is Map && data['message'] != null) {
-          return (data['message'].toString(), null);
-        }
+      final mapped = ApiErrorMapper.fromError(e);
+      if (mapped != 'common_error_unknown') {
+        return (mapped, null);
       }
-      return ('Failed to place order', null);
+      return ('order.error.place_failed', null);
     }
   }
 
@@ -844,13 +830,11 @@ class Orders extends _$Orders {
       return (null, orderId);
     } catch (e) {
       debugPrint('Place multi vendor order error: $e');
-      if (e is DioException) {
-        final data = e.response?.data;
-        if (data is Map && data['message'] != null) {
-          return (data['message'].toString(), null);
-        }
+      final mapped = ApiErrorMapper.fromError(e);
+      if (mapped != 'common_error_unknown') {
+        return (mapped, null);
       }
-      return ('Failed to place multi-vendor order', null);
+      return ('order.error.multi_vendor_place_failed', null);
     }
   }
 

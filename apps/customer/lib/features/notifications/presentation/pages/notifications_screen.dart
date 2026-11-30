@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/error_utils.dart';
 import '../providers/notifications_provider.dart';
 import '../../../chat/presentation/providers/inbox_counts_provider.dart';
 import '../../../orders/presentation/providers/orders_provider.dart';
@@ -73,7 +74,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                         const Icon(Icons.error_outline_rounded, color: Colors.red, size: 48),
                         const SizedBox(height: 16),
                         Text(
-                          isAr ? 'فشل تحميل الإشعارات' : 'Failed to load notifications',
+                          ErrorUtils.translate(context, state.error),
+                          textAlign: TextAlign.center,
                           style: TextStyle(color: isDark ? Colors.white70 : Colors.black54),
                         ),
                         const SizedBox(height: 16),
