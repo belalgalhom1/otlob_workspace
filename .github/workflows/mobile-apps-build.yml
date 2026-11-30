@@ -263,7 +263,7 @@ jobs:
           retention-days: 3
 
   release:
-    name: Update Current APK Release
+    name: release
 
     needs:
       - build-android-apps
