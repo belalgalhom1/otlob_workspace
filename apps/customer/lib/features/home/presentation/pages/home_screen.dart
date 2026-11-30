@@ -28,6 +28,7 @@ import '../widgets/home_design_tokens.dart';
 import '../widgets/home_search_results_panel.dart';
 import '../widgets/home_suggested_store_card.dart';
 import '../widgets/offers_auto_scroller.dart';
+import '../widgets/promo_banner_image.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -350,9 +351,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           final double hotDealsHeight = hasOffers
                               ? (viewportHeight * 0.212).clamp(114.0, 136.0)
                               : 0.0;
-                          final double bannerHeight = hasOffers
-                              ? (viewportHeight * 0.195).clamp(108.0, 144.0)
-                              : (viewportHeight * 0.225).clamp(124.0, 162.0);
+                          final bannerWidth =
+                              (constraints.maxWidth - 28.0).clamp(280.0, 600.0);
+                          final double bannerHeight =
+                              (bannerWidth / 2.0).clamp(156.0, 210.0);
                           final double courierHeight = hasOffers
                               ? (viewportHeight * 0.158).clamp(88.0, 114.0)
                               : (viewportHeight * 0.180).clamp(98.0, 128.0);
@@ -906,41 +908,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         final coverUrl = platformSettings?.homeCoverUrl;
 
         Widget buildCoverSlide() {
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      HomeDesignTokens.bannerFallbackStart,
-                      HomeDesignTokens.bannerFallbackMid,
-                      HomeDesignTokens.bannerFallbackEnd,
-                    ],
-                  ),
-                ),
-              ),
-              if (coverUrl != null && coverUrl.isNotEmpty)
-                CachedNetworkImage(
-                  imageUrl: ImageUtils.formatImageUrl(coverUrl),
-                  fit: BoxFit.cover,
-                  errorWidget: (_, _, _) => Image.asset(
-                    'assets/home_cover.jpg',
-                    fit: BoxFit.cover,
-                  ),
-                )
-              else
-                Image.asset(
-                  'assets/home_cover.jpg',
-                  fit: BoxFit.cover,
-                ),
-            ],
+          if (coverUrl != null && coverUrl.isNotEmpty) {
+            return PromoBannerImage.network(
+              imageUrl: ImageUtils.formatImageUrl(coverUrl),
+              fallbackAssetPath: 'assets/home_cover.jpg',
+            );
+          }
+          return const PromoBannerImage.asset(
+            assetPath: 'assets/home_cover.jpg',
           );
         }
 
         return Container(
+          key: const ValueKey('home_promo_banner_container'),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
@@ -1048,28 +1028,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            // Fallback dark royal gradient
-                            const DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    HomeDesignTokens.bannerFallbackStart,
-                                    HomeDesignTokens.bannerFallbackMid,
-                                    HomeDesignTokens.bannerFallbackEnd,
-                                  ],
-                                ),
-                              ),
-                            ),
-                            // Full-bleed crisp banner image (cover)
-                            if (imageUrl.isNotEmpty)
-                              CachedNetworkImage(
-                                imageUrl: fullUrl,
-                                fit: BoxFit.cover,
-                                errorWidget: (_, _, _) =>
-                                    const SizedBox.shrink(),
-                              ),
+                            // Uncropped high-quality banner image over ambient blurred backdrop
+                            PromoBannerImage.network(imageUrl: fullUrl),
                             // Subtle dark gradient scrim for white text readability in both modes
                             if (hasTextOverlay)
                               const DecoratedBox(
@@ -1082,7 +1042,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       HomeDesignTokens.bannerOverlayMid,
                                       Colors.transparent,
                                     ],
-                                    stops: [0.0, 0.52, 1.0],
+                                    stops: [0.0, 0.44, 0.85],
                                   ),
                                 ),
                               ),

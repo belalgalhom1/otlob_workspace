@@ -22,8 +22,8 @@ class HomeDesignTokens {
   static const Color bannerFallbackStart = Color(0xFF091322);
   static const Color bannerFallbackMid = Color(0xFF132A4A);
   static const Color bannerFallbackEnd = Color(0xFF1D3E69);
-  static const Color bannerOverlayStart = Color.fromRGBO(7, 14, 26, 0.95);
-  static const Color bannerOverlayMid = Color.fromRGBO(9, 19, 34, 0.75);
+  static const Color bannerOverlayStart = Color.fromRGBO(7, 14, 26, 0.78);
+  static const Color bannerOverlayMid = Color.fromRGBO(9, 19, 34, 0.36);
 
   // Typography Helpers
   static const String primaryFont = 'Cairo';

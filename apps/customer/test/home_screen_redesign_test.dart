@@ -1186,6 +1186,37 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'HomeScreen hero promotion banner renders uncropped BoxFit.contain image at high quality with 2:1 aspect ratio',
+    (tester) async {
+      await _pumpHome(
+        tester,
+        viewport: const Size(390, 844),
+        safeAreaPadding: const EdgeInsets.only(top: 47, bottom: 34),
+        locale: const Locale('ar'),
+      );
+
+      expect(tester.takeException(), isNull);
+
+      final bannerFinder = find.byKey(
+        const ValueKey('home_promo_banner_container'),
+      );
+      expect(bannerFinder, findsOneWidget);
+
+      final bannerSize = tester.getSize(bannerFinder);
+      // Width is 390 - 28 = 362; height matches 2:1 ratio (181px) so nothing is squished or zoomed-in.
+      expect(bannerSize.width, closeTo(362.0, 0.5));
+      expect(bannerSize.height, closeTo(181.0, 0.5));
+
+      final foregroundImage = tester.widget<Image>(
+        find.byKey(const ValueKey('promo_banner_foreground_image')),
+      );
+      expect(foregroundImage.fit, BoxFit.contain);
+      expect(foregroundImage.filterQuality, FilterQuality.high);
+      expect(foregroundImage.isAntiAlias, isTrue);
+    },
+  );
 }
 
 class _CountingHomeController extends HomeController {

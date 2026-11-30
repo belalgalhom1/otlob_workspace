@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -9,6 +8,7 @@ import 'package:ui_kit/ui_kit.dart' show ExternalActionLauncher;
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/utils/image_utils.dart';
 import 'home_design_tokens.dart';
+import 'promo_banner_image.dart';
 
 /// Auto-advancing promotional banner carousel scoped to a specific business type
 /// (VendorVertical) on [AllVendorsScreen].
@@ -18,13 +18,13 @@ import 'home_design_tokens.dart';
 class VerticalPromoBanners extends StatefulWidget {
   final List<Map<String, dynamic>> banners;
   final List<Map<String, dynamic>> vendors;
-  final double height;
+  final double? height;
 
   const VerticalPromoBanners({
     super.key,
     required this.banners,
     required this.vendors,
-    this.height = 152,
+    this.height,
   });
 
   @override
@@ -113,9 +113,13 @@ class _VerticalPromoBannersState extends State<VerticalPromoBanners> {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      child: SizedBox(
-        height: widget.height,
-        child: Container(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final resolvedHeight =
+              widget.height ?? (constraints.maxWidth / 2.0).clamp(156.0, 210.0);
+          return SizedBox(
+            height: resolvedHeight,
+            child: Container(
           key: const ValueKey('vertical_promo_banners_carousel'),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
@@ -216,6 +220,8 @@ class _VerticalPromoBannersState extends State<VerticalPromoBanners> {
             ),
           ),
         ),
+      );
+        },
       ),
     );
   }
@@ -285,25 +291,7 @@ class _VerticalPromoBannersState extends State<VerticalPromoBanners> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  HomeDesignTokens.bannerFallbackStart,
-                  HomeDesignTokens.bannerFallbackMid,
-                  HomeDesignTokens.bannerFallbackEnd,
-                ],
-              ),
-            ),
-          ),
-          if (imageUrl.isNotEmpty)
-            CachedNetworkImage(
-              imageUrl: fullUrl,
-              fit: BoxFit.cover,
-              errorWidget: (_, _, _) => const SizedBox.shrink(),
-            ),
+          PromoBannerImage.network(imageUrl: fullUrl),
           if (hasTextOverlay)
             const DecoratedBox(
               decoration: BoxDecoration(
@@ -315,7 +303,7 @@ class _VerticalPromoBannersState extends State<VerticalPromoBanners> {
                     HomeDesignTokens.bannerOverlayMid,
                     Colors.transparent,
                   ],
-                  stops: [0.0, 0.52, 1.0],
+                  stops: [0.0, 0.44, 0.85],
                 ),
               ),
             ),
