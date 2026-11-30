@@ -48,6 +48,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   static const double _maxPullDistance = 82.0;
   double _pullRefreshOffset = 0.0;
   bool _isRefreshing = false;
+  bool _showHeaderRefreshIndicator = false;
 
   final String _selectedType = 'all';
   bool _isFirstPromoSlide = true;
@@ -160,6 +161,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (_isRefreshing) return;
     setState(() {
       _isRefreshing = true;
+      _showHeaderRefreshIndicator = showHeaderIndicator;
       if (showHeaderIndicator) {
         _pullRefreshOffset = _refreshTriggerDistance;
       }
@@ -179,6 +181,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       if (mounted) {
         setState(() {
           _isRefreshing = false;
+          _showHeaderRefreshIndicator = false;
           _pullRefreshOffset = 0.0;
         });
       }
@@ -502,7 +505,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         },
                       ),
               ),
-              if (_pullRefreshOffset > 2 || _isRefreshing)
+              if (_pullRefreshOffset > 2 ||
+                  (_isRefreshing && _showHeaderRefreshIndicator))
                 Positioned(
                   top: (_pullRefreshOffset * 0.55 - 12).clamp(4.0, 34.0),
                   left: 0,
