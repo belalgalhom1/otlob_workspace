@@ -55,6 +55,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   late PageController _promoPageController;
   Timer? _promoTimer;
   int _currentPromoPage = 0;
+  final Map<String, double> _bannerAspectRatios = <String, double>{};
+
+  void _recordBannerAspectRatio(String mediaKey, double ratio) {
+    if (ratio <= 0) return;
+    final prev = _bannerAspectRatios[mediaKey];
+    if (prev != null && (prev - ratio).abs() < 0.01) return;
+    if (!mounted) return;
+    setState(() => _bannerAspectRatios[mediaKey] = ratio);
+  }
 
   @override
   void initState() {
@@ -353,8 +362,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               : 0.0;
                           final bannerWidth =
                               (constraints.maxWidth - 28.0).clamp(280.0, 600.0);
-                          final double bannerHeight =
-                              (bannerWidth / 2.0).clamp(156.0, 210.0);
                           final double courierHeight = hasOffers
                               ? (viewportHeight * 0.158).clamp(88.0, 114.0)
                               : (viewportHeight * 0.180).clamp(98.0, 128.0);
@@ -383,13 +390,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                           CrossAxisAlignment.stretch,
                                       children: [
                                         // Section 1: Hero Promotional Carousel
-                                        SizedBox(
-                                          height: bannerHeight,
-                                          child: _buildTopBanners(
-                                            context,
-                                            data,
-                                            palette,
-                                          ),
+                                        _buildTopBanners(
+                                          context,
+                                          data,
+                                          palette,
+                                          bannerWidth,
                                         ),
                                         SizedBox(height: sectionGap),
 
@@ -895,6 +900,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     BuildContext context,
     HomeData data,
     HomePalette palette,
+    double bannerWidth,
   ) {
     final s = AppStrings.of(context);
     final banners = data.promotions
@@ -906,21 +912,58 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       builder: (context, ref, child) {
         final platformSettings = ref.watch(platformSettingsProvider).value;
         final coverUrl = platformSettings?.homeCoverUrl;
+        final hasNetworkCover = coverUrl != null && coverUrl.isNotEmpty;
+        final coverFullUrl = hasNetworkCover
+            ? ImageUtils.formatImageUrl(coverUrl)
+            : '';
+        final coverMediaKey = hasNetworkCover
+            ? PromoBannerImage.networkMediaKey(coverFullUrl)
+            : PromoBannerImage.assetMediaKey('assets/home_cover.jpg');
+
+        final activeIndex =
+            banners.isEmpty ? 0 : (_currentPromoPage % totalItems);
+        String activeMediaKey;
+        if (activeIndex == 0) {
+          activeMediaKey = coverMediaKey;
+        } else {
+          final activeBanner = banners[activeIndex - 1];
+          final activeUrl = ImageUtils.formatImageUrl(
+            activeBanner['imageUrl']?.toString() ?? '',
+          );
+          activeMediaKey = PromoBannerImage.networkMediaKey(activeUrl);
+        }
+
+        // Subtract 2px for the 1px border on both sides so the inner image
+        // viewport matches the image's natural aspect ratio pixel-for-pixel.
+        final innerWidth = (bannerWidth - 2.0).clamp(240.0, 600.0);
+        final resolvedRatio =
+            _bannerAspectRatios[activeMediaKey] ??
+            PromoBannerImage.cachedAspectRatio(activeMediaKey) ??
+            2.0;
+        final bannerHeight =
+            ((innerWidth / resolvedRatio) + 2.0).clamp(104.0, 236.0);
 
         Widget buildCoverSlide() {
-          if (coverUrl != null && coverUrl.isNotEmpty) {
+          if (hasNetworkCover) {
             return PromoBannerImage.network(
-              imageUrl: ImageUtils.formatImageUrl(coverUrl),
+              imageUrl: coverFullUrl,
               fallbackAssetPath: 'assets/home_cover.jpg',
+              onAspectRatioResolved: (ratio) =>
+                  _recordBannerAspectRatio(coverMediaKey, ratio),
             );
           }
-          return const PromoBannerImage.asset(
+          return PromoBannerImage.asset(
             assetPath: 'assets/home_cover.jpg',
+            onAspectRatioResolved: (ratio) =>
+                _recordBannerAspectRatio(coverMediaKey, ratio),
           );
         }
 
-        return Container(
+        return AnimatedContainer(
           key: const ValueKey('home_promo_banner_container'),
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          height: bannerHeight,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
@@ -970,6 +1013,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
                       final String imageUrl = b['imageUrl']?.toString() ?? '';
                       final String fullUrl = ImageUtils.formatImageUrl(imageUrl);
+                      final slideMediaKey =
+                          PromoBannerImage.networkMediaKey(fullUrl);
 
                       final vendorId = b['vendorId']?.toString();
                       final linkedVendor = vendorId != null
@@ -1028,8 +1073,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            // Uncropped high-quality banner image over ambient blurred backdrop
-                            PromoBannerImage.network(imageUrl: fullUrl),
+                            // Exact-fit uncropped high-quality banner image
+                            PromoBannerImage.network(
+                              imageUrl: fullUrl,
+                              onAspectRatioResolved: (ratio) =>
+                                  _recordBannerAspectRatio(slideMediaKey, ratio),
+                            ),
                             // Subtle dark gradient scrim for white text readability in both modes
                             if (hasTextOverlay)
                               const DecoratedBox(

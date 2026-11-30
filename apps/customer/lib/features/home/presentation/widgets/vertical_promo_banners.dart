@@ -35,6 +35,15 @@ class _VerticalPromoBannersState extends State<VerticalPromoBanners> {
   late final PageController _pageController;
   Timer? _autoScrollTimer;
   int _currentPage = 0;
+  final Map<String, double> _slideAspectRatios = <String, double>{};
+
+  void _recordSlideAspectRatio(String mediaKey, double ratio) {
+    if (ratio <= 0) return;
+    final prev = _slideAspectRatios[mediaKey];
+    if (prev != null && (prev - ratio).abs() < 0.01) return;
+    if (!mounted) return;
+    setState(() => _slideAspectRatios[mediaKey] = ratio);
+  }
 
   @override
   void initState() {
@@ -110,17 +119,29 @@ class _VerticalPromoBannersState extends State<VerticalPromoBanners> {
     final palette = HomePalette.of(context);
     final total = widget.banners.length;
     final activeDot = _currentPage % total;
+    final activeBanner = widget.banners[activeDot];
+    final activeUrl = ImageUtils.formatImageUrl(
+      activeBanner['imageUrl']?.toString() ?? '',
+    );
+    final activeMediaKey = PromoBannerImage.networkMediaKey(activeUrl);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: LayoutBuilder(
         builder: (context, constraints) {
+          final innerWidth = (constraints.maxWidth - 2.0).clamp(240.0, 600.0);
+          final resolvedRatio =
+              _slideAspectRatios[activeMediaKey] ??
+              PromoBannerImage.cachedAspectRatio(activeMediaKey) ??
+              2.0;
           final resolvedHeight =
-              widget.height ?? (constraints.maxWidth / 2.0).clamp(156.0, 210.0);
-          return SizedBox(
+              widget.height ??
+              ((innerWidth / resolvedRatio) + 2.0).clamp(104.0, 236.0);
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
             height: resolvedHeight,
-            child: Container(
-          key: const ValueKey('vertical_promo_banners_carousel'),
+            key: const ValueKey('vertical_promo_banners_carousel'),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
@@ -219,8 +240,7 @@ class _VerticalPromoBannersState extends State<VerticalPromoBanners> {
               ],
             ),
           ),
-        ),
-      );
+        );
         },
       ),
     );
@@ -243,6 +263,7 @@ class _VerticalPromoBannersState extends State<VerticalPromoBanners> {
         : (b['description']?.toString() ?? '');
     final imageUrl = b['imageUrl']?.toString() ?? '';
     final fullUrl = ImageUtils.formatImageUrl(imageUrl);
+    final slideMediaKey = PromoBannerImage.networkMediaKey(fullUrl);
 
     final vendorId = b['vendorId']?.toString();
     final linkedVendor = vendorId != null
@@ -291,7 +312,11 @@ class _VerticalPromoBannersState extends State<VerticalPromoBanners> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          PromoBannerImage.network(imageUrl: fullUrl),
+          PromoBannerImage.network(
+            imageUrl: fullUrl,
+            onAspectRatioResolved: (ratio) =>
+                _recordSlideAspectRatio(slideMediaKey, ratio),
+          ),
           if (hasTextOverlay)
             const DecoratedBox(
               decoration: BoxDecoration(

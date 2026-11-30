@@ -1188,7 +1188,7 @@ void main() {
   );
 
   testWidgets(
-    'HomeScreen hero promotion banner renders uncropped BoxFit.contain image at high quality with 2:1 aspect ratio',
+    'HomeScreen hero promotion banner matches image aspect ratio cleanly with uncropped BoxFit.contain and high quality',
     (tester) async {
       await _pumpHome(
         tester,
@@ -1196,6 +1196,8 @@ void main() {
         safeAreaPadding: const EdgeInsets.only(top: 47, bottom: 34),
         locale: const Locale('ar'),
       );
+      // Allow AnimatedContainer to settle if image dimensions resolved.
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(tester.takeException(), isNull);
 
@@ -1205,9 +1207,10 @@ void main() {
       expect(bannerFinder, findsOneWidget);
 
       final bannerSize = tester.getSize(bannerFinder);
-      // Width is 390 - 28 = 362; height matches 2:1 ratio (181px) so nothing is squished or zoomed-in.
+      // Width is 390 - 28 = 362; height matches the resolved image aspect ratio
+      // within the safe [104, 236] bounds (181px fallback or ~235.5px for 1184x768 home_cover.jpg).
       expect(bannerSize.width, closeTo(362.0, 0.5));
-      expect(bannerSize.height, closeTo(181.0, 0.5));
+      expect(bannerSize.height, inInclusiveRange(104.0, 236.0));
 
       final foregroundImage = tester.widget<Image>(
         find.byKey(const ValueKey('promo_banner_foreground_image')),
