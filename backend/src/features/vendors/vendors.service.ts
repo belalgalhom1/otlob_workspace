@@ -12,6 +12,7 @@ import { PrismaService } from 'src/infrastructure/prisma/prisma.service';
 import { LocationRepository } from 'src/features/location/location.repository';
 import { StorageService } from 'src/infrastructure/storage/storage.service';
 import { PlatformSettingsService } from 'src/features/platform-settings/platform-settings.service';
+import { DeliveryFeeCalculator } from 'src/features/platform-settings/delivery-fee.calculator';
 import { VendorCacheService } from './helpers/vendor-cache.service';
 import { evaluateBranchEffectiveOpen } from './helpers/vendor-schedule.helper';
 import {
@@ -20,7 +21,7 @@ import {
   UpdateVendorStatusDto,
   QueryVendorsDto,
 } from './dto/vendor.dto';
-import { Prisma } from '@prisma/client';
+import { PlatformSetting, Prisma } from '@prisma/client';
 import { randomBytes, randomUUID } from 'crypto';
 
 import {
@@ -28,9 +29,15 @@ import {
   VendorErrors,
 } from 'src/common/constants/response.constants';
 
+type VendorDeliveryPricingContext = {
+  settings: PlatformSetting;
+  zoneBaseFeeById: Map<string, number | null>;
+};
+
 @Injectable()
 export class VendorsService {
   private readonly logger = new Logger(VendorsService.name);
+  private readonly fallbackDeliveryFeeCalculator = new DeliveryFeeCalculator();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -39,6 +46,7 @@ export class VendorsService {
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
     @Optional() private readonly vendorCache?: VendorCacheService,
     @Optional() private readonly locationRepository?: LocationRepository,
+    @Optional() private readonly deliveryFeeCalculator?: DeliveryFeeCalculator,
   ) {}
 
   // ─── Admin: create ────────────────────────────────────────────────────────
@@ -323,8 +331,10 @@ export class VendorsService {
       total = t;
     }
 
+    const pricingContext = await this.buildDeliveryPricingContext(vendors);
+
     return {
-      vendors: vendors.map((v) => this.mapVendorForApp(v)),
+      vendors: vendors.map((v) => this.mapVendorForApp(v, pricingContext)),
       total,
       page,
       limit,
@@ -369,8 +379,10 @@ export class VendorsService {
       this.prisma.vendor.count({ where }),
     ]);
 
+    const pricingContext = await this.buildDeliveryPricingContext(vendors);
+
     return {
-      vendors: vendors.map((v) => this.mapVendorForApp(v)),
+      vendors: vendors.map((v) => this.mapVendorForApp(v, pricingContext)),
       total,
       page,
       limit,
@@ -388,7 +400,8 @@ export class VendorsService {
         include: this.vendorDetailsIncludes(),
       });
       if (!vendor) throw new NotFoundException(VendorErrors.NOT_FOUND);
-      return this.mapVendorForApp(vendor);
+      const pricingContext = await this.buildDeliveryPricingContext([vendor]);
+      return this.mapVendorForApp(vendor, pricingContext);
     });
     return branchId ? this.filterVendorMenuForBranch(mapped, branchId) : mapped;
   }
@@ -403,7 +416,8 @@ export class VendorsService {
         include: this.vendorDetailsIncludes(),
       });
       if (!vendor) throw new NotFoundException(VendorErrors.NOT_FOUND);
-      return this.mapVendorForApp(vendor);
+      const pricingContext = await this.buildDeliveryPricingContext([vendor]);
+      return this.mapVendorForApp(vendor, pricingContext);
     });
     return branchId ? this.filterVendorMenuForBranch(mapped, branchId) : mapped;
   }
@@ -480,12 +494,44 @@ export class VendorsService {
     });
 
     // 2. Group by vendor
+    const rawVendorsById = new Map<string, any>();
+    for (const p of products) {
+      if (!rawVendorsById.has(p.vendorId)) {
+        rawVendorsById.set(p.vendorId, p.vendor);
+      }
+    }
+
+    // 3. Also find vendors whose name matches the search directly
+    const directVendors = await this.prisma.vendor.findMany({
+      where: {
+        deletedAt: null,
+        verticalId: verticalId || undefined,
+        rating: dto.minRating ? { gte: dto.minRating } : undefined,
+        OR: [
+          { storeName: { contains: search, mode: 'insensitive' } },
+          { storeNameAr: { contains: search, mode: 'insensitive' } },
+        ],
+      },
+      take: limit,
+      include: this.vendorIncludes(),
+    });
+
+    for (const v of directVendors) {
+      if (!rawVendorsById.has(v.id)) {
+        rawVendorsById.set(v.id, v);
+      }
+    }
+
+    const pricingContext = await this.buildDeliveryPricingContext(
+      Array.from(rawVendorsById.values()),
+    );
+
     const vendorMap = new Map<string, any>();
 
     for (const p of products) {
       if (!vendorMap.has(p.vendorId)) {
         vendorMap.set(p.vendorId, {
-          ...this.mapVendorForApp(p.vendor),
+          ...this.mapVendorForApp(p.vendor, pricingContext),
           matchingProducts: [],
         });
       }
@@ -512,25 +558,10 @@ export class VendorsService {
       });
     }
 
-    // 3. Also find vendors whose name matches the search directly
-    const directVendors = await this.prisma.vendor.findMany({
-      where: {
-        deletedAt: null,
-        verticalId: verticalId || undefined,
-        rating: dto.minRating ? { gte: dto.minRating } : undefined,
-        OR: [
-          { storeName: { contains: search, mode: 'insensitive' } },
-          { storeNameAr: { contains: search, mode: 'insensitive' } },
-        ],
-      },
-      take: limit,
-      include: this.vendorIncludes(),
-    });
-
     for (const v of directVendors) {
       if (!vendorMap.has(v.id)) {
         vendorMap.set(v.id, {
-          ...this.mapVendorForApp(v),
+          ...this.mapVendorForApp(v, pricingContext),
           matchingProducts: [],
         });
       }
@@ -561,6 +592,16 @@ export class VendorsService {
               const baseMax = baseMin + 10;
               v.deliveryTime = `${baseMin}-${baseMax} دقيقة`;
               v.deliveryTimeEn = `${baseMin}-${baseMax} mins`;
+              const zoneId =
+                v.closestBranch?.zoneId ?? v.branches?.[0]?.zoneId ?? null;
+              const feeFields = this.computeDeliveryFeeFields(
+                d,
+                zoneId,
+                pricingContext,
+              );
+              v.deliveryFeeAmount = feeFields.deliveryFeeAmount;
+              v.deliveryFee = feeFields.deliveryFee;
+              v.deliveryFeeEn = feeFields.deliveryFeeEn;
             }
             return v;
           })
@@ -807,55 +848,157 @@ export class VendorsService {
     };
   }
 
-  private mapVendorForApp(vendor: {
-    id: string;
-    status: string;
-    storeName: string;
-    storeNameAr: string | null;
-    slug: string;
-    description: string | null;
-    descriptionAr: string | null;
-    coverImage: string | null;
-    logo: string | null;
-    rating?: number | null;
-    ratingCount?: number | null;
-    vertical?: { name: string; nameAr: string | null; slug: string } | null;
-    branches?: {
+  private async buildDeliveryPricingContext(
+    vendors: any[],
+  ): Promise<VendorDeliveryPricingContext | undefined> {
+    if (!this.platformSettings?.getSettings) return undefined;
+    try {
+      const settings = await this.platformSettings.getSettings();
+      if (!settings) return undefined;
+
+      const zoneIds = new Set<string>();
+      for (const v of vendors) {
+        const closestZoneId = v?._proximity?.closestBranch?.zoneId;
+        if (typeof closestZoneId === 'string' && closestZoneId.trim().length > 0) {
+          zoneIds.add(closestZoneId);
+        }
+        if (Array.isArray(v?.branches)) {
+          for (const b of v.branches) {
+            if (typeof b?.zoneId === 'string' && b.zoneId.trim().length > 0) {
+              zoneIds.add(b.zoneId);
+            }
+          }
+        }
+      }
+
+      const zoneBaseFeeById = new Map<string, number | null>();
+      if (zoneIds.size > 0 && this.prisma?.zone?.findMany) {
+        const zones = await this.prisma.zone.findMany({
+          where: { id: { in: Array.from(zoneIds) } },
+          select: { id: true, baseDeliveryFeeOverride: true },
+        });
+        for (const z of zones) {
+          zoneBaseFeeById.set(
+            z.id,
+            z.baseDeliveryFeeOverride != null
+              ? Number(z.baseDeliveryFeeOverride)
+              : null,
+          );
+        }
+      }
+
+      return { settings, zoneBaseFeeById };
+    } catch (err) {
+      this.logger.warn(
+        `Failed to load delivery pricing context for vendors: ${(err as Error).message}`,
+      );
+      return undefined;
+    }
+  }
+
+  private computeDeliveryFeeFields(
+    distanceKm: number | null,
+    zoneId: string | null | undefined,
+    pricingContext?: VendorDeliveryPricingContext,
+  ): {
+    deliveryFeeAmount: number | null;
+    deliveryFee: string;
+    deliveryFeeEn: string;
+  } {
+    if (!pricingContext?.settings) {
+      return {
+        deliveryFeeAmount: null,
+        deliveryFee: '',
+        deliveryFeeEn: '',
+      };
+    }
+
+    const zoneBaseDeliveryFeeOverride = zoneId
+      ? (pricingContext.zoneBaseFeeById.get(zoneId) ?? null)
+      : null;
+
+    const calculator =
+      this.deliveryFeeCalculator ?? this.fallbackDeliveryFeeCalculator;
+    const breakdown = calculator.calculateCustomerDeliveryBreakdown(
+      pricingContext.settings,
+      {
+        distanceKm: distanceKm != null && Number.isFinite(distanceKm) ? Math.max(0, distanceKm) : 0,
+        zoneBaseDeliveryFeeOverride,
+        isStandardOrder: true,
+      },
+    );
+
+    const amount = breakdown.totalFee;
+    if (amount <= 0) {
+      return {
+        deliveryFeeAmount: 0,
+        deliveryFee: 'توصيل مجاني',
+        deliveryFeeEn: 'Free delivery',
+      };
+    }
+
+    const formatted = Number.isInteger(amount)
+      ? String(amount)
+      : amount.toFixed(2);
+    return {
+      deliveryFeeAmount: amount,
+      deliveryFee: `${formatted} ج.م`,
+      deliveryFeeEn: `${formatted} EGP`,
+    };
+  }
+
+  private mapVendorForApp(
+    vendor: {
       id: string;
-      name: string;
-      nameAr: string | null;
-      address: string;
-      phone: string | null;
-      isOpen: boolean;
-      isContracted?: boolean | null;
-      commissionRate?: number | null;
-      workingHours?: Prisma.JsonValue;
-      isScheduleActive?: boolean;
-      is24Hours?: boolean;
-      zoneId?: string | null;
-    }[];
-    products?: {
-      id: string;
-      name: string;
-      nameAr: string | null;
+      status: string;
+      storeName: string;
+      storeNameAr: string | null;
+      slug: string;
       description: string | null;
       descriptionAr: string | null;
-      basePrice: number | null;
-      comparePrice?: number | null;
-      stock: number | null;
-      tracksStock: boolean;
-      imageUrl: string | null;
-      categoryId: string | null;
-      sellByStrip: boolean;
-      stripsPerPackage: number | null;
-      hasVariants: boolean;
-      variants: unknown[];
-      optionGroups: unknown[];
-      offers?: unknown[];
-      branchAvailabilityMode?: string;
-      branchAvailability?: unknown[];
-    }[];
-  }) {
+      coverImage: string | null;
+      logo: string | null;
+      rating?: number | null;
+      ratingCount?: number | null;
+      vertical?: { name: string; nameAr: string | null; slug: string } | null;
+      branches?: {
+        id: string;
+        name: string;
+        nameAr: string | null;
+        address: string;
+        phone: string | null;
+        isOpen: boolean;
+        isContracted?: boolean | null;
+        commissionRate?: number | null;
+        workingHours?: Prisma.JsonValue;
+        isScheduleActive?: boolean;
+        is24Hours?: boolean;
+        zoneId?: string | null;
+      }[];
+      products?: {
+        id: string;
+        name: string;
+        nameAr: string | null;
+        description: string | null;
+        descriptionAr: string | null;
+        basePrice: number | null;
+        comparePrice?: number | null;
+        stock: number | null;
+        tracksStock: boolean;
+        imageUrl: string | null;
+        categoryId: string | null;
+        sellByStrip: boolean;
+        stripsPerPackage: number | null;
+        hasVariants: boolean;
+        variants: unknown[];
+        optionGroups: unknown[];
+        offers?: unknown[];
+        branchAvailabilityMode?: string;
+        branchAvailability?: unknown[];
+      }[];
+    },
+    pricingContext?: VendorDeliveryPricingContext,
+  ) {
     const proximity = (vendor as any)._proximity;
     const distanceKm: number | null =
       proximity?.distanceKm ?? (vendor as any).distanceKm ?? null;
@@ -892,6 +1035,14 @@ export class VendorsService {
       deliveryTimeEn = `${baseMin}-${baseMax} mins`;
     }
 
+    const effectiveZoneId: string | null =
+      closestBranch?.zoneId ?? branches[0]?.zoneId ?? null;
+    const deliveryFeeFields = this.computeDeliveryFeeFields(
+      distanceKm,
+      effectiveZoneId,
+      pricingContext,
+    );
+
     const rawCount = (vendor as any)._count;
     // Map backend fields to what the app expects
     return {
@@ -918,7 +1069,9 @@ export class VendorsService {
       branches,
       deliveryTime,
       deliveryTimeEn,
-      deliveryFee: '15 ج رسوم توصيل',
+      deliveryFeeAmount: deliveryFeeFields.deliveryFeeAmount,
+      deliveryFee: deliveryFeeFields.deliveryFee,
+      deliveryFeeEn: deliveryFeeFields.deliveryFeeEn,
       image:
         vendor.coverImage ||
         vendor.logo ||

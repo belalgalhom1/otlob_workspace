@@ -7,6 +7,7 @@ import 'package:ui_kit/ui_kit.dart' hide AppColors;
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/l10n/app_strings.dart';
+import '../../../../core/providers/platform_settings_provider.dart';
 import '../../../../core/utils/image_utils.dart';
 import 'package:otlob_customer/core/utils/error_utils.dart';
 import '../../../../core/widgets/floating_cart_overlay.dart';
@@ -14,6 +15,7 @@ import '../providers/home_controller.dart';
 import '../providers/discovery_search_controller.dart';
 import '../widgets/category_icon_image.dart';
 import '../widgets/vendor_card.dart';
+import '../widgets/vendor_card_helpers.dart';
 import '../widgets/vertical_promo_banners.dart';
 
 class AllVendorsScreen extends ConsumerStatefulWidget {
@@ -256,9 +258,25 @@ class _AllVendorsScreenState extends ConsumerState<AllVendorsScreen> {
 
   Widget _buildDiscoveryResultCard(AppStrings s, Map<String, dynamic> v, bool isDark) {
     final products = v['matchingProducts'] as List<dynamic>? ?? [];
-    
+    final isAr = s.isArabic;
+    final platformSettings = ref.watch(platformSettingsProvider).value;
+    final logoUrl = resolveVendorLogoUrl(v);
+    final deliveryFeeAmount = resolveVendorDeliveryFeeAmount(
+      v,
+      settings: platformSettings,
+    );
+    final deliveryFeeLabel = formatVendorDeliveryPrice(
+      deliveryFeeAmount,
+      isAr: isAr,
+    );
+    final deliveryTimeLabel = (isAr
+            ? v['deliveryTime']
+            : (v['deliveryTimeEn'] ?? v['deliveryTime']))
+        ?.toString()
+        .trim();
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 24, left: 16, right: 16),
+      margin: const EdgeInsets.only(bottom: 20, left: 16, right: 16),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
         borderRadius: BorderRadius.circular(20),
@@ -271,20 +289,22 @@ class _AllVendorsScreenState extends ConsumerState<AllVendorsScreen> {
         children: [
           // Vendor Header
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(14),
             child: InkWell(
               onTap: () => context.push('/vendor', extra: v),
               child: Row(
                 children: [
                   AppNetworkAvatar(
-                    imageUrl: ImageUtils.formatImageUrl(
-                      (v['image'] ?? v['logo'])?.toString(),
-                    ),
-                    size: 50,
-                    borderRadius: 12,
-                    fallbackIcon: Icons.storefront,
+                    imageUrl: logoUrl.isNotEmpty
+                        ? ImageUtils.thumbnailUrl(logoUrl)
+                        : null,
+                    size: 54,
+                    borderRadius: 14,
+                    fallbackIcon: Icons.storefront_rounded,
                     fallbackIconSize: 24,
-                    backgroundColor: Colors.grey.shade200,
+                    backgroundColor: isDark
+                        ? const Color(0xFF282622)
+                        : Colors.grey.shade200,
                     foregroundColor: AppColors.primary,
                   ),
                   const SizedBox(width: 12),
@@ -296,7 +316,7 @@ class _AllVendorsScreenState extends ConsumerState<AllVendorsScreen> {
                           children: [
                             if (v['tag'] == 'Premium' || v['tag'] == 'Top Rated')
                               Padding(
-                                padding: const EdgeInsets.only(right: 6),
+                                padding: const EdgeInsetsDirectional.only(end: 6),
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                   decoration: BoxDecoration(color: Colors.purple.shade700, borderRadius: BorderRadius.circular(4)),
@@ -307,36 +327,73 @@ class _AllVendorsScreenState extends ConsumerState<AllVendorsScreen> {
                               child: Text(_localizedVendorName(s, v),
                                   style: TextStyle(
                                       fontWeight: FontWeight.bold,
-                                      fontSize: 16,
+                                      fontSize: 15.5,
                                       color: isDark ? Colors.white : Colors.black87),
-                                  maxLines: 2,
+                                  maxLines: 1,
                                   overflow: TextOverflow.ellipsis),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                v['deliveryTime'] ?? '30 mins',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: isDark ? const Color(0xFFE5E2DC) : const Color(0xFF33302B),
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            const Icon(Icons.star_rounded, color: Colors.amber, size: 14),
-                            const SizedBox(width: 2),
-                            Text((v['rating'] as num? ?? 0).toStringAsFixed(1),
-                                style: TextStyle(
+                        const SizedBox(height: 5),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.star_rounded, color: Colors.amber, size: 14),
+                                const SizedBox(width: 2.5),
+                                Text(
+                                  (v['rating'] as num? ?? 0).toStringAsFixed(1),
+                                  style: TextStyle(
                                     fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                    color: isDark ? Colors.white : Colors.black87)),
-                          ],
+                                    fontSize: 12.5,
+                                    color: isDark ? Colors.white : Colors.black87,
+                                  ),
+                                ),
+                                if (deliveryTimeLabel != null &&
+                                    deliveryTimeLabel.isNotEmpty) ...[
+                                  const SizedBox(width: 8),
+                                  Icon(
+                                    Icons.schedule_rounded,
+                                    size: 13,
+                                    color: isDark
+                                        ? const Color(0xFFB5B0A6)
+                                        : const Color(0xFF6B655C),
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    deliveryTimeLabel,
+                                    style: TextStyle(
+                                      color: isDark
+                                          ? const Color(0xFFE5E2DC)
+                                          : const Color(0xFF33302B),
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                ],
+                                if (deliveryFeeLabel != null) ...[
+                                  const SizedBox(width: 8),
+                                  Icon(
+                                    Icons.delivery_dining_rounded,
+                                    size: 14,
+                                    color: AppColors.primary,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    deliveryFeeLabel,
+                                    style: TextStyle(
+                                      color: AppColors.primary,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
                         ),
                       ],
                     ),

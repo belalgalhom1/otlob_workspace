@@ -3,18 +3,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/providers/platform_settings_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/image_utils.dart';
 import '../../../../core/widgets/auth_prompt_dialog.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
 import '../providers/favorites_provider.dart';
 import 'home_design_tokens.dart';
+import 'vendor_card_helpers.dart';
 
 /// Compact horizontal store row card for business-type browsing screens.
 ///
-/// Gives each store its own clean, scannable horizontal strip (logo + details +
-/// favorite action) so many stores are visible on screen at once without losing
-/// visual hierarchy or touch-target comfort.
+/// Displays a square brand logo tile (`logo` first), a clean single-line
+/// metadata row (rating • delivery time • distance) that never wraps unevenly,
+/// and a clear delivery price badge alongside the favorite action.
 class VendorCard extends ConsumerWidget {
   final Map<String, dynamic> vendor;
 
@@ -46,7 +48,7 @@ class VendorCard extends ConsumerWidget {
     return HomeDesignTokens.gold;
   }
 
-  String? _deliveryLabel(Map<String, dynamic> vendor, bool isAr) {
+  String? _deliveryTimeLabel(Map<String, dynamic> vendor, bool isAr) {
     final raw = isAr
         ? vendor['deliveryTime']
         : (vendor['deliveryTimeEn'] ?? vendor['deliveryTime']);
@@ -63,14 +65,6 @@ class VendorCard extends ConsumerWidget {
     return null;
   }
 
-  String _resolveLogoUrl(Map<String, dynamic> vendor) {
-    final logo = vendor['logo']?.toString().trim() ?? '';
-    if (logo.isNotEmpty) return logo;
-    final image = vendor['image']?.toString().trim() ?? '';
-    if (image.isNotEmpty) return image;
-    return vendor['coverImage']?.toString().trim() ?? '';
-  }
-
   bool _isClosedVendor(Map<String, dynamic> vendor, String rawTag) {
     final status = vendor['status']?.toString().toUpperCase() ?? '';
     if (status == 'CLOSED' || status == 'BUSY' || status == 'INACTIVE') {
@@ -85,6 +79,20 @@ class VendorCard extends ConsumerWidget {
     return t == 'open' || t == 'closed' || t == 'مفتوح' || t == 'مغلق';
   }
 
+  Widget _metaDot(HomePalette palette) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      child: Container(
+        width: 3,
+        height: 3,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: palette.textMuted.withValues(alpha: 0.55),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = HomePalette.of(context);
@@ -93,6 +101,7 @@ class VendorCard extends ConsumerWidget {
     final isFav = ref.watch(
       favoritesProvider.select((favorites) => favorites.contains(vendorId)),
     );
+    final platformSettings = ref.watch(platformSettingsProvider).value;
 
     final name = isAr &&
             vendor['nameAr'] != null &&
@@ -100,7 +109,7 @@ class VendorCard extends ConsumerWidget {
         ? vendor['nameAr'].toString().trim()
         : (vendor['name'] ?? vendor['storeName'] ?? '').toString().trim();
 
-    final description = isAr
+    final rawDescription = isAr
         ? (vendor['vendorAr'] ??
                 vendor['descriptionAr'] ??
                 vendor['vendor'] ??
@@ -109,23 +118,131 @@ class VendorCard extends ConsumerWidget {
             .toString()
             .trim()
         : (vendor['vendor'] ?? vendor['description'] ?? '').toString().trim();
+    final showDescription = rawDescription.isNotEmpty &&
+        !isRedundantVendorDescription(name, rawDescription);
 
     final rawTag = (vendor['tag'] as String? ?? '').trim();
     final isClosed = _isClosedVendor(vendor, rawTag);
-    final hasExplicitStatus = (vendor['status']?.toString().trim().isNotEmpty ?? false) ||
-        _isStatusTag(rawTag);
+    final hasExplicitStatus =
+        (vendor['status']?.toString().trim().isNotEmpty ?? false) ||
+            _isStatusTag(rawTag);
     final promoTag = _isStatusTag(rawTag) ? '' : rawTag;
 
     final rating = double.tryParse(vendor['rating']?.toString() ?? '0') ?? 0;
-    final ratingCount = int.tryParse(vendor['ratingCount']?.toString() ?? '0') ?? 0;
-    final timeLabel = _deliveryLabel(vendor, isAr);
+    final ratingCount =
+        int.tryParse(vendor['ratingCount']?.toString() ?? '0') ?? 0;
+    final timeLabel = _deliveryTimeLabel(vendor, isAr);
     final distanceNum = num.tryParse(vendor['distanceKm']?.toString() ?? '');
-    final logoUrl = _resolveLogoUrl(vendor);
+    final logoUrl = resolveVendorLogoUrl(vendor);
 
-    final statusColor = isClosed ? const Color(0xFFEF4444) : const Color(0xFF16A34A);
+    final deliveryFeeAmount = resolveVendorDeliveryFeeAmount(
+      vendor,
+      settings: platformSettings,
+    );
+    final deliveryFeeLabel = formatVendorDeliveryPrice(
+      deliveryFeeAmount,
+      isAr: isAr,
+    );
+    final isFreeDelivery =
+        deliveryFeeAmount != null && deliveryFeeAmount <= 0;
+
+    final statusColor =
+        isClosed ? const Color(0xFFEF4444) : const Color(0xFF16A34A);
     final statusLabel = isClosed
         ? (isAr ? 'مغلق' : 'Closed')
         : (isAr ? 'مفتوح' : 'Open');
+
+    final metaItems = <Widget>[];
+    if (rating > 0 || ratingCount > 0) {
+      metaItems.add(
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.star_rounded,
+              color: HomeDesignTokens.ratingAmber,
+              size: 14,
+            ),
+            const SizedBox(width: 2.5),
+            Text(
+              rating.toStringAsFixed(1),
+              style: HomeDesignTokens.numeric(
+                size: 12,
+                weight: FontWeight.w800,
+                color: palette.textPrimary,
+                height: 1.15,
+              ),
+            ),
+            if (ratingCount > 0) ...[
+              const SizedBox(width: 2),
+              Text(
+                '($ratingCount)',
+                style: HomeDesignTokens.numeric(
+                  size: 11,
+                  weight: FontWeight.w600,
+                  color: palette.textMuted,
+                  height: 1.15,
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+    if (timeLabel != null) {
+      metaItems.add(
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.schedule_rounded,
+              size: 12.5,
+              color: palette.textMuted,
+            ),
+            const SizedBox(width: 3),
+            Text(
+              timeLabel,
+              style: HomeDesignTokens.text(
+                size: 11.5,
+                weight: FontWeight.w600,
+                color: palette.textMuted,
+                height: 1.15,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    if (distanceNum != null) {
+      metaItems.add(
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.location_on_outlined,
+              size: 12.5,
+              color: palette.textMuted,
+            ),
+            const SizedBox(width: 2),
+            Text(
+              isAr
+                  ? '${distanceNum.toStringAsFixed(1)} كم'
+                  : '${distanceNum.toStringAsFixed(1)} km',
+              style: HomeDesignTokens.numeric(
+                size: 11.5,
+                weight: FontWeight.w600,
+                color: palette.textMuted,
+                height: 1.15,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final deliveryAccentColor = isFreeDelivery
+        ? (palette.isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D))
+        : palette.goldText;
 
     return Container(
       decoration: BoxDecoration(
@@ -154,12 +271,13 @@ class VendorCard extends ConsumerWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // Brand logo / thumbnail tile
+                // Square brand logo tile (logo prioritized over cover)
                 Stack(
                   children: [
                     Container(
-                      width: 64,
-                      height: 64,
+                      key: ValueKey('vendor_card_logo_$vendorId'),
+                      width: 72,
+                      height: 72,
                       decoration: BoxDecoration(
                         color: palette.cardSurface2,
                         borderRadius: BorderRadius.circular(14),
@@ -178,14 +296,17 @@ class VendorCard extends ConsumerWidget {
                               )
                             : CachedNetworkImage(
                                 imageUrl: ImageUtils.thumbnailUrl(logoUrl),
-                                width: 64,
-                                height: 64,
+                                width: 72,
+                                height: 72,
                                 fit: BoxFit.cover,
+                                filterQuality: FilterQuality.high,
                                 placeholder: (_, _) => Center(
                                   child: Icon(
                                     Icons.storefront_rounded,
                                     size: 24,
-                                    color: palette.textMuted.withValues(alpha: 0.5),
+                                    color: palette.textMuted.withValues(
+                                      alpha: 0.5,
+                                    ),
                                   ),
                                 ),
                                 errorWidget: (_, _, _) => Center(
@@ -211,14 +332,15 @@ class VendorCard extends ConsumerWidget {
                 ),
                 const SizedBox(width: 12),
 
-                // Store name, status, rating, time, distance
+                // Organized store details column
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Line 1: Store name + status pill
+                      // Row 1: Store name + open/closed pill
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Expanded(
                             child: Text(
@@ -238,11 +360,11 @@ class VendorCard extends ConsumerWidget {
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 7,
-                                vertical: 2,
+                                vertical: 2.5,
                               ),
                               decoration: BoxDecoration(
                                 color: statusColor.withValues(
-                                  alpha: palette.isDark ? 0.18 : 0.11,
+                                  alpha: palette.isDark ? 0.16 : 0.10,
                                 ),
                                 borderRadius: BorderRadius.circular(999),
                                 border: Border.all(
@@ -278,143 +400,155 @@ class VendorCard extends ConsumerWidget {
                         ],
                       ),
 
-                      const SizedBox(height: 4),
-
-                      // Line 2: Rating + Delivery time + Distance
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 2,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          if (rating > 0 || ratingCount > 0)
-                            Row(
+                      // Row 2: Single aligned metadata line (never wraps awkwardly)
+                      if (metaItems.isNotEmpty) ...[
+                        const SizedBox(height: 5),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                const Icon(
-                                  Icons.star_rounded,
-                                  color: HomeDesignTokens.ratingAmber,
-                                  size: 14,
-                                ),
-                                const SizedBox(width: 2.5),
-                                Text(
-                                  rating.toStringAsFixed(1),
-                                  style: HomeDesignTokens.numeric(
-                                    size: 12,
-                                    weight: FontWeight.w800,
-                                    color: palette.textPrimary,
-                                  ),
-                                ),
-                                if (ratingCount > 0) ...[
-                                  const SizedBox(width: 2),
-                                  Text(
-                                    '($ratingCount)',
-                                    style: HomeDesignTokens.numeric(
-                                      size: 11,
-                                      weight: FontWeight.w600,
-                                      color: palette.textMuted,
-                                    ),
-                                  ),
+                                for (var i = 0; i < metaItems.length; i++) ...[
+                                  if (i > 0) _metaDot(palette),
+                                  metaItems[i],
                                 ],
                               ],
                             ),
-                          if (timeLabel != null)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.access_time_rounded,
-                                  size: 12.5,
-                                  color: palette.textMuted,
-                                ),
-                                const SizedBox(width: 3),
-                                Text(
-                                  timeLabel,
-                                  style: HomeDesignTokens.text(
-                                    size: 12,
-                                    weight: FontWeight.w600,
-                                    color: palette.textMuted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          if (distanceNum != null)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.near_me_outlined,
-                                  size: 12,
-                                  color: palette.textMuted,
-                                ),
-                                const SizedBox(width: 2.5),
-                                Text(
-                                  isAr
-                                      ? '${distanceNum.toStringAsFixed(1)} كم'
-                                      : '${distanceNum.toStringAsFixed(1)} km',
-                                  style: HomeDesignTokens.text(
-                                    size: 12,
-                                    weight: FontWeight.w600,
-                                    color: palette.textMuted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                        ],
-                      ),
-
-                      // Line 3 (optional): Promo tag pill or single-line description
-                      if (promoTag.isNotEmpty) ...[
-                        const SizedBox(height: 5),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _tagColor(promoTag).withValues(
-                              alpha: palette.isDark ? 0.22 : 0.14,
-                            ),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            promoTag,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: HomeDesignTokens.text(
-                              size: 10.5,
-                              weight: FontWeight.w800,
-                              color: _tagColor(promoTag),
-                              height: 1.15,
-                            ),
                           ),
                         ),
-                      ] else if (description.isNotEmpty) ...[
-                        const SizedBox(height: 3),
-                        Text(
-                          description,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: HomeDesignTokens.text(
-                            size: 11.5,
-                            weight: FontWeight.w500,
-                            color: palette.textMuted,
-                            height: 1.2,
-                          ),
+                      ],
+
+                      // Row 3: Delivery price badge + promo tag or concise subtitle
+                      if (deliveryFeeLabel != null ||
+                          promoTag.isNotEmpty ||
+                          showDescription) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            if (deliveryFeeLabel != null)
+                              Flexible(
+                                flex: (promoTag.isNotEmpty || showDescription)
+                                    ? 3
+                                    : 1,
+                                fit: FlexFit.loose,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: Container(
+                                    key: ValueKey(
+                                      'vendor_card_delivery_$vendorId',
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: deliveryAccentColor.withValues(
+                                        alpha: palette.isDark ? 0.14 : 0.10,
+                                      ),
+                                      borderRadius: BorderRadius.circular(7),
+                                      border: Border.all(
+                                        color: deliveryAccentColor.withValues(
+                                          alpha: 0.28,
+                                        ),
+                                        width: 0.8,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.delivery_dining_rounded,
+                                          size: 13,
+                                          color: deliveryAccentColor,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          deliveryFeeLabel,
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          style: HomeDesignTokens.numeric(
+                                            size: 11,
+                                            weight: FontWeight.w800,
+                                            color: deliveryAccentColor,
+                                            height: 1.15,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            if (deliveryFeeLabel != null &&
+                                (promoTag.isNotEmpty || showDescription))
+                              const SizedBox(width: 6),
+                            if (promoTag.isNotEmpty)
+                              Flexible(
+                                flex: 2,
+                                fit: FlexFit.loose,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _tagColor(promoTag).withValues(
+                                      alpha: palette.isDark ? 0.20 : 0.12,
+                                    ),
+                                    borderRadius: BorderRadius.circular(7),
+                                  ),
+                                  child: Text(
+                                    promoTag,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: HomeDesignTokens.text(
+                                      size: 10.5,
+                                      weight: FontWeight.w800,
+                                      color: _tagColor(promoTag),
+                                      height: 1.15,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else if (showDescription)
+                              Flexible(
+                                flex: 2,
+                                fit: FlexFit.loose,
+                                child: Text(
+                                  rawDescription,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: HomeDesignTokens.text(
+                                    size: 11,
+                                    weight: FontWeight.w500,
+                                    color: palette.textMuted,
+                                    height: 1.2,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ],
                     ],
                   ),
                 ),
 
-                const SizedBox(width: 6),
+                const SizedBox(width: 8),
 
                 // Trailing favorite button
                 SizedBox(
-                  width: 34,
-                  height: 34,
+                  width: 36,
+                  height: 36,
                   child: Material(
                     color: palette.cardSurface2,
-                    shape: const CircleBorder(),
+                    shape: CircleBorder(
+                      side: BorderSide(color: palette.borderSubtle, width: 0.8),
+                    ),
                     child: InkWell(
                       customBorder: const CircleBorder(),
                       onTap: () async {
@@ -437,7 +571,7 @@ class VendorCard extends ConsumerWidget {
                         isFav
                             ? Icons.favorite_rounded
                             : Icons.favorite_border_rounded,
-                        color: isFav ? Colors.red : palette.textMuted,
+                        color: isFav ? const Color(0xFFEF4444) : palette.textMuted,
                         size: 17,
                       ),
                     ),

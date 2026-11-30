@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/l10n/app_strings.dart';
+import '../../../../core/providers/platform_settings_provider.dart';
 import '../../../../core/utils/image_utils.dart';
 import '../../../../core/widgets/auth_prompt_dialog.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
 import '../providers/favorites_provider.dart';
 import 'home_design_tokens.dart';
+import 'vendor_card_helpers.dart';
 
 /// Compact 3-column store card for the Home Screen Nearby Vendors grid.
 /// Adapts automatically to Dark & Light Mode via [HomePalette].
@@ -66,6 +68,7 @@ class HomeSuggestedStoreCard extends ConsumerWidget {
     final isFav = ref.watch(
       favoritesProvider.select((favorites) => favorites.contains(vendorId)),
     );
+    final platformSettings = ref.watch(platformSettingsProvider).value;
 
     final name =
         isAr &&
@@ -87,6 +90,20 @@ class HomeSuggestedStoreCard extends ConsumerWidget {
 
     final rating = double.tryParse(vendor['rating']?.toString() ?? '0') ?? 0.0;
     final metaText = _metaLine(vendor, isAr);
+    final deliveryFeeAmount = resolveVendorDeliveryFeeAmount(
+      vendor,
+      settings: platformSettings,
+    );
+    final deliveryFeeLabel = formatVendorDeliveryPrice(
+      deliveryFeeAmount,
+      isAr: isAr,
+      compact: true,
+    );
+    final isFreeDelivery =
+        deliveryFeeAmount != null && deliveryFeeAmount <= 0;
+    final deliveryAccentColor = isFreeDelivery
+        ? (palette.isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D))
+        : palette.goldText;
 
     final card = Container(
       decoration: BoxDecoration(
@@ -284,7 +301,6 @@ class HomeSuggestedStoreCard extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 3),
                                 Row(
-                                  mainAxisSize: MainAxisSize.min,
                                   crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
                                     Icon(
@@ -302,6 +318,65 @@ class HomeSuggestedStoreCard extends ConsumerWidget {
                                         height: 1.1,
                                       ),
                                     ),
+                                    if (deliveryFeeLabel != null) ...[
+                                      const SizedBox(width: 4),
+                                      Expanded(
+                                        child: Align(
+                                          alignment:
+                                              AlignmentDirectional.centerEnd,
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment:
+                                                AlignmentDirectional.centerEnd,
+                                            child: Container(
+                                              key: ValueKey(
+                                                'home_vendor_delivery_$vendorId',
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 4.5,
+                                                vertical: 1,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: deliveryAccentColor
+                                                    .withValues(
+                                                  alpha: palette.isDark
+                                                      ? 0.14
+                                                      : 0.10,
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(5),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    Icons
+                                                        .delivery_dining_rounded,
+                                                    size: 10.5,
+                                                    color: deliveryAccentColor,
+                                                  ),
+                                                  const SizedBox(width: 2),
+                                                  Text(
+                                                    deliveryFeeLabel,
+                                                    maxLines: 1,
+                                                    softWrap: false,
+                                                    style: HomeDesignTokens
+                                                        .numeric(
+                                                      size: 9.5,
+                                                      weight: FontWeight.w800,
+                                                      color:
+                                                          deliveryAccentColor,
+                                                      height: 1.1,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ],
                                 ),
                                 if (metaText.isNotEmpty) ...[

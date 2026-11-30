@@ -5,6 +5,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:otlob_customer/core/providers/platform_settings_provider.dart';
 import 'package:otlob_customer/features/auth/presentation/providers/auth_controller.dart';
 import 'package:otlob_customer/features/cart/presentation/providers/cart_controller.dart';
 import 'package:otlob_customer/features/home/presentation/pages/all_vendors_screen.dart';
@@ -12,6 +13,7 @@ import 'package:otlob_customer/features/home/presentation/providers/favorites_pr
 import 'package:otlob_customer/features/home/presentation/providers/home_controller.dart';
 import 'package:otlob_customer/features/home/presentation/providers/home_state.dart';
 import 'package:otlob_customer/features/home/presentation/widgets/vendor_card.dart';
+import 'package:otlob_customer/features/home/presentation/widgets/vendor_card_helpers.dart';
 import 'package:otlob_customer/features/home/presentation/widgets/vertical_promo_banners.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -129,6 +131,13 @@ Widget _buildTestApp(HomeData data, {Locale locale = const Locale('ar')}) {
   return ProviderScope(
     overrides: [
       homeControllerProvider.overrideWith(() => _TestHomeController(data)),
+      platformSettingsProvider.overrideWith(
+        (ref) async => PlatformSettingsData(
+          baseDeliveryFee: 15,
+          pricePerKm: 3,
+          minDeliveryFee: 15,
+        ),
+      ),
       authControllerProvider.overrideWith(_TestAuthController.new),
       cartProvider.overrideWith(_TestCart.new),
       favoritesProvider.overrideWith(_TestFavorites.new),
@@ -258,6 +267,132 @@ void main() {
       expect(find.byType(VendorCard), findsAtLeastNWidgets(2));
       expect(find.text('Burger King'), findsAtLeastNWidgets(1));
       expect(find.text('Open'), findsAtLeastNWidgets(1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test(
+    'vendor card helpers prioritize logo over coverImage, compute delivery price, and filter duplicate descriptions',
+    () {
+      expect(
+        resolveVendorLogoUrl({
+          'logo': '/media/vendors/logos/brand.png',
+          'coverImage': '/media/vendors/covers/wide.jpg',
+          'image': '/media/vendors/covers/wide.jpg',
+        }),
+        '/media/vendors/logos/brand.png',
+      );
+      expect(
+        resolveVendorLogoUrl({
+          'logo': '',
+          'coverImage': '/media/vendors/covers/wide.jpg',
+          'image': '/media/vendors/covers/wide.jpg',
+        }),
+        '',
+      );
+
+      // Backend numeric deliveryFeeAmount takes top precedence
+      expect(
+        resolveVendorDeliveryFeeAmount(
+          {'deliveryFeeAmount': 22, 'distanceKm': 1.0},
+          settings: PlatformSettingsData(baseDeliveryFee: 15, pricePerKm: 3),
+        ),
+        22.0,
+      );
+
+      // Falls back to platform settings + distanceKm when backend amount is absent
+      expect(
+        resolveVendorDeliveryFeeAmount(
+          {'distanceKm': 2.0},
+          settings: PlatformSettingsData(baseDeliveryFee: 15, pricePerKm: 3),
+        ),
+        21.0,
+      );
+
+      expect(formatVendorDeliveryPrice(20, isAr: true), 'التوصيل 20 ج.م');
+      expect(formatVendorDeliveryPrice(20, isAr: false), 'Delivery 20 EGP');
+      expect(formatVendorDeliveryPrice(20, isAr: true, compact: true), '20 ج.م');
+      expect(formatVendorDeliveryPrice(0, isAr: true), 'توصيل مجاني');
+      expect(formatVendorDeliveryPrice(0, isAr: false), 'Free delivery');
+
+      expect(isRedundantVendorDescription('صيدلية الألفي', '💊 صيدلية الألفي'), isTrue);
+      expect(isRedundantVendorDescription('برجر كينج', 'برجر وبطاطس مقرمشة'), isFalse);
+    },
+  );
+
+  testWidgets(
+    'VendorCard renders square logo, delivery price badge, and suppresses duplicate descriptions without overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const vendor = {
+        'id': 'v-alfy',
+        'name': 'Al Alfy Pharmacy',
+        'nameAr': 'صيدلية الألفي',
+        'status': 'OPEN',
+        'rating': 4.5,
+        'ratingCount': 2,
+        'distanceKm': 0.2,
+        'deliveryTime': '16-26 دقيقة',
+        'deliveryTimeEn': '16-26 mins',
+        'deliveryFeeAmount': 20,
+        'vendor': 'Al Alfy Pharmacy',
+        'vendorAr': '💊 صيدلية الألفي',
+        'logo': '',
+        'coverImage': '',
+      };
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            platformSettingsProvider.overrideWith(
+              (ref) async => PlatformSettingsData(),
+            ),
+            authControllerProvider.overrideWith(_TestAuthController.new),
+            favoritesProvider.overrideWith(_TestFavorites.new),
+          ],
+          child: EasyLocalization(
+            supportedLocales: const [Locale('ar'), Locale('en')],
+            path: 'unused',
+            assetLoader: const _TestAssetLoader(),
+            startLocale: const Locale('ar'),
+            fallbackLocale: const Locale('ar'),
+            useOnlyLangCode: true,
+            child: Builder(
+              builder: (context) => MaterialApp(
+                locale: context.locale,
+                supportedLocales: context.supportedLocales,
+                localizationsDelegates: context.localizationDelegates,
+                theme: ThemeData.dark(),
+                home: const Scaffold(
+                  body: Padding(
+                    padding: EdgeInsets.all(14),
+                    child: VendorCard(vendor: vendor),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump(const Duration(milliseconds: 250));
+
+      // Square 72x72 logo on VendorCard
+      final rowLogoSize = tester.getSize(
+        find.byKey(const ValueKey('vendor_card_logo_v-alfy')),
+      );
+      expect(rowLogoSize.width, 72.0);
+      expect(rowLogoSize.height, 72.0);
+
+      // Delivery price displayed on VendorCard, duplicate description suppressed
+      expect(find.byKey(const ValueKey('vendor_card_delivery_v-alfy')), findsOneWidget);
+      expect(find.text('التوصيل 20 ج.م'), findsOneWidget);
+      expect(find.text('💊 صيدلية الألفي'), findsNothing);
+
       expect(tester.takeException(), isNull);
     },
   );

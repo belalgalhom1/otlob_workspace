@@ -49,7 +49,9 @@ class PlatformSettingsData {
   final double maxDeliveryRadiusKm;
   final double minOrderKm;
   final double minDistanceFixedPrice;
+  final double minDeliveryFee;
   final double maxDeliveryFee;
+  final double goldTierBonusPerOrder;
   final double minDeliveryFeeBicycle;
   final double maxDeliveryFeeBicycle;
   final double minDeliveryFeeMotorcycle;
@@ -125,7 +127,9 @@ class PlatformSettingsData {
     this.maxDeliveryRadiusKm = 1500,
     this.minOrderKm = 0,
     this.minDistanceFixedPrice = 0,
+    this.minDeliveryFee = 0,
     this.maxDeliveryFee = 0,
+    this.goldTierBonusPerOrder = 0,
     this.minDeliveryFeeBicycle = 0,
     this.maxDeliveryFeeBicycle = 0,
     this.minDeliveryFeeMotorcycle = 0,
@@ -341,7 +345,9 @@ class PlatformSettingsData {
       maxDeliveryRadiusKm: double.tryParse(json['maxDeliveryRadiusKm']?.toString() ?? '1500') ?? 1500,
       minOrderKm: double.tryParse(json['minOrderKm']?.toString() ?? '0') ?? 0,
       minDistanceFixedPrice: double.tryParse(json['minDistanceFixedPrice']?.toString() ?? '0') ?? 0,
+      minDeliveryFee: double.tryParse(json['minDeliveryFee']?.toString() ?? '0') ?? 0,
       maxDeliveryFee: double.tryParse(json['maxDeliveryFee']?.toString() ?? '0') ?? 0,
+      goldTierBonusPerOrder: double.tryParse(json['goldTierBonusPerOrder']?.toString() ?? '0') ?? 0,
       minDeliveryFeeBicycle: double.tryParse(json['minDeliveryFeeBicycle']?.toString() ?? '0') ?? 0,
       maxDeliveryFeeBicycle: double.tryParse(json['maxDeliveryFeeBicycle']?.toString() ?? '0') ?? 0,
       minDeliveryFeeMotorcycle: double.tryParse(json['minDeliveryFeeMotorcycle']?.toString() ?? '0') ?? 0,
