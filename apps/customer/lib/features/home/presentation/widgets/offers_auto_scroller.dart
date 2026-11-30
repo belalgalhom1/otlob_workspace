@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -215,30 +216,28 @@ class OfferDealCard extends StatelessWidget {
     final double ctaHPad = bannerStyle ? 14.0 : 13.0;
     final double ctaVPad = bannerStyle ? 5.0 : 4.5;
 
-    return GestureDetector(
-      onTap: () => _openOfferVendor(context, vendorId, vendorName),
-      child: Container(
-        padding: EdgeInsets.all(cardPadding),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.hotDealGradientColors,
-          ),
-          border: Border.all(
-            color: palette.borderHotDeal,
-            width: 1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: palette.cardShadowColor,
-              blurRadius: bannerStyle ? 14 : 12,
-              offset: Offset(0, bannerStyle ? 5 : 4),
-            ),
-          ],
+    final cardWidget = Container(
+      padding: EdgeInsets.all(cardPadding),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: palette.hotDealGradientColors,
         ),
-        child: MediaQuery.withClampedTextScaling(
+        border: Border.all(
+          color: palette.borderHotDeal,
+          width: 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: palette.cardShadowColor,
+            blurRadius: bannerStyle ? 14 : 12,
+            offset: Offset(0, bannerStyle ? 5 : 4),
+          ),
+        ],
+      ),
+      child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.12,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -474,7 +473,19 @@ class OfferDealCard extends StatelessWidget {
             ],
           ),
         ),
-      ),
+      );
+
+    return GestureDetector(
+      onTap: () => _openOfferVendor(context, vendorId, vendorName),
+      child: palette.isDark
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                child: cardWidget,
+              ),
+            )
+          : cardWidget,
     );
   }
 

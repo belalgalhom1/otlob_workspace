@@ -601,7 +601,7 @@ void main() {
   testWidgets('HomeScreen adapts dynamically to Dark Mode and Light Mode', (
     tester,
   ) async {
-    // Dark Mode check: #0F0E0C bg + WHITE inverted logos with dark TLOB & warm gold أطلب
+    // Dark Mode check: NightSkyBackground active + transparent Scaffold + crisp white labels
     await _pumpHome(
       tester,
       viewport: const Size(390, 844),
@@ -611,7 +611,8 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     final darkScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
-    expect(darkScaffold.backgroundColor, const Color(0xFF0F0E0C));
+    expect(darkScaffold.backgroundColor, Colors.transparent);
+    expect(find.byKey(const ValueKey('night_sky_canvas')), findsOneWidget);
     final darkAllLabel = tester.widget<Text>(find.text('الكل'));
     expect(darkAllLabel.style?.color, const Color(0xFFFFFFFF));
 
@@ -642,7 +643,7 @@ void main() {
       expect(tile.decoration, isNull);
     }
 
-    // Light Mode check: #F7F6F2 airy bg + transparent category tiles + circular gold-ring All logo
+    // Light Mode check: #F7F6F2 airy bg + no NightSkyBackground canvas + circular gold-ring All logo
     await _pumpHome(
       tester,
       viewport: const Size(390, 844),
@@ -653,6 +654,7 @@ void main() {
     expect(tester.takeException(), isNull);
     final lightScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
     expect(lightScaffold.backgroundColor, const Color(0xFFF7F6F2));
+    expect(find.byKey(const ValueKey('night_sky_canvas')), findsNothing);
     final lightAllLabel = tester.widget<Text>(find.text('الكل'));
     expect(lightAllLabel.style?.color, const Color(0xFF11100E));
 
@@ -945,7 +947,7 @@ void main() {
       // Enter a product name in the Home search bar & wait past debounce
       await tester.enterText(find.byType(TextField), 'بيج تيستي');
       await tester.pump(const Duration(milliseconds: 350));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 250));
 
       // Shows BOTH the matching product & its vendor details
       expect(find.text('برجر كينج'), findsOneWidget);
@@ -957,7 +959,8 @@ void main() {
       await tester.tap(
         find.byKey(const ValueKey('home_search_product_p_big_tasty')),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('VENDOR_PAGE'), findsOneWidget);
       expect(pushedVendorExtra?['id'], 'v1');
       expect(pushedVendorExtra?['productId'], 'p_big_tasty');

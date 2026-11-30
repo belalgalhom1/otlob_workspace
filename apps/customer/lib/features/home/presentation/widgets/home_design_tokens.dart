@@ -6,9 +6,9 @@ class HomeDesignTokens {
   HomeDesignTokens._();
 
   // Brand Gold Palette (shared across Dark & Light modes)
-  static const Color gold = Color(0xFFE5A93C);
-  static const Color goldLight = Color(0xFFF6C667);
-  static const Color goldDark = Color(0xFFC88D26);
+  static const Color gold = Color(0xFFE8B84B);
+  static const Color goldLight = Color(0xFFF7D678);
+  static const Color goldDark = Color(0xFFC88E24);
   static const Color goldTextLightMode = Color(0xFFB87B14);
   static const Color darkOnGold = Color(0xFF14120E);
   static const Color logoBlack = Color(0xFF11100E);
@@ -172,14 +172,15 @@ class HomePalette {
 
   static const HomePalette dark = HomePalette._(
     isDark: true,
-    bgMain: Color(0xFF0F0E0C),
-    headerBg: Color.fromRGBO(15, 14, 12, 0.95),
-    cardSurface1: Color(0xFF1A1815),
-    cardSurface2: Color(0xFF24211C),
-    inputSurface: Color(0xFF1E1C18),
-    navBg: Color.fromRGBO(22, 20, 17, 0.96),
+    // Night Sky midnight backdrop + translucent dark glassmorphism surfaces
+    bgMain: Color(0xFF040712),
+    headerBg: Color.fromRGBO(15, 22, 42, 0.56),
+    cardSurface1: Color.fromRGBO(15, 22, 42, 0.56),
+    cardSurface2: Color.fromRGBO(22, 32, 58, 0.64),
+    inputSurface: Color.fromRGBO(15, 22, 42, 0.56),
+    navBg: Color.fromRGBO(10, 16, 34, 0.72),
     textPrimary: Color(0xFFFFFFFF),
-    textMuted: Color(0xFFE5E2DC),
+    textMuted: Color(0xFFE2E8F0),
     goldText: HomeDesignTokens.gold,
     // Dark Mode Logo Inversion: Pure WHITE bg, dark/black TLOB, warm gold أطلب, soft white glow
     logoBg: HomeDesignTokens.logoWhite,
@@ -192,17 +193,20 @@ class HomePalette {
         offset: Offset(0, 4),
       ),
     ],
-    borderSubtle: Color.fromRGBO(229, 169, 60, 0.28),
-    borderHeader: Color.fromRGBO(229, 169, 60, 0.16),
-    borderNav: Color.fromRGBO(229, 169, 60, 0.20),
-    borderHighlight: Color.fromRGBO(229, 169, 60, 0.55),
-    borderBanner: Color.fromRGBO(229, 169, 60, 0.45),
-    borderCourier: Color.fromRGBO(229, 169, 60, 0.50),
-    borderCourierImage: Color.fromRGBO(229, 169, 60, 0.30),
-    borderHotDeal: Color.fromRGBO(229, 169, 60, 0.40),
-    cardShadowColor: Color.fromRGBO(0, 0, 0, 0.40),
-    hotDealGradientColors: [Color(0xFF1E1B16), Color(0xFF161411)],
-    storeFallbackCoverColors: [Color(0xFF24211C), Color(0xFF1A1815)],
+    borderSubtle: Color.fromRGBO(255, 255, 255, 0.09),
+    borderHeader: Color.fromRGBO(255, 255, 255, 0.09),
+    borderNav: Color.fromRGBO(255, 255, 255, 0.10),
+    borderHighlight: Color.fromRGBO(232, 184, 75, 0.58),
+    borderBanner: Color.fromRGBO(232, 184, 75, 0.42),
+    borderCourier: Color.fromRGBO(232, 184, 75, 0.44),
+    borderCourierImage: Color.fromRGBO(232, 184, 75, 0.30),
+    borderHotDeal: Color.fromRGBO(232, 184, 75, 0.36),
+    cardShadowColor: Color.fromRGBO(2, 6, 23, 0.42),
+    hotDealGradientColors: [
+      Color.fromRGBO(15, 22, 42, 0.64),
+      Color.fromRGBO(11, 19, 43, 0.52),
+    ],
+    storeFallbackCoverColors: [Color(0xFF16203B), Color(0xFF0E162B)],
     discountBgRed: Color(0xFF991B1B),
     discountBorderRed: Color(0xFFF87171),
     discountTextRed: Color(0xFFFFFFFF),
@@ -210,18 +214,18 @@ class HomePalette {
       center: Alignment(-0.6, -0.6),
       radius: 1.35,
       colors: [
-        Color.fromRGBO(229, 169, 60, 0.20),
-        Color.fromRGBO(16, 22, 34, 0.96),
-        Color(0xFF0D111A),
+        Color.fromRGBO(232, 184, 75, 0.20),
+        Color.fromRGBO(15, 22, 42, 0.66),
+        Color.fromRGBO(11, 19, 43, 0.56),
       ],
       stops: [0.0, 0.55, 1.0],
     ),
     courierTitleColor: Color(0xFFFFFFFF),
     courierSubtitleColor: Color(0xFFF3F4F6),
-    courierBadgeBg: Color.fromRGBO(229, 169, 60, 0.22),
+    courierBadgeBg: Color.fromRGBO(232, 184, 75, 0.22),
     courierBadgeText: Color(0xFFFFFFFF),
     courierImageFallbackColors: [Color(0xFF132945), Color(0xFF0A1424)],
-    courierShadowColor: Color.fromRGBO(229, 169, 60, 0.14),
+    courierShadowColor: Color.fromRGBO(232, 184, 75, 0.14),
     systemOverlayStyle: SystemUiOverlayStyle.light,
   );
 

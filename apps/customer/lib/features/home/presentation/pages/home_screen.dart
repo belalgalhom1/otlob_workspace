@@ -8,7 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:otlob_customer/core/utils/error_utils.dart';
-import 'package:ui_kit/ui_kit.dart' show ExternalActionLauncher;
+import 'package:ui_kit/ui_kit.dart'
+    show ExternalActionLauncher, NightSkyBackground;
 
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/providers/platform_settings_provider.dart';
@@ -233,31 +234,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: palette.systemOverlayStyle,
-      child: Scaffold(
-        backgroundColor: palette.bgMain,
-        resizeToAvoidBottomInset: false,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            SafeArea(
-              bottom: false,
-              child: homeState.when(
-                data: (data) => _buildZeroScrollLayout(context, data, palette),
-                loading: () => _buildShimmer(),
-                error: (error, _) =>
-                    _buildError(ErrorUtils.translate(context, error), palette),
+      child: NightSkyBackground(
+        enabled: palette.isDark,
+        child: Scaffold(
+          backgroundColor:
+              palette.isDark ? Colors.transparent : palette.bgMain,
+          resizeToAvoidBottomInset: false,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              SafeArea(
+                bottom: false,
+                child: homeState.when(
+                  data: (data) => _buildZeroScrollLayout(context, data, palette),
+                  loading: () => _buildShimmer(),
+                  error: (error, _) =>
+                      _buildError(ErrorUtils.translate(context, error), palette),
+                ),
               ),
-            ),
-            homeState.maybeWhen(
-              data: (data) => Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: _buildBottomNav(context, data, palette),
+              homeState.maybeWhen(
+                data: (data) => Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _buildBottomNav(context, data, palette),
+                ),
+                orElse: () => const SizedBox.shrink(),
               ),
-              orElse: () => const SizedBox.shrink(),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -614,7 +619,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ? ImageUtils.formatImageUrl(rawAvatar)
         : '';
 
-    return Container(
+    final header = Container(
       height: 54,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
       decoration: BoxDecoration(
@@ -862,6 +867,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ],
         ),
+      ),
+    );
+
+    if (!palette.isDark) return header;
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: header,
       ),
     );
   }
@@ -1325,7 +1338,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final s = AppStrings.of(context);
     final isFocused = _searchFocusNode.hasFocus;
 
-    return Container(
+    final searchField = Container(
       key: _searchFieldKey,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -1421,6 +1434,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
           ],
         ),
+      ),
+    );
+
+    if (!palette.isDark) return searchField;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: searchField,
       ),
     );
   }
@@ -1628,41 +1650,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           context.push('/custom-delivery');
         }
 
-        return Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: palette.courierShadowColor,
-                blurRadius: 16,
-                offset: const Offset(0, 4),
+        final courierMaterial = Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: palette.borderCourier,
+                width: 1,
               ),
-            ],
-          ),
-          child: Material(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(16),
-            clipBehavior: Clip.antiAlias,
-            child: Ink(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: palette.borderCourier,
-                  width: 1,
+              gradient: palette.courierGradient,
+            ),
+            child: InkWell(
+              onTap: openCustomDelivery,
+              borderRadius: BorderRadius.circular(16),
+              child: Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  15,
+                  verticalPad,
+                  9,
+                  verticalPad,
                 ),
-                gradient: palette.courierGradient,
-              ),
-              child: InkWell(
-                onTap: openCustomDelivery,
-                borderRadius: BorderRadius.circular(16),
-                child: Padding(
-                  padding: EdgeInsetsDirectional.fromSTEB(
-                    15,
-                    verticalPad,
-                    9,
-                    verticalPad,
-                  ),
-                  child: Row(
+                child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       // Start Column (Right in RTL): Title + 24/7 pill, 2-line Description, CTA button
@@ -1831,7 +1842,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
             ),
+          );
+
+        return Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: palette.courierShadowColor,
+                blurRadius: 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
+          child: palette.isDark
+              ? ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                    child: courierMaterial,
+                  ),
+                )
+              : courierMaterial,
         );
       },
     );
