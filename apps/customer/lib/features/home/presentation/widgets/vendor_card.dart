@@ -286,8 +286,10 @@ class VendorCard extends ConsumerWidget {
                                 imageUrl: ImageUtils.thumbnailUrl(logoUrl),
                                 width: 72,
                                 height: 72,
+                                memCacheWidth: 216,
+                                memCacheHeight: 216,
                                 fit: BoxFit.cover,
-                                filterQuality: FilterQuality.high,
+                                filterQuality: FilterQuality.medium,
                                 placeholder: (_, _) => Center(
                                   child: Icon(
                                     Icons.storefront_rounded,

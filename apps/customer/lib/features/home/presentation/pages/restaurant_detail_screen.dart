@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
@@ -993,6 +991,7 @@ class _VendorDetailScreenState extends ConsumerState<VendorDetailScreen> {
               CachedNetworkImage(
                 key: const ValueKey('store_detail_cover_image'),
                 imageUrl: ImageUtils.formatImageUrl(coverRaw),
+                memCacheWidth: 960,
                 fit: BoxFit.cover,
                 placeholder: (_, _) => fallbackGradient,
                 errorWidget: (_, _, _) => fallbackGradient,
@@ -1025,27 +1024,22 @@ class _VendorDetailScreenState extends ConsumerState<VendorDetailScreen> {
           showVendorFavoriteFeedback(context, isFavorite: result);
         }
       },
-      child: ClipOval(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.black.withValues(alpha: 0.55),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.25),
-                width: 1,
-              ),
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-              size: 17,
-              color: isFav ? const Color(0xFFF87171) : Colors.white,
-            ),
+      child: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.black.withValues(alpha: 0.60),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.25),
+            width: 1,
           ),
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+          size: 17,
+          color: isFav ? const Color(0xFFF87171) : Colors.white,
         ),
       ),
     );

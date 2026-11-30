@@ -184,44 +184,41 @@ class _AppMapTileLayerState extends State<AppMapTileLayer> {
     }
 
     final isOsmTile = urlTemplate.contains('openstreetmap.org');
-    final needsDarkFilter = effectiveStyle == AppMapStyle.navigationDark;
-
-    final TileBuilder? effectiveTileBuilder;
-    if (widget.tileBuilder != null) {
-      effectiveTileBuilder = widget.tileBuilder;
-    } else if (needsDarkFilter) {
-      final matrix = isOsmTile
-          ? AppMapTileLayer.osmDarkInversionMatrix
-          : AppMapTileLayer.darkWhiteTextMatrix;
-      effectiveTileBuilder = (context, tileWidget, tile) {
-        return ColorFiltered(
-          colorFilter: ColorFilter.matrix(matrix),
-          child: tileWidget,
-        );
-      };
-    } else {
-      effectiveTileBuilder = null;
-    }
+    final needsDarkFilter =
+        widget.tileBuilder == null && effectiveStyle == AppMapStyle.navigationDark;
 
     // Only request server @2x tiles on high-DPI displays and only when `{r}`
     // exists in the URL template (so OSM never triggers 4x simulated zoom requests).
     final isHighDensity = MediaQuery.devicePixelRatioOf(context) > 1.0;
     final useServerRetina = urlTemplate.contains('{r}') && isHighDensity;
 
-    final tileLayer = TileLayer(
+    Widget tileLayer = TileLayer(
       urlTemplate: urlTemplate,
       subdomains: subdomains,
       retinaMode: useServerRetina,
       userAgentPackageName: widget.userAgentPackageName,
       maxZoom: widget.maxZoom,
       minZoom: widget.minZoom,
-      tileProvider: widget.tileProvider ?? _getSharedProvider(widget.userAgentPackageName),
-      tileBuilder: effectiveTileBuilder,
+      tileProvider:
+          widget.tileProvider ?? _getSharedProvider(widget.userAgentPackageName),
+      tileBuilder: widget.tileBuilder,
       tileUpdateTransformer: _tileUpdateTransformer,
       evictErrorTileStrategy: EvictErrorTileStrategy.notVisibleRespectMargin,
       panBuffer: 1,
       keepBuffer: 2,
     );
+
+    if (needsDarkFilter) {
+      final matrix = isOsmTile
+          ? AppMapTileLayer.osmDarkInversionMatrix
+          : AppMapTileLayer.darkWhiteTextMatrix;
+      // Apply dark matrix in a single GPU pass over the whole TileLayer instead
+      // of allocating a separate saveLayer for every visible map tile.
+      tileLayer = ColorFiltered(
+        colorFilter: ColorFilter.matrix(matrix),
+        child: tileLayer,
+      );
+    }
 
     if (effectiveStyle == AppMapStyle.navigationDark) {
       return RepaintBoundary(child: tileLayer);

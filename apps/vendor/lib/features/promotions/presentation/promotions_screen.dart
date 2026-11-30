@@ -397,8 +397,8 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
         boxShadow: [
           BoxShadow(
             color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
-            blurRadius: 30,
-            offset: const Offset(0, 15),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
@@ -411,6 +411,7 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
               child: imageUrl != null && imageUrl.toString().isNotEmpty
                   ? CachedNetworkImage(
                       imageUrl: _formatImageUrl(imageUrl),
+                      memCacheWidth: 800,
                       fit: BoxFit.cover,
                       placeholder: (context, url) =>
                           Container(color: Colors.grey.withValues(alpha: 0.05)),

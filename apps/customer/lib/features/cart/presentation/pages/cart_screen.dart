@@ -738,6 +738,8 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                               imageUrl: vendorAvatarUrl,
                               height: 40,
                               width: 40,
+                              memCacheWidth: 120,
+                              memCacheHeight: 120,
                               fit: BoxFit.cover,
                               placeholder: (context, url) => Container(
                                 height: 40,
@@ -762,6 +764,8 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                           imageUrl: vendorAvatarFallbackUrl,
                                           height: 40,
                                           width: 40,
+                                          memCacheWidth: 120,
+                                          memCacheHeight: 120,
                                           fit: BoxFit.cover,
                                           errorWidget: (_, _, _) =>
                                               buildStorefrontFallback(),

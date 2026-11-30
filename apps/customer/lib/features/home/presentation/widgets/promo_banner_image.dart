@@ -368,7 +368,7 @@ class _MeasuredBannerImageState extends State<_MeasuredBannerImage> {
               if (needsBackdrop) ...[
                 ClipRect(
                   child: ImageFiltered(
-                    imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                    imageFilter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
                     child: Transform.scale(
                       scale: 1.08,
                       child: (crop != null && decoded != null)

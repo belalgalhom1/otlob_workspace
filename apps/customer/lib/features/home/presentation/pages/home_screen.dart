@@ -462,14 +462,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                           ),
                                         ],
 
-                                        // Section 5.5: Quick Reorder ("اطلب مجدداً")
-                                        QuickReorderStrip(
-                                          palette: palette,
-                                          sectionGap: sectionGap,
-                                        ),
-
                                         SizedBox(height: sectionGap + 2),
-                                        // Section 6 Header: Nearby Vendors
+                                        // Section 6 Header: Nearby Vendors + compact Quick Reorder pill
                                         _buildSuggestedStoresHeader(
                                           context,
                                           data,
@@ -1968,6 +1962,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ),
           const SizedBox(width: 8),
+          QuickReorderActionPill(palette: palette, trailingSpacing: 10),
           GestureDetector(
             onTap: () => context.push('/all-vendors', extra: _selectedType),
             child: Text(

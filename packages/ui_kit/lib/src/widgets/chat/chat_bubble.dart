@@ -199,6 +199,7 @@ class ChatBubbleWidget extends StatelessWidget {
                           child: CachedNetworkImage(
                             imageUrl: formatImageUrl != null ? formatImageUrl!(mediaUrl!) : mediaUrl!,
                             fit: BoxFit.cover,
+                            memCacheWidth: 720,
                             placeholder: (context, url) => Container(
                               height: 180,
                               width: double.infinity,
@@ -480,6 +481,8 @@ class ChatBubbleWidget extends StatelessWidget {
                           : replyToMediaUrl!,
                       width: 32,
                       height: 32,
+                      memCacheWidth: 96,
+                      memCacheHeight: 96,
                       fit: BoxFit.cover,
                       errorWidget: (context, url, error) => const SizedBox.shrink(),
                     ),
@@ -1311,6 +1314,7 @@ class VideoPreviewWidget extends StatelessWidget {
                   imageUrl: resolvedThumb,
                   width: double.infinity,
                   height: 180,
+                  memCacheWidth: 720,
                   fit: BoxFit.cover,
                   placeholder: (context, url) => Container(
                     height: 180,
@@ -1432,6 +1436,7 @@ class FullScreenImageViewer extends StatelessWidget {
               child: Center(
                 child: CachedNetworkImage(
                   imageUrl: imageUrl,
+                  memCacheWidth: 1600,
                   fit: BoxFit.contain,
                   placeholder: (context, url) => const Center(
                     child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),

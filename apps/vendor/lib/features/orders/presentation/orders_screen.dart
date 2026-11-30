@@ -4136,6 +4136,8 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                   imageUrl: fullUrl,
                   width: 56,
                   height: 56,
+                  memCacheWidth: 168,
+                  memCacheHeight: 168,
                   fit: BoxFit.cover,
                   errorWidget: (_, _, _) => Container(
                     width: 56,
@@ -4374,6 +4376,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
               child: Center(
                 child: CachedNetworkImage(
                   imageUrl: url,
+                  memCacheWidth: 1440,
                   fit: BoxFit.contain,
                   errorWidget: (_, _, _) => const Icon(
                     LucideIcons.imageOff,
@@ -5086,27 +5089,29 @@ class _LivePulseDotState extends State<_LivePulseDot>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: AppColors.success,
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.success.withValues(
-                  alpha: 0.8 * (1 - _controller.value),
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) {
+          return Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.success,
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.success.withValues(
+                    alpha: 0.8 * (1 - _controller.value),
+                  ),
+                  blurRadius: 10 * _controller.value,
+                  spreadRadius: 6 * _controller.value,
                 ),
-                blurRadius: 10 * _controller.value,
-                spreadRadius: 6 * _controller.value,
-              ),
-            ],
-          ),
-        );
-      },
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }

@@ -138,6 +138,7 @@ class _MyShiftsTabState extends ConsumerState<_MyShiftsTab> {
               maxScale: 5.0,
               child: Image.network(
                 _resolveMediaUrl(url),
+                cacheWidth: 1440,
                 fit: BoxFit.contain,
                 loadingBuilder: (c, child, progress) {
                   if (progress == null) return child;
@@ -1030,6 +1031,8 @@ class _MyShiftsTabState extends ConsumerState<_MyShiftsTab> {
                         _resolveMediaUrl(shift['startPhotoUrl'].toString()),
                         width: 56,
                         height: 56,
+                        cacheWidth: 168,
+                        cacheHeight: 168,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => Container(
                           width: 56,

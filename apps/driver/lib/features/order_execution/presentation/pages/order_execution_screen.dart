@@ -291,6 +291,7 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
                     )
                   : Image.network(
                       _resolveMediaUrl(remoteUrl!),
+                      cacheWidth: 1440,
                       fit: BoxFit.contain,
                       loadingBuilder: (c, child, progress) {
                         if (progress == null) return child;
@@ -1880,6 +1881,8 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
             _resolveMediaUrl(remoteUrl),
             width: 56,
             height: 56,
+            cacheWidth: 168,
+            cacheHeight: 168,
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => Container(
               width: 56,
@@ -1906,6 +1909,8 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
               File(preview.path),
               width: 56,
               height: 56,
+              cacheWidth: 168,
+              cacheHeight: 168,
               fit: BoxFit.cover,
             ),
           ),
@@ -1974,6 +1979,8 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
             _resolveMediaUrl(remoteUrl),
             width: 56,
             height: 56,
+            cacheWidth: 168,
+            cacheHeight: 168,
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => Container(
               width: 56,

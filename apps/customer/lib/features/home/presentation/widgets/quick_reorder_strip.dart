@@ -24,10 +24,14 @@ class QuickReorderStrip extends ConsumerStatefulWidget {
     super.key,
     required this.palette,
     required this.sectionGap,
+    this.verticalList = false,
+    this.showHeader = true,
   });
 
   final HomePalette palette;
   final double sectionGap;
+  final bool verticalList;
+  final bool showHeader;
 
   @override
   ConsumerState<QuickReorderStrip> createState() => _QuickReorderStripState();
@@ -227,6 +231,58 @@ class _QuickReorderStripState extends ConsumerState<QuickReorderStrip> {
     final isAr = s.isArabic;
     final cartState = ref.watch(cartProvider);
 
+    final cards = widget.verticalList
+        ? ListView.separated(
+            key: const ValueKey('home_quick_reorder_list'),
+            shrinkWrap: true,
+            physics: const BouncingScrollPhysics(),
+            padding: EdgeInsets.zero,
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              return _buildReorderCard(
+                context,
+                item: item,
+                existingCartItem: _findMatchingCartItem(cartState, item),
+                palette: palette,
+                s: s,
+                isAr: isAr,
+                fullWidth: true,
+              );
+            },
+          )
+        : SizedBox(
+            height: 102,
+            child: ListView.separated(
+              key: const ValueKey('home_quick_reorder_list'),
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              clipBehavior: Clip.none,
+              itemCount: items.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (context, index) {
+                final item = items[index];
+                final existingCartItem = _findMatchingCartItem(cartState, item);
+                return _buildReorderCard(
+                  context,
+                  item: item,
+                  existingCartItem: existingCartItem,
+                  palette: palette,
+                  s: s,
+                  isAr: isAr,
+                );
+              },
+            ),
+          );
+
+    if (!widget.showHeader) {
+      return MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.12,
+        child: cards,
+      );
+    }
+
     return Padding(
       key: const ValueKey('home_quick_reorder_section'),
       padding: EdgeInsets.only(top: widget.sectionGap + 2),
@@ -293,30 +349,8 @@ class _QuickReorderStripState extends ConsumerState<QuickReorderStrip> {
           ),
           const SizedBox(height: 9),
 
-          // Horizontal Quick Reorder Cards Strip
-          SizedBox(
-            height: 102,
-            child: ListView.separated(
-              key: const ValueKey('home_quick_reorder_list'),
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              clipBehavior: Clip.none,
-              itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (context, index) {
-                final item = items[index];
-                final existingCartItem = _findMatchingCartItem(cartState, item);
-                return _buildReorderCard(
-                  context,
-                  item: item,
-                  existingCartItem: existingCartItem,
-                  palette: palette,
-                  s: s,
-                  isAr: isAr,
-                );
-              },
-            ),
-          ),
+          // Quick Reorder Cards
+          cards,
         ],
       ),
     );
@@ -329,6 +363,7 @@ class _QuickReorderStripState extends ConsumerState<QuickReorderStrip> {
     required HomePalette palette,
     required AppStrings s,
     required bool isAr,
+    bool fullWidth = false,
   }) {
     final isBusy = _busyKeys.contains(item.key);
     final isClosed = !item.isVendorOpen;
@@ -343,7 +378,8 @@ class _QuickReorderStripState extends ConsumerState<QuickReorderStrip> {
     final qtyInCart = existingCartItem?.quantity ?? 0;
 
     return SizedBox(
-      width: 238,
+      width: fullWidth ? double.infinity : 238,
+      height: fullWidth ? 96 : null,
       child: Container(
         key: ValueKey('quick_reorder_card_${item.key}'),
         decoration: BoxDecoration(
@@ -716,3 +752,230 @@ class _QuickReorderStripState extends ConsumerState<QuickReorderStrip> {
     );
   }
 }
+
+/// Compact "اطلب مجدداً" / "Order again" pill button that fits inline inside
+/// HomeScreen headers with 0px extra vertical height and opens
+/// [QuickReorderBottomSheet] on tap. Auto-hides when no past items exist.
+class QuickReorderActionPill extends ConsumerWidget {
+  const QuickReorderActionPill({
+    super.key,
+    required this.palette,
+    this.trailingSpacing = 0,
+  });
+
+  final HomePalette palette;
+  final double trailingSpacing;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(quickReorderProvider).value;
+    if (items == null || items.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final s = AppStrings.of(context);
+    return Padding(
+      padding: EdgeInsetsDirectional.only(end: trailingSpacing),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: const ValueKey('home_quick_reorder_pill'),
+          onTap: () => QuickReorderBottomSheet.show(context, palette: palette),
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+            decoration: BoxDecoration(
+              color: HomeDesignTokens.gold.withValues(
+                alpha: palette.isDark ? 0.16 : 0.12,
+              ),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: HomeDesignTokens.gold.withValues(alpha: 0.45),
+                width: 0.9,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.replay_rounded,
+                  size: 13.5,
+                  color: palette.goldText,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  s.quickReorder,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: HomeDesignTokens.text(
+                    size: 11.5,
+                    weight: FontWeight.w800,
+                    color: palette.goldText,
+                    height: 1.15,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Sleek modal bottom sheet displaying the customer's up-to-3 Quick Reorder
+/// items with live pricing and 1-tap add-to-cart controls.
+class QuickReorderBottomSheet extends StatelessWidget {
+  const QuickReorderBottomSheet({
+    super.key,
+    required this.palette,
+  });
+
+  final HomePalette palette;
+
+  static Future<void> show(
+    BuildContext context, {
+    required HomePalette palette,
+  }) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => QuickReorderBottomSheet(palette: palette),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final media = MediaQuery.of(context);
+    final bottomInset = media.padding.bottom;
+    final maxSheetHeight = (media.size.height * 0.78).clamp(320.0, 680.0);
+    final sheetBg = palette.isDark ? const Color(0xFF0E1528) : Colors.white;
+    final sheetPalette = palette.isDark ? HomePalette.nightSky : HomePalette.light;
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxSheetHeight),
+      child: Container(
+        key: const ValueKey('quick_reorder_bottom_sheet'),
+        decoration: BoxDecoration(
+          color: sheetBg,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(
+            top: BorderSide(
+              color: HomeDesignTokens.gold.withValues(alpha: 0.35),
+              width: 1,
+            ),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: palette.isDark ? 0.55 : 0.16),
+              blurRadius: 24,
+              offset: const Offset(0, -4),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 10, 16, bottomInset + 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Drag handle
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: palette.textMuted.withValues(alpha: 0.28),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Pinned Header
+              Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: HomeDesignTokens.gold.withValues(
+                        alpha: palette.isDark ? 0.16 : 0.14,
+                      ),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: HomeDesignTokens.gold.withValues(alpha: 0.40),
+                        width: 0.9,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      Icons.replay_rounded,
+                      size: 18,
+                      color: sheetPalette.goldText,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          s.quickReorder,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: HomeDesignTokens.text(
+                            size: 16.5,
+                            weight: FontWeight.w900,
+                            color: sheetPalette.textPrimary,
+                            height: 1.15,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          s.quickReorderSub,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: HomeDesignTokens.text(
+                            size: 12.0,
+                            weight: FontWeight.w600,
+                            color: sheetPalette.textMuted,
+                            height: 1.2,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 20,
+                      color: sheetPalette.textMuted,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              // Scrollable list of up to 12 Quick Reorder items
+              Flexible(
+                child: QuickReorderStrip(
+                  palette: sheetPalette,
+                  sectionGap: 0,
+                  verticalList: true,
+                  showHeader: false,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+

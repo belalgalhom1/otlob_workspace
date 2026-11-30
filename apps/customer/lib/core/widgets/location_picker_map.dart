@@ -576,25 +576,32 @@ class _LocationPickerMapState extends ConsumerState<LocationPickerMap>
                                       child: Stack(
                                         alignment: Alignment.center,
                                         children: [
-                                          AnimatedBuilder(
-                                            animation: _pulseController,
-                                            builder: (context, _) {
-                                              final t = _pulseController.value;
-                                              return Transform.scale(
-                                                scale: 0.7 + (t * 0.75),
-                                                child: Opacity(
-                                                  opacity: (1.0 - t).clamp(0.0, 1.0),
+                                          RepaintBoundary(
+                                            child: AnimatedBuilder(
+                                              animation: _pulseController,
+                                              builder: (context, _) {
+                                                final t = _pulseController.value;
+                                                final alpha =
+                                                    (1.0 - t).clamp(0.0, 1.0);
+                                                return Transform.scale(
+                                                  scale: 0.7 + (t * 0.75),
                                                   child: Container(
                                                     width: 34,
                                                     height: 34,
                                                     decoration: BoxDecoration(
                                                       shape: BoxShape.circle,
-                                                      color: palette.pinHaloColor,
+                                                      color: palette.pinHaloColor
+                                                          .withValues(
+                                                        alpha: palette
+                                                                .pinHaloColor
+                                                                .a *
+                                                            alpha,
+                                                      ),
                                                     ),
                                                   ),
-                                                ),
-                                              );
-                                            },
+                                                );
+                                              },
+                                            ),
                                           ),
                                           Container(
                                             width: 30,

@@ -10,6 +10,10 @@ import 'core/providers/app_settings_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Cap decoded bitmap cache to prevent RAM spikes & GC jank on mid-range phones.
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 120
+    ..maximumSizeBytes = 64 << 20;
   AndroidScrollCaptureBridge.ensureInitialized();
 
   await dotenv.load(fileName: ".env");

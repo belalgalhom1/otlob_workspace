@@ -24,6 +24,10 @@ import 'package:vendor/core/providers/notification_router.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Cap decoded bitmap cache to prevent RAM spikes & GC jank on mid-range phones.
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 120
+    ..maximumSizeBytes = 64 << 20;
   AndroidScrollCaptureBridge.ensureInitialized();
   await EasyLocalization.ensureInitialized();
 

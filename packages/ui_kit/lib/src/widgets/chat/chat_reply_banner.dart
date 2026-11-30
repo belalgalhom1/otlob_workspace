@@ -126,6 +126,8 @@ class ChatReplyBanner extends StatelessWidget {
                     : mediaUrl!,
                 width: 36,
                 height: 36,
+                memCacheWidth: 108,
+                memCacheHeight: 108,
                 fit: BoxFit.cover,
                 errorWidget: (context, url, error) => const SizedBox.shrink(),
               ),

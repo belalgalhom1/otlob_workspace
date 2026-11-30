@@ -313,6 +313,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                         imageUrl: ImageUtils.formatImageUrl(
                           imageUrl,
                         ),
+                        memCacheWidth: 150,
+                        memCacheHeight: 150,
                         fit: BoxFit.cover,
                         placeholder: (context, url) => const Center(
                           child: SizedBox(

@@ -489,6 +489,8 @@ class OrderDetailsBottomSheet extends ConsumerWidget {
                                 _resolveMediaUrl(ref, pickupUrls[idx]),
                                 width: 56,
                                 height: 56,
+                                cacheWidth: 168,
+                                cacheHeight: 168,
                                 fit: BoxFit.cover,
                                 errorBuilder: (_, _, _) => Container(
                                   width: 56,
@@ -1508,6 +1510,8 @@ class OrderDetailsBottomSheet extends ConsumerWidget {
           resolved,
           width: size,
           height: size,
+          cacheWidth: (size * 3).round(),
+          cacheHeight: (size * 3).round(),
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => Icon(
             LucideIcons.store,
@@ -1593,6 +1597,7 @@ class OrderDetailsBottomSheet extends ConsumerWidget {
               maxScale: 5.0,
               child: Image.network(
                 _resolveMediaUrl(ref, url),
+                cacheWidth: 1440,
                 fit: BoxFit.contain,
                 loadingBuilder: (c, child, progress) {
                   if (progress == null) return child;

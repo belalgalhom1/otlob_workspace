@@ -307,4 +307,99 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'QuickReorderActionPill stays hidden when empty and opens QuickReorderBottomSheet with 1-tap + when items exist',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // Hidden when empty
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            quickReorderProvider.overrideWith((ref) async => const []),
+            authControllerProvider.overrideWith(_TestAuthController.new),
+          ],
+          child: EasyLocalization(
+            supportedLocales: const [Locale('ar'), Locale('en')],
+            path: 'unused',
+            assetLoader: const _TestAssetLoader(),
+            startLocale: const Locale('ar'),
+            fallbackLocale: const Locale('ar'),
+            useOnlyLangCode: true,
+            child: Builder(
+              builder: (context) => MaterialApp(
+                locale: context.locale,
+                supportedLocales: context.supportedLocales,
+                localizationsDelegates: context.localizationDelegates,
+                theme: ThemeData.dark(),
+                home: const Scaffold(
+                  body: Center(
+                    child: QuickReorderActionPill(palette: HomePalette.nightSky),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('home_quick_reorder_pill')), findsNothing);
+
+      // Visible when items exist -> opens bottom sheet with full cards & 1-tap +
+      final cart = _RecordingCart();
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            quickReorderProvider.overrideWith((ref) async => _sampleItems()),
+            authControllerProvider.overrideWith(_TestAuthController.new),
+            cartProvider.overrideWith(() => cart),
+          ],
+          child: EasyLocalization(
+            supportedLocales: const [Locale('ar'), Locale('en')],
+            path: 'unused',
+            assetLoader: const _TestAssetLoader(),
+            startLocale: const Locale('ar'),
+            fallbackLocale: const Locale('ar'),
+            useOnlyLangCode: true,
+            child: Builder(
+              builder: (context) => MaterialApp(
+                locale: context.locale,
+                supportedLocales: context.supportedLocales,
+                localizationsDelegates: context.localizationDelegates,
+                theme: ThemeData.dark(),
+                home: const Scaffold(
+                  body: Center(
+                    child: QuickReorderActionPill(palette: HomePalette.nightSky),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final pillFinder = find.byKey(const ValueKey('home_quick_reorder_pill'));
+      expect(pillFinder, findsOneWidget);
+      await tester.tap(pillFinder);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('quick_reorder_bottom_sheet')),
+        findsOneWidget,
+      );
+      expect(find.text('دبل تشيز برجر'), findsOneWidget);
+
+      const openKey = 'v1|p1|var1|package|opt1';
+      await tester.tap(find.byKey(const ValueKey('quick_reorder_add_$openKey')));
+      await tester.pumpAndSettle();
+      expect(cart.addedCalls, hasLength(1));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
