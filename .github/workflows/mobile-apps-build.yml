@@ -9,7 +9,8 @@ on:
   pull_request:
     paths-ignore:
       - 'backend/**'
-      
+  workflow_dispatch:
+
 permissions:
   contents: write
   pull-requests: read
@@ -19,175 +20,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  detect-changes:
-    name: Detect Changed Apps
-    runs-on: ubuntu-latest
-
-    outputs:
-      matrix: ${{ steps.set-matrix.outputs.matrix }}
-      has_changes: ${{ steps.set-matrix.outputs.has_changes }}
-      all_apps_changed: ${{ steps.set-matrix.outputs.all_apps_changed }}
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Detect changed paths
-        uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          base: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || github.event.repository.default_branch }}
-          filters: |
-            vendor:
-              - 'apps/vendor/**'
-              - 'packages/**'
-              - 'shared/**'
-              - 'pubspec.yaml'
-              - 'pubspec.lock'
-              - 'analysis_options.yaml'
-              - 'melos.yaml'
-              - '.metadata'
-              - '.github/workflows/**'
-
-            driver:
-              - 'apps/driver/**'
-              - 'packages/**'
-              - 'shared/**'
-              - 'pubspec.yaml'
-              - 'pubspec.lock'
-              - 'analysis_options.yaml'
-              - 'melos.yaml'
-              - '.metadata'
-              - '.github/workflows/**'
-
-            customer:
-              - 'apps/customer/**'
-              - 'packages/**'
-              - 'shared/**'
-              - 'pubspec.yaml'
-              - 'pubspec.lock'
-              - 'analysis_options.yaml'
-              - 'melos.yaml'
-              - '.metadata'
-              - '.github/workflows/**'
-
-      - name: Check existing release assets
-        id: release-assets
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: latest-apk-build
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if RELEASE_JSON=$(gh api \
-            "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" 2>/dev/null); then
-
-            echo "Existing release found."
-
-            ASSETS=$(jq -r '.assets[].name' <<< "$RELEASE_JSON")
-
-            for app in vendor driver customer; do
-              APK="otlob-${app}.apk"
-
-              if grep -Fxq "$APK" <<< "$ASSETS"; then
-                echo "${app}=false" >> "$GITHUB_OUTPUT"
-                echo "Found existing APK: $APK"
-              else
-                echo "${app}=true" >> "$GITHUB_OUTPUT"
-                echo "Missing APK: $APK"
-              fi
-            done
-
-          else
-            echo "No existing release found. Building all apps."
-
-            echo "vendor=true" >> "$GITHUB_OUTPUT"
-            echo "driver=true" >> "$GITHUB_OUTPUT"
-            echo "customer=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Generate dynamic build matrix
-        id: set-matrix
-        shell: bash
-        env:
-          VENDOR: ${{ steps.filter.outputs.vendor }}
-          DRIVER: ${{ steps.filter.outputs.driver }}
-          CUSTOMER: ${{ steps.filter.outputs.customer }}
-
-          RELEASE_VENDOR: ${{ steps.release-assets.outputs.vendor }}
-          RELEASE_DRIVER: ${{ steps.release-assets.outputs.driver }}
-          RELEASE_CUSTOMER: ${{ steps.release-assets.outputs.customer }}
-        run: |
-          set -euo pipefail
-
-          VENDOR="${VENDOR:-false}"
-          DRIVER="${DRIVER:-false}"
-          CUSTOMER="${CUSTOMER:-false}"
-
-          if [ "$RELEASE_VENDOR" = "true" ]; then
-            VENDOR=true
-          fi
-
-          if [ "$RELEASE_DRIVER" = "true" ]; then
-            DRIVER=true
-          fi
-
-          if [ "$RELEASE_CUSTOMER" = "true" ]; then
-            CUSTOMER=true
-          fi
-
-          ALL_CHANGED=false
-
-          if [ \
-            "${{ steps.filter.outputs.vendor }}" = "true" ] && [ \
-            "${{ steps.filter.outputs.driver }}" = "true" ] && [ \
-            "${{ steps.filter.outputs.customer }}" = "true" ]; then
-            ALL_CHANGED=true
-          fi
-
-          MATRIX=$(jq -cn \
-            --arg vendor "$VENDOR" \
-            --arg driver "$DRIVER" \
-            --arg customer "$CUSTOMER" \
-            '{
-              include: [
-                (if $vendor == "true" then {
-                  app_job_name: "otlob-vendor",
-                  app_path: "apps/vendor"
-                } else empty end),
-
-                (if $driver == "true" then {
-                  app_job_name: "otlob-driver",
-                  app_path: "apps/driver"
-                } else empty end),
-
-                (if $customer == "true" then {
-                  app_job_name: "otlob-customer",
-                  app_path: "apps/customer"
-                } else empty end)
-              ]
-            }')
-
-          echo "Build matrix: $MATRIX"
-          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
-          echo "all_apps_changed=$ALL_CHANGED" >> "$GITHUB_OUTPUT"
-
-          if [ "$(jq '.include | length' <<< "$MATRIX")" -gt 0 ]; then
-            echo "has_changes=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
-            echo "No apps need rebuilding."
-          fi
-
   build-android-apps:
     name: ${{ matrix.app_job_name }}
-    needs: detect-changes
-
-    if: needs.detect-changes.outputs.has_changes == 'true'
 
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -195,7 +29,14 @@ jobs:
     strategy:
       fail-fast: false
       max-parallel: 3
-      matrix: ${{ fromJSON(needs.detect-changes.outputs.matrix) }}
+      matrix:
+        include:
+          - app_job_name: otlob-vendor
+            app_path: apps/vendor
+          - app_job_name: otlob-driver
+            app_path: apps/driver
+          - app_job_name: otlob-customer
+            app_path: apps/customer
 
     steps:
       - name: Checkout exact commit
@@ -330,7 +171,7 @@ jobs:
           set -euo pipefail
 
           if [ -z "${ANDROID_DEBUG_KEYSTORE_BASE64:-}" ]; then
-            if [ "$EVENT_NAME" = "push" ]; then
+            if [ "$EVENT_NAME" = "push" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
               echo "::error::ANDROID_DEBUG_KEYSTORE_BASE64 repository secret is not set. Add it under Settings -> Secrets and variables -> Actions -> Repository secrets."
               exit 1
             fi
@@ -425,12 +266,9 @@ jobs:
     name: Update Current APK Release
 
     needs:
-      - detect-changes
       - build-android-apps
 
-    if: |
-      github.event_name == 'push' &&
-      needs.detect-changes.outputs.has_changes == 'true'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
 
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -454,15 +292,11 @@ jobs:
           merge-multiple: true
 
       - name: Verify APK artifacts
-        env:
-          MATRIX_JSON: ${{ needs.detect-changes.outputs.matrix }}
         shell: bash
         run: |
           set -euo pipefail
 
-          EXPECTED_COUNT=$(jq '.include | length' <<< "$MATRIX_JSON")
-
-          for app in $(jq -r '.include[].app_job_name' <<< "$MATRIX_JSON"); do
+          for app in otlob-vendor otlob-driver otlob-customer; do
             APK="release-artifacts/${app}.apk"
 
             if [ ! -s "$APK" ]; then
@@ -477,14 +311,12 @@ jobs:
           ACTUAL_COUNT=$(find release-artifacts \
             -maxdepth 1 -type f -name '*.apk' | wc -l)
 
-          if [ "$ACTUAL_COUNT" -ne "$EXPECTED_COUNT" ]; then
-            echo "ERROR: Expected $EXPECTED_COUNT APKs, found $ACTUAL_COUNT." >&2
+          if [ "$ACTUAL_COUNT" -ne 3 ]; then
+            echo "ERROR: Expected 3 APKs, found $ACTUAL_COUNT." >&2
             exit 1
           fi
 
       - name: Generate release notes
-        env:
-          MATRIX_JSON: ${{ needs.detect-changes.outputs.matrix }}
         shell: bash
         run: |
           set -euo pipefail
@@ -497,14 +329,12 @@ jobs:
             echo "**Commit:** [View commit](https://github.com/${{ github.repository }}/commit/${{ github.sha }})"
             echo
             echo "**Updated apps:**"
-
-            jq -r '.include[].app_job_name | "- " + .' \
-              <<< "$MATRIX_JSON"
-
+            echo "- otlob-vendor"
+            echo "- otlob-driver"
+            echo "- otlob-customer"
           } > release-notes.md
 
       - name: Delete existing release
-        if: needs.detect-changes.outputs.all_apps_changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: latest-apk-build
@@ -513,7 +343,6 @@ jobs:
           set -euo pipefail
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "All three apps changed."
             echo "Deleting existing release and tag..."
 
             gh release delete "$RELEASE_TAG" \
@@ -525,61 +354,24 @@ jobs:
             echo "No existing release to delete."
           fi
 
-      - name: Create new release or update existing release
+      - name: Create new release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: latest-apk-build
-          MATRIX_JSON: ${{ needs.detect-changes.outputs.matrix }}
-          ALL_APPS_CHANGED: ${{ needs.detect-changes.outputs.all_apps_changed }}
         shell: bash
         run: |
           set -euo pipefail
 
-          if [ "$ALL_APPS_CHANGED" = "true" ]; then
+          echo "Creating a new release with all three APKs..."
 
-            echo "Creating a completely new release..."
+          gh release create "$RELEASE_TAG" \
+            release-artifacts/*.apk \
+            --target "$GITHUB_SHA" \
+            --title "Latest Android APKs" \
+            --notes-file release-notes.md \
+            --latest
 
-            gh release create "$RELEASE_TAG" \
-              release-artifacts/*.apk \
-              --target "$GITHUB_SHA" \
-              --title "Latest Android APKs" \
-              --notes-file release-notes.md \
-              --latest
-
-            echo "New release created successfully."
-
-          elif gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-
-            echo "Updating existing release..."
-            echo "Only newly built APKs will be replaced."
-
-            gh release upload "$RELEASE_TAG" \
-              release-artifacts/*.apk \
-              --clobber
-
-            gh release edit "$RELEASE_TAG" \
-              --title "Latest Android APKs" \
-              --notes-file release-notes.md \
-              --target "$GITHUB_SHA" \
-              --latest
-
-            echo "Existing release updated successfully."
-
-          else
-
-            echo "No existing release found."
-            echo "Creating the initial release..."
-
-            gh release create "$RELEASE_TAG" \
-              release-artifacts/*.apk \
-              --target "$GITHUB_SHA" \
-              --title "Latest Android APKs" \
-              --notes-file release-notes.md \
-              --latest
-
-            echo "Initial release created successfully."
-
-          fi
+          echo "New release created successfully."
 
       - name: Verify final release assets
         env:
