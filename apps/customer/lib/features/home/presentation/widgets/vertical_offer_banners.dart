@@ -114,10 +114,10 @@ class _VerticalOfferBannersState extends State<VerticalOfferBanners> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth.clamp(240.0, 600.0);
-          // Match the exact 2:1 visual proportion of the Home Screen hero banner
-          // while keeping OfferDealCard's photo, countdown, and price row balanced.
+          // Match the exact ~2.74:1 promotion banner proportion (~120dp on 360dp,
+          // ~132dp on 393dp, ~139dp on 412dp screens).
           final bannerHeight =
-              widget.height ?? (width / 2.0).clamp(160.0, 196.0);
+              widget.height ?? (width / 2.74).clamp(118.0, 146.0);
 
           return Column(
             key: const ValueKey('vertical_offer_banners_carousel'),

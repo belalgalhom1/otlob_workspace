@@ -207,13 +207,13 @@ class OfferDealCard extends StatelessWidget {
         '${vendorId ?? ''}_${offer['productId'] ?? ''}_${offer['variantId'] ?? ''}';
     final endDate = _parseDate(offer['endDate']);
 
-    final double cardPadding = bannerStyle ? 11.0 : 7.0;
-    final double imageWidth = bannerStyle ? 134.0 : 106.0;
-    final double gapWidth = bannerStyle ? 12.0 : 10.0;
-    final double titleFontSize = bannerStyle ? 15.5 : 14.5;
-    final double priceFontSize = bannerStyle ? 16.0 : 15.0;
-    final double ctaHPad = bannerStyle ? 15.0 : 13.0;
-    final double ctaVPad = bannerStyle ? 6.0 : 4.5;
+    final double cardPadding = bannerStyle ? 8.0 : 7.0;
+    final double imageWidth = bannerStyle ? 114.0 : 106.0;
+    final double gapWidth = bannerStyle ? 11.0 : 10.0;
+    final double titleFontSize = bannerStyle ? 15.0 : 14.5;
+    final double priceFontSize = bannerStyle ? 15.5 : 15.0;
+    final double ctaHPad = bannerStyle ? 14.0 : 13.0;
+    final double ctaVPad = bannerStyle ? 5.0 : 4.5;
 
     return GestureDetector(
       onTap: () => _openOfferVendor(context, vendorId, vendorName),
@@ -366,11 +366,11 @@ class OfferDealCard extends StatelessWidget {
                             ],
                           ],
                         ),
-                        SizedBox(height: bannerStyle ? 3.5 : 2),
+                        SizedBox(height: bannerStyle ? 2.5 : 2),
                         Text(
                           displayTitle,
                           key: ValueKey('offer_product_title_$offerId'),
-                          maxLines: bannerStyle ? 2 : 1,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: HomeDesignTokens.text(
                             size: titleFontSize,
@@ -380,7 +380,7 @@ class OfferDealCard extends StatelessWidget {
                           ),
                         ),
                         if (endDate != null) ...[
-                          SizedBox(height: bannerStyle ? 5.0 : 3.5),
+                          SizedBox(height: bannerStyle ? 4.0 : 3.5),
                           OfferCountdownBadge(
                             key: ValueKey('offer_countdown_$offerId'),
                             endDate: endDate,

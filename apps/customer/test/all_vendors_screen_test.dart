@@ -246,10 +246,12 @@ void main() {
       expect(find.text('وجبة الرئيسية فقط'), findsNothing);
       expect(find.text('باقة السوبرماركت'), findsNothing);
 
-      // Banner-sized offer card matches the 2:1 Home banner height range (~160-196px).
+      // Offer banner card matches the ~2.74:1 promotion banner proportion
+      // (~120dp height on a 360dp screen, up to ~139-146dp on wider phones).
       final bannerCardSize = tester.getSize(find.byType(OfferDealCard));
-      expect(bannerCardSize.height, greaterThanOrEqualTo(160));
-      expect(bannerCardSize.height, lessThanOrEqualTo(196));
+      expect(bannerCardSize.height, closeTo(328 / 2.74, 1.5));
+      expect(bannerCardSize.height, greaterThanOrEqualTo(118));
+      expect(bannerCardSize.height, lessThanOrEqualTo(146));
 
       // Compact horizontal VendorCard rows render cleanly with Arabic names
       // and omit vendor descriptions.

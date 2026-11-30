@@ -130,8 +130,21 @@ void main() {
       await tester.tap(find.text('مطاعم'));
       await tester.pumpAndSettle();
 
+      // Ensure empty vendor selector renders a single non-overlapping hint text
+      // (regression guard against InputDecorator duplicating hintText behind child).
+      final vendorSelectorFinder = find.byKey(
+        const ValueKey('offer_vendor_selector'),
+      );
+      expect(
+        find.descendant(
+          of: vendorSelectorFinder,
+          matching: find.byType(Text),
+        ),
+        findsOneWidget,
+      );
+
       // 2. Open Vendor searchable selector and search by English name in Arabic UI
-      await tester.tap(find.byKey(const ValueKey('offer_vendor_selector')));
+      await tester.tap(vendorSelectorFinder);
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField).last, 'burger');

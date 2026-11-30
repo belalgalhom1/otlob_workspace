@@ -117,9 +117,10 @@ class AppSearchableSelectField<T> extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           child: InputDecorator(
             isEmpty: !hasSelection,
+            // Do not pass hintText to InputDecoration: InputDecorator paints
+            // its own hint when isEmpty is true, which overlaps with `child`.
             decoration: AppDialogStyles.inputDecoration(
               context,
-              hintText: hintText,
               icon: icon,
               errorText: fieldState.errorText,
               suffixIcon: Icon(
@@ -135,10 +136,12 @@ class AppSearchableSelectField<T> extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodyMedium?.copyWith(
-                fontSize: 14,
-                fontWeight: selectedItem?.isEmphasized == true
-                    ? FontWeight.w600
-                    : FontWeight.w500,
+                fontSize: hasSelection ? 14 : 13.5,
+                fontWeight: hasSelection
+                    ? (selectedItem.isEmphasized
+                        ? FontWeight.w600
+                        : FontWeight.w500)
+                    : FontWeight.w400,
                 color: !isEnabled
                     ? theme.colorScheme.onSurface.withValues(alpha: 0.55)
                     : (hasSelection
