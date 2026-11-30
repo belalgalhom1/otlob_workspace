@@ -229,39 +229,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = HomePalette.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = isDark ? HomePalette.nightSky : HomePalette.light;
     final homeState = ref.watch(homeControllerProvider);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: palette.systemOverlayStyle,
-      child: NightSkyBackground(
-        enabled: palette.isDark,
-        child: Scaffold(
-          backgroundColor:
-              palette.isDark ? Colors.transparent : palette.bgMain,
-          resizeToAvoidBottomInset: false,
-          body: Stack(
-            fit: StackFit.expand,
-            children: [
-              SafeArea(
-                bottom: false,
-                child: homeState.when(
-                  data: (data) => _buildZeroScrollLayout(context, data, palette),
-                  loading: () => _buildShimmer(),
-                  error: (error, _) =>
-                      _buildError(ErrorUtils.translate(context, error), palette),
+      child: HomePaletteScope(
+        palette: palette,
+        child: NightSkyBackground(
+          enabled: palette.isDark,
+          child: Scaffold(
+            backgroundColor:
+                palette.isDark ? Colors.transparent : palette.bgMain,
+            resizeToAvoidBottomInset: false,
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                SafeArea(
+                  bottom: false,
+                  child: homeState.when(
+                    data: (data) =>
+                        _buildZeroScrollLayout(context, data, palette),
+                    loading: () => _buildShimmer(),
+                    error: (error, _) => _buildError(
+                      ErrorUtils.translate(context, error),
+                      palette,
+                    ),
+                  ),
                 ),
-              ),
-              homeState.maybeWhen(
-                data: (data) => Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: _buildBottomNav(context, data, palette),
+                homeState.maybeWhen(
+                  data: (data) => Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: _buildBottomNav(context, data, palette),
+                  ),
+                  orElse: () => const SizedBox.shrink(),
                 ),
-                orElse: () => const SizedBox.shrink(),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -873,7 +880,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (!palette.isDark) return header;
     return ClipRect(
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
         child: header,
       ),
     );
@@ -1437,14 +1444,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
     );
 
-    if (!palette.isDark) return searchField;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-        child: searchField,
-      ),
-    );
+    return searchField;
   }
 
   // ---------------------------------------------------------------------------
@@ -1855,15 +1855,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ],
           ),
-          child: palette.isDark
-              ? ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                    child: courierMaterial,
-                  ),
-                )
-              : courierMaterial,
+          child: courierMaterial,
         );
       },
     );
@@ -2047,7 +2039,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return ClipRect(
       key: const ValueKey('home_bottom_nav'),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
         child: Container(
           decoration: BoxDecoration(
             color: palette.navBg,

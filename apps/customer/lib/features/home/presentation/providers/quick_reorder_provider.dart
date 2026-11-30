@@ -19,7 +19,7 @@ final quickReorderProvider = FutureProvider<List<QuickReorderItem>>((
   }
   try {
     final repo = ref.read(customerOrderRepositoryProvider);
-    return await repo.getQuickReorderItems(limit: 12);
+    return await repo.getQuickReorderItems(limit: 3);
   } catch (e) {
     debugPrint('QuickReorderProvider error: $e');
     return const <QuickReorderItem>[];

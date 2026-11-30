@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -85,7 +84,9 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
   Widget build(BuildContext context) {
     if (widget.offers.isEmpty) return const SizedBox.shrink();
 
-    final palette = HomePalette.fromBrightness(widget.isDark);
+    final palette =
+        HomePaletteScope.maybeOf(context) ??
+        HomePalette.fromBrightness(widget.isDark);
     final isMultiple = widget.offers.length > 1;
 
     return PageView.builder(
@@ -477,15 +478,7 @@ class OfferDealCard extends StatelessWidget {
 
     return GestureDetector(
       onTap: () => _openOfferVendor(context, vendorId, vendorName),
-      child: palette.isDark
-          ? ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                child: cardWidget,
-              ),
-            )
-          : cardWidget,
+      child: cardWidget,
     );
   }
 

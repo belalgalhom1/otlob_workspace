@@ -35,7 +35,7 @@ class CustomerOrderRepository {
     return ResponseParser.parseList(response);
   }
 
-  Future<List<QuickReorderItem>> getQuickReorderItems({num limit = 12}) async {
+  Future<List<QuickReorderItem>> getQuickReorderItems({num limit = 3}) async {
     final response = await _api.ordersControllerGetQuickReorderItems(
       limit: limit,
     );

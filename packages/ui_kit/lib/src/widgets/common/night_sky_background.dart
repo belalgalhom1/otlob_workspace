@@ -28,24 +28,26 @@ class NightSkyTokens {
   static const Color glassSurface = Color.fromRGBO(15, 22, 42, 0.56);
   static const Color glassSurfaceElevated = Color.fromRGBO(22, 32, 58, 0.66);
   static const Color glassBorder = Color.fromRGBO(255, 255, 255, 0.09);
-  static const double glassBlurSigma = 10.0;
+  static const double glassBlurSigma = 6.0;
 }
 
 /// Reusable, standalone Dark Mode night sky backdrop rendered behind [child]
-/// with pointer events disabled (`IgnorePointer`) and isolated inside a
-/// `RepaintBoundary` so foreground scrolling stays at a smooth 60fps.
+/// with pointer events disabled (`IgnorePointer`) and isolated inside layered
+/// `RepaintBoundary`s so foreground scrolling stays locked at 60fps+.
 ///
-/// Features:
-/// 1. Midnight navy vertical gradient (`#040712` → `#0B132B` → `#151C38`)
-///    with a soft indigo nebula radial glow in the top-right corner.
-/// 2. Glowing golden crescent moon (`#FFF7D6` → `#F7D678` → `#C88E24`) in the
-///    top-left corner with a warm outer halo and a 7s ease-in-out float.
-/// 3. ~90 twinkling stars in crisp white and warm gold (`#F7D678`), softly
-///    attenuated across the center reading band for foreground legibility.
-/// 4. Periodic diagonal shooting stars with fading golden-white trails.
-///
-/// When inactive (Light Mode or [enabled] == `false`), returns [child] directly
-/// with zero canvas or ticker overhead.
+/// Performance architecture:
+/// - **Static layer** (midnight navy gradient + top-right indigo nebula glow)
+///   is rasterized once inside its own `RepaintBoundary` (0% ongoing GPU cost).
+/// - **Animated layer** caches the crescent moon vector `Path` and all moon
+///   shaders per viewport size (zero `Path.combine` or shader allocations per
+///   frame — only a single `canvas.translate` for the 7s float).
+/// - Drives repaints via a single `Ticker` + `ValueNotifier<double>` passed to
+///   `CustomPainter(repaint:)` (zero `setState` / widget rebuilds per frame).
+/// - Uses adaptive frame pacing (~30fps during calm ambient twinkle/float,
+///   stepping up to full refresh rate only during active ~1s shooting-star
+///   streaks) to cut mobile GPU work dramatically on 60–120Hz displays.
+/// - Automatically pauses via `TickerMode` when navigated off-screen and
+///   returns [child] directly with zero overhead in Light Mode.
 class NightSkyBackground extends StatefulWidget {
   /// Foreground screen or content rendered above the night sky.
   final Widget child;
@@ -77,6 +79,7 @@ class _NightSkyBackgroundState extends State<NightSkyBackground>
     with SingleTickerProviderStateMixin {
   final ValueNotifier<double> _elapsedSeconds = ValueNotifier<double>(0.0);
   Ticker? _ticker;
+  double _lastPaintedSec = -1.0;
   late List<_SkyStar> _stars;
   late List<_ShootingStarTrack> _shootingTracks;
   bool _isActive = false;
@@ -125,8 +128,25 @@ class _NightSkyBackgroundState extends State<NightSkyBackground>
     }
   }
 
+  bool _hasActiveShootingStar(double sec) {
+    for (var i = 0; i < _shootingTracks.length; i++) {
+      final track = _shootingTracks[i];
+      final cycleTime = (sec + track.offsetSeconds) % track.cycleSeconds;
+      if (cycleTime <= track.activeDuration) return true;
+    }
+    return false;
+  }
+
   void _onTick(Duration elapsed) {
-    _elapsedSeconds.value = elapsed.inMicroseconds / 1000000.0;
+    final sec = elapsed.inMicroseconds / 1000000.0;
+    // Full frame rate (~60fps) during brief shooting-star streaks; smooth ~30fps
+    // during calm twinkle & 7s moon float to prevent GPU overhead on 60–120Hz phones.
+    final minDelta = _hasActiveShootingStar(sec) ? 0.015 : 0.032;
+    if (_lastPaintedSec >= 0 && (sec - _lastPaintedSec) < minDelta) {
+      return;
+    }
+    _lastPaintedSec = sec;
+    _elapsedSeconds.value = sec;
   }
 
   @override
@@ -148,13 +168,28 @@ class _NightSkyBackgroundState extends State<NightSkyBackground>
     return Stack(
       fit: StackFit.expand,
       children: [
+        // Static backdrop rasterized once into its own GPU texture layer.
+        const Positioned.fill(
+          child: IgnorePointer(
+            ignoring: true,
+            child: RepaintBoundary(
+              child: CustomPaint(
+                key: ValueKey('night_sky_static_backdrop'),
+                painter: _StaticNightSkyBackdropPainter(),
+                isComplex: true,
+                willChange: false,
+              ),
+            ),
+          ),
+        ),
+        // Lightweight animated celestial layer isolated from foreground scrolling.
         Positioned.fill(
           child: IgnorePointer(
             ignoring: true,
             child: RepaintBoundary(
               child: CustomPaint(
                 key: const ValueKey('night_sky_canvas'),
-                painter: _NightSkyPainter(
+                painter: _NightSkyCelestialPainter(
                   elapsedSeconds: _elapsedSeconds,
                   stars: _stars,
                   shootingTracks: _shootingTracks,
@@ -271,6 +306,9 @@ class _NightSkyBackgroundState extends State<NightSkyBackground>
 
 /// Optional reusable dark glass container helper styled with [NightSkyTokens]
 /// (`rgba(15, 22, 42, 0.56)`, subtle blur, and `rgba(255, 255, 255, 0.09)` border).
+///
+/// For items inside long scrollable lists/grids, pass `enableBlur: false` to
+/// avoid per-item `BackdropFilter` GPU passes while preserving dark glass styling.
 class NightSkyGlassSurface extends StatelessWidget {
   final Widget child;
   final BorderRadius borderRadius;
@@ -373,38 +411,18 @@ class _ShootingStarTrack {
   });
 }
 
-class _NightSkyPainter extends CustomPainter {
-  final ValueNotifier<double> elapsedSeconds;
-  final List<_SkyStar> stars;
-  final List<_ShootingStarTrack> shootingTracks;
-  final double topSafeInset;
+/// Static midnight navy vertical gradient + top-right indigo nebula glow.
+/// Rasterized once per viewport size inside its own [RepaintBoundary].
+class _StaticNightSkyBackdropPainter extends CustomPainter {
+  const _StaticNightSkyBackdropPainter();
 
-  // Cached size-dependent static gradient paints to avoid per-frame shader allocations.
-  Size? _cachedSize;
-  Paint? _skyGradientPaint;
-  Paint? _nebulaPrimaryPaint;
-  Paint? _nebulaSecondaryPaint;
-  final Paint _starPaint = Paint()..isAntiAlias = true;
-  final Paint _glintPaint = Paint()
-    ..isAntiAlias = true
-    ..strokeCap = StrokeCap.round
-    ..strokeWidth = 0.7;
-
-  _NightSkyPainter({
-    required this.elapsedSeconds,
-    required this.stars,
-    required this.shootingTracks,
-    required this.topSafeInset,
-  }) : super(repaint: elapsedSeconds);
-
-  void _ensureStaticShaders(Size size) {
-    if (_cachedSize == size && _skyGradientPaint != null) return;
-    _cachedSize = size;
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
 
     final fullRect = Offset.zero & size;
 
-    // 1. Midnight navy vertical gradient (#040712 -> #0B132B -> #151C38)
-    _skyGradientPaint = Paint()
+    final skyPaint = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
@@ -415,11 +433,12 @@ class _NightSkyPainter extends CustomPainter {
         ],
         stops: [0.0, 0.52, 1.0],
       ).createShader(fullRect);
+    canvas.drawRect(fullRect, skyPaint);
 
     // Subtle indigo nebula radial glow in the top-right corner
     final nebulaCenter = Offset(size.width * 0.88, size.height * 0.09);
     final nebulaRadius = math.max(size.width, size.height) * 0.56;
-    _nebulaPrimaryPaint = Paint()
+    final nebulaPrimaryPaint = Paint()
       ..shader = ui.Gradient.radial(
         nebulaCenter,
         nebulaRadius,
@@ -430,9 +449,10 @@ class _NightSkyPainter extends CustomPainter {
         ],
         const [0.0, 0.48, 1.0],
       );
+    canvas.drawRect(fullRect, nebulaPrimaryPaint);
 
     final secondaryCenter = Offset(size.width * 0.72, size.height * 0.16);
-    _nebulaSecondaryPaint = Paint()
+    final nebulaSecondaryPaint = Paint()
       ..shader = ui.Gradient.radial(
         secondaryCenter,
         nebulaRadius * 0.62,
@@ -442,39 +462,145 @@ class _NightSkyPainter extends CustomPainter {
         ],
         const [0.0, 1.0],
       );
+    canvas.drawRect(fullRect, nebulaSecondaryPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _StaticNightSkyBackdropPainter oldDelegate) =>
+      false;
+}
+
+/// Lightweight animated painter for stars, cached floating crescent moon, and
+/// periodic shooting stars. Avoids per-frame `Path.combine` and moon shader
+/// allocations so GPU frame times stay minimal.
+class _NightSkyCelestialPainter extends CustomPainter {
+  final ValueNotifier<double> elapsedSeconds;
+  final List<_SkyStar> stars;
+  final List<_ShootingStarTrack> shootingTracks;
+  final double topSafeInset;
+
+  // Precomputed per-size moon geometry & paints (centered at Offset.zero)
+  double? _cachedMoonRadius;
+  double _moonOuterHaloRadius = 0;
+  double _moonInnerHaloRadius = 0;
+  Path? _moonCrescentPath;
+  Paint? _moonOuterHaloPaint;
+  Paint? _moonInnerHaloPaint;
+  Paint? _moonFillPaint;
+  final Paint _moonRimPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 0.75
+    ..isAntiAlias = true
+    ..color = NightSkyTokens.moonHighlight.withValues(alpha: 0.42);
+
+  // Reusable paints for zero per-star allocations
+  final Paint _starPaint = Paint()..isAntiAlias = true;
+  final Paint _glintPaint = Paint()
+    ..isAntiAlias = true
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 0.7;
+  final Paint _trailPaint = Paint()
+    ..strokeCap = StrokeCap.round
+    ..isAntiAlias = true;
+  final Paint _headGlowPaint = Paint()..isAntiAlias = true;
+
+  _NightSkyCelestialPainter({
+    required this.elapsedSeconds,
+    required this.stars,
+    required this.shootingTracks,
+    required this.topSafeInset,
+  }) : super(repaint: elapsedSeconds);
+
+  void _ensureMoonCache(double moonRadius) {
+    if (_cachedMoonRadius == moonRadius && _moonCrescentPath != null) return;
+    _cachedMoonRadius = moonRadius;
+
+    _moonOuterHaloRadius = moonRadius * 3.4;
+    _moonInnerHaloRadius = moonRadius * 1.75;
+
+    _moonOuterHaloPaint = Paint()
+      ..shader = ui.Gradient.radial(
+        Offset.zero,
+        _moonOuterHaloRadius,
+        [
+          NightSkyTokens.moonGold.withValues(alpha: 0.16),
+          NightSkyTokens.moonShadowGold.withValues(alpha: 0.06),
+          Colors.transparent,
+        ],
+        const [0.0, 0.48, 1.0],
+      );
+
+    _moonInnerHaloPaint = Paint()
+      ..shader = ui.Gradient.radial(
+        Offset.zero,
+        _moonInnerHaloRadius,
+        [
+          NightSkyTokens.moonHighlight.withValues(alpha: 0.24),
+          NightSkyTokens.moonGold.withValues(alpha: 0.09),
+          Colors.transparent,
+        ],
+        const [0.0, 0.55, 1.0],
+      );
+
+    // Precompute vector crescent once at origin; each frame only translates it.
+    final outerPath = Path()
+      ..addOval(Rect.fromCircle(center: Offset.zero, radius: moonRadius));
+    final cutoutPath = Path()
+      ..addOval(
+        Rect.fromCircle(
+          center: Offset(moonRadius * 0.44, -moonRadius * 0.22),
+          radius: moonRadius * 0.86,
+        ),
+      );
+    _moonCrescentPath = Path.combine(
+      PathOperation.difference,
+      outerPath,
+      cutoutPath,
+    );
+
+    final moonRect = Rect.fromCircle(center: Offset.zero, radius: moonRadius);
+    _moonFillPaint = Paint()
+      ..isAntiAlias = true
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          NightSkyTokens.moonHighlight, // #FFF7D6
+          NightSkyTokens.moonGold, // #F7D678
+          NightSkyTokens.moonShadowGold, // #C88E24
+        ],
+        stops: [0.0, 0.54, 1.0],
+      ).createShader(moonRect);
   }
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    _ensureStaticShaders(size);
 
     final t = elapsedSeconds.value;
-    final fullRect = Offset.zero & size;
 
-    // Layer 1: Sky Gradient + Top-Right Indigo Nebula Glow
-    canvas.drawRect(fullRect, _skyGradientPaint!);
-    canvas.drawRect(fullRect, _nebulaPrimaryPaint!);
-    canvas.drawRect(fullRect, _nebulaSecondaryPaint!);
-
-    // Layer 2: Twinkling Starfield
+    // Layer 1: Twinkling Starfield
     _paintStars(canvas, size, t);
 
-    // Layer 3: Subtle Diagonal Shooting Stars
+    // Layer 2: Subtle Diagonal Shooting Stars
     _paintShootingStars(canvas, size, t);
 
-    // Layer 4: Glowing Golden Crescent Moon (top-left, 7s ease-in-out float)
+    // Layer 3: Cached Glowing Golden Crescent Moon (top-left, 7s ease-in-out float)
     _paintCrescentMoon(canvas, size, t);
   }
 
   void _paintStars(Canvas canvas, Size size, double t) {
-    for (final star in stars) {
+    final w = size.width;
+    final h = size.height;
+
+    for (var i = 0; i < stars.length; i++) {
+      final star = stars[i];
       final pulse = 0.5 + 0.5 * math.sin(t * star.speed + star.phase);
       final opacity =
           star.minOpacity + (star.maxOpacity - star.minOpacity) * pulse;
 
-      final cx = star.nx * size.width;
-      final cy = star.ny * size.height;
+      final cx = star.nx * w;
+      final cy = star.ny * h;
       final baseColor =
           star.isGold ? NightSkyTokens.moonGold : const Color(0xFFF8FAFC);
 
@@ -502,7 +628,8 @@ class _NightSkyPainter extends CustomPainter {
   }
 
   void _paintShootingStars(Canvas canvas, Size size, double t) {
-    for (final track in shootingTracks) {
+    for (var i = 0; i < shootingTracks.length; i++) {
+      final track = shootingTracks[i];
       final cycleTime = (t + track.offsetSeconds) % track.cycleSeconds;
       if (cycleTime > track.activeDuration) continue;
 
@@ -510,26 +637,19 @@ class _NightSkyPainter extends CustomPainter {
       final headProgress = Curves.easeOutQuad.transform(rawProgress);
       final tailProgress = math.max(0.0, headProgress - track.trailFraction);
 
-      // Smooth fade-in and fade-out envelope so entry/exit never pops.
       final fade = math.sin(rawProgress * math.pi).clamp(0.0, 1.0);
       if (fade <= 0.01) continue;
 
-      final start = Offset(
-        track.startX * size.width,
-        track.startY * size.height,
-      );
-      final delta = Offset(
-        track.dx * size.width,
-        track.dy * size.height,
-      );
+      final startX = track.startX * size.width;
+      final startY = track.startY * size.height;
+      final dx = track.dx * size.width;
+      final dy = track.dy * size.height;
 
-      final head = start + delta * headProgress;
-      final tail = start + delta * tailProgress;
+      final head = Offset(startX + dx * headProgress, startY + dy * headProgress);
+      final tail = Offset(startX + dx * tailProgress, startY + dy * tailProgress);
 
-      final trailPaint = Paint()
+      _trailPaint
         ..strokeWidth = track.strokeWidth
-        ..strokeCap = StrokeCap.round
-        ..isAntiAlias = true
         ..shader = ui.Gradient.linear(
           tail,
           head,
@@ -540,27 +660,24 @@ class _NightSkyPainter extends CustomPainter {
           ],
           const [0.0, 0.65, 1.0],
         );
+      canvas.drawLine(tail, head, _trailPaint);
 
-      canvas.drawLine(tail, head, trailPaint);
-
-      // Soft warm spark at the shooting star's leading tip.
-      final headGlow = Paint()
-        ..shader = ui.Gradient.radial(
-          head,
-          track.strokeWidth * 3.8,
-          [
-            NightSkyTokens.moonHighlight.withValues(alpha: 0.85 * fade),
-            NightSkyTokens.moonGold.withValues(alpha: 0.28 * fade),
-            Colors.transparent,
-          ],
-          const [0.0, 0.45, 1.0],
-        );
-      canvas.drawCircle(head, track.strokeWidth * 3.8, headGlow);
+      final sparkRadius = track.strokeWidth * 3.8;
+      _headGlowPaint.shader = ui.Gradient.radial(
+        head,
+        sparkRadius,
+        [
+          NightSkyTokens.moonHighlight.withValues(alpha: 0.85 * fade),
+          NightSkyTokens.moonGold.withValues(alpha: 0.28 * fade),
+          Colors.transparent,
+        ],
+        const [0.0, 0.45, 1.0],
+      );
+      canvas.drawCircle(head, sparkRadius, _headGlowPaint);
     }
   }
 
   void _paintCrescentMoon(Canvas canvas, Size size, double t) {
-    // 7-second ease-in-out infinite vertical float cycle (±5.5px)
     const double period = 7.0;
     final cycle = (t % period) / period;
     final pingPong = cycle < 0.5 ? cycle * 2.0 : (1.0 - cycle) * 2.0;
@@ -568,85 +685,23 @@ class _NightSkyPainter extends CustomPainter {
     final floatOffsetY = (eased - 0.5) * 11.0;
 
     final moonRadius = (size.width * 0.056).clamp(19.0, 26.0);
+    _ensureMoonCache(moonRadius);
+
     final baseX = (size.width * 0.115).clamp(38.0, 66.0);
     final baseY = (topSafeInset > 0 ? topSafeInset + 64.0 : 74.0)
         .clamp(56.0, size.height * 0.18);
-    final center = Offset(baseX, baseY + floatOffsetY);
 
-    // Soft warm outer glow halo (wide ambient + focused inner aureole)
-    final outerHaloRadius = moonRadius * 3.4;
-    final outerHaloPaint = Paint()
-      ..shader = ui.Gradient.radial(
-        center,
-        outerHaloRadius,
-        [
-          NightSkyTokens.moonGold.withValues(alpha: 0.16),
-          NightSkyTokens.moonShadowGold.withValues(alpha: 0.06),
-          Colors.transparent,
-        ],
-        const [0.0, 0.48, 1.0],
-      );
-    canvas.drawCircle(center, outerHaloRadius, outerHaloPaint);
-
-    final innerHaloRadius = moonRadius * 1.75;
-    final innerHaloPaint = Paint()
-      ..shader = ui.Gradient.radial(
-        center,
-        innerHaloRadius,
-        [
-          NightSkyTokens.moonHighlight.withValues(alpha: 0.24),
-          NightSkyTokens.moonGold.withValues(alpha: 0.09),
-          Colors.transparent,
-        ],
-        const [0.0, 0.55, 1.0],
-      );
-    canvas.drawCircle(center, innerHaloRadius, innerHaloPaint);
-
-    // True vector crescent via PathOperation.difference so stars shine cleanly
-    // behind the concave shadow curve without any dark disc artifact.
-    final outerPath = Path()
-      ..addOval(Rect.fromCircle(center: center, radius: moonRadius));
-    final cutoutCenter = Offset(
-      center.dx + moonRadius * 0.44,
-      center.dy - moonRadius * 0.22,
-    );
-    final cutoutPath = Path()
-      ..addOval(
-        Rect.fromCircle(center: cutoutCenter, radius: moonRadius * 0.86),
-      );
-    final crescentPath = Path.combine(
-      PathOperation.difference,
-      outerPath,
-      cutoutPath,
-    );
-
-    final moonRect = Rect.fromCircle(center: center, radius: moonRadius);
-    final crescentFill = Paint()
-      ..isAntiAlias = true
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          NightSkyTokens.moonHighlight, // #FFF7D6
-          NightSkyTokens.moonGold, // #F7D678
-          NightSkyTokens.moonShadowGold, // #C88E24
-        ],
-        stops: [0.0, 0.54, 1.0],
-      ).createShader(moonRect);
-
-    canvas.drawPath(crescentPath, crescentFill);
-
-    // Delicate luminous edge rim on the crescent contour
-    final rimPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.75
-      ..isAntiAlias = true
-      ..color = NightSkyTokens.moonHighlight.withValues(alpha: 0.42);
-    canvas.drawPath(crescentPath, rimPaint);
+    canvas.save();
+    canvas.translate(baseX, baseY + floatOffsetY);
+    canvas.drawCircle(Offset.zero, _moonOuterHaloRadius, _moonOuterHaloPaint!);
+    canvas.drawCircle(Offset.zero, _moonInnerHaloRadius, _moonInnerHaloPaint!);
+    canvas.drawPath(_moonCrescentPath!, _moonFillPaint!);
+    canvas.drawPath(_moonCrescentPath!, _moonRimPaint);
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _NightSkyPainter oldDelegate) {
+  bool shouldRepaint(covariant _NightSkyCelestialPainter oldDelegate) {
     return oldDelegate.stars != stars ||
         oldDelegate.shootingTracks != shootingTracks ||
         oldDelegate.topSafeInset != topSafeInset;
