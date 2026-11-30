@@ -81,5 +81,29 @@ void main() {
 
       expect(find.text('لا يوجد اتصال بالإنترنت'), findsOneWidget);
     });
+
+    testWidgets('renders with Material ancestor and no underline when mounted in MaterialApp.builder', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => Column(
+            children: [
+              const OfflineStatusBanner(isOnline: false),
+              Expanded(child: child ?? const SizedBox.shrink()),
+            ],
+          ),
+          home: const Scaffold(body: SizedBox.shrink()),
+        ),
+      );
+
+      final textWidget = tester.widget<Text>(find.text('No Internet Connection'));
+      expect(textWidget.style?.decoration, TextDecoration.none);
+      expect(
+        find.ancestor(
+          of: find.text('No Internet Connection'),
+          matching: find.byType(Material),
+        ),
+        findsWidgets,
+      );
+    });
   });
 }

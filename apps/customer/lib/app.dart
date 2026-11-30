@@ -47,17 +47,23 @@ class App extends ConsumerWidget {
             message: context.tr('location_required_message'),
             buttonLabel: context.tr('location_required_button'),
             child: AppTextInteractionScope(
-              child: Column(
-                children: [
-                  Consumer(
-                    builder: (context, ref, _) {
-                      final isOnlineAsync = ref.watch(isOnlineStreamProvider);
-                      final isOnline = isOnlineAsync.asData?.value ?? true;
-                      return OfflineStatusBanner(isOnline: isOnline);
-                    },
-                  ),
-                  Expanded(child: child ?? const SizedBox.shrink()),
-                ],
+              child: Consumer(
+                builder: (context, ref, _) {
+                  final isOnlineAsync = ref.watch(isOnlineStreamProvider);
+                  final isOnline = isOnlineAsync.asData?.value ?? true;
+                  return Column(
+                    children: [
+                      OfflineStatusBanner(isOnline: isOnline),
+                      Expanded(
+                        child: MediaQuery.removePadding(
+                          context: context,
+                          removeTop: !isOnline,
+                          child: child ?? const SizedBox.shrink(),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ),

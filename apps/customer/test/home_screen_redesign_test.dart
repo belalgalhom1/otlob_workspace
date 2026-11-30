@@ -1208,9 +1208,9 @@ void main() {
 
       final bannerSize = tester.getSize(bannerFinder);
       // Width is 390 - 28 = 362; height matches the resolved image aspect ratio
-      // within the safe [104, 236] bounds (181px fallback or ~235.5px for 1184x768 home_cover.jpg).
+      // within the safe [104, 260] bounds (181px fallback or ~235.5px for 1184x768 home_cover.jpg).
       expect(bannerSize.width, closeTo(362.0, 0.5));
-      expect(bannerSize.height, inInclusiveRange(104.0, 236.0));
+      expect(bannerSize.height, inInclusiveRange(104.0, 260.0));
 
       final foregroundImage = tester.widget<Image>(
         find.byKey(const ValueKey('promo_banner_foreground_image')),

@@ -941,7 +941,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             PromoBannerImage.cachedAspectRatio(activeMediaKey) ??
             2.0;
         final bannerHeight =
-            ((innerWidth / resolvedRatio) + 2.0).clamp(104.0, 236.0);
+            ((innerWidth / resolvedRatio) + 2.0).clamp(104.0, 260.0);
 
         Widget buildCoverSlide() {
           if (hasNetworkCover) {

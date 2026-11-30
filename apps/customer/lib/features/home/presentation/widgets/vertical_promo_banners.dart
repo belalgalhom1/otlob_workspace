@@ -136,7 +136,7 @@ class _VerticalPromoBannersState extends State<VerticalPromoBanners> {
               2.0;
           final resolvedHeight =
               widget.height ??
-              ((innerWidth / resolvedRatio) + 2.0).clamp(104.0, 236.0);
+              ((innerWidth / resolvedRatio) + 2.0).clamp(104.0, 260.0);
           return AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
