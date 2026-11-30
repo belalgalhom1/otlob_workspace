@@ -20,6 +20,7 @@ import 'package:api/src/model/drivers_controller_my_assist_requests200_response.
 import 'package:api/src/model/orders_controller_compute_route200_response.dart';
 import 'package:api/src/model/orders_controller_estimate_custom_order200_response.dart';
 import 'package:api/src/model/orders_controller_get_custom_nearby_drivers200_response.dart';
+import 'package:api/src/model/orders_controller_get_quick_reorder_items200_response.dart';
 import 'package:api/src/model/orders_controller_get_search_status200_response.dart';
 import 'package:api/src/model/orders_controller_place_order200_response.dart';
 import 'package:api/src/model/orders_controller_retry_custom_search200_response.dart';
@@ -2318,6 +2319,92 @@ class OrdersApi {
     }
 
     return Response<OrdersControllerComputeRoute200Response>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Get frequently ordered, currently available items from past delivered orders for 1-tap quick reorder
+  /// 
+  ///
+  /// Parameters:
+  /// * [limit] - Maximum number of quick-reorder items to return
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [OrdersControllerGetQuickReorderItems200Response] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<OrdersControllerGetQuickReorderItems200Response>> ordersControllerGetQuickReorderItems({ 
+    num? limit = 12,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/orders/my/quick-reorder';
+    final _options = Options(
+      method: r'GET',
+      headers: <String, dynamic>{
+        ...?headers,
+      },
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {
+            'type': 'http',
+            'scheme': 'bearer',
+            'name': 'bearer',
+          },
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _queryParameters = <String, dynamic>{
+      if (limit != null) r'limit': encodeQueryParameter(_serializers, limit, const FullType(num)),
+    };
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      queryParameters: _queryParameters,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    OrdersControllerGetQuickReorderItems200Response? _responseData;
+
+    try {
+      final rawResponse = _response.data;
+      _responseData = rawResponse == null ? null : _serializers.deserialize(
+        rawResponse,
+        specifiedType: const FullType(OrdersControllerGetQuickReorderItems200Response),
+      ) as OrdersControllerGetQuickReorderItems200Response;
+
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<OrdersControllerGetQuickReorderItems200Response>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,

@@ -32,6 +32,7 @@ Method | HTTP request | Description
 [**ordersControllerGetMyOrdersAsDriver**](OrdersApi.md#orderscontrollergetmyordersasdriver) | **GET** /orders/driver/my | Get my orders as driver
 [**ordersControllerGetOne**](OrdersApi.md#orderscontrollergetone) | **GET** /orders/{orderId} | Get a single order (customer/driver/vendor/admin)
 [**ordersControllerGetOrderRoute**](OrdersApi.md#orderscontrollergetorderroute) | **GET** /orders/{orderId}/route | Get the canonical driving road route polyline for an order (driver/store stops/destination)
+[**ordersControllerGetQuickReorderItems**](OrdersApi.md#orderscontrollergetquickreorderitems) | **GET** /orders/my/quick-reorder | Get frequently ordered, currently available items from past delivered orders for 1-tap quick reorder
 [**ordersControllerGetSearchStatus**](OrdersApi.md#orderscontrollergetsearchstatus) | **GET** /orders/{orderId}/search-status | Get real-time driver search progress, anonymized nearby drivers, and assigned driver distance
 [**ordersControllerGetVendorOrders**](OrdersApi.md#orderscontrollergetvendororders) | **GET** /orders/vendor/{vendorId} | Get orders for a vendor (vendor member or admin)
 [**ordersControllerListOrderDecisions**](OrdersApi.md#orderscontrollerlistorderdecisions) | **GET** /orders/vendor-decisions/order/{orderId} | [Admin] Vendor portions and their states for an order
@@ -1041,6 +1042,47 @@ Name | Type | Description  | Notes
 ### Return type
 
 [**OrdersControllerComputeRoute200Response**](OrdersControllerComputeRoute200Response.md)
+
+### Authorization
+
+[bearer](../README.md#bearer)
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **ordersControllerGetQuickReorderItems**
+> OrdersControllerGetQuickReorderItems200Response ordersControllerGetQuickReorderItems(limit)
+
+Get frequently ordered, currently available items from past delivered orders for 1-tap quick reorder
+
+### Example
+```dart
+import 'package:api/api.dart';
+
+final api = Api().getOrdersApi();
+final num limit = 12; // num | Maximum number of quick-reorder items to return
+
+try {
+    final response = api.ordersControllerGetQuickReorderItems(limit);
+    print(response);
+} on DioException catch (e) {
+    print('Exception when calling OrdersApi->ordersControllerGetQuickReorderItems: $e\n');
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **limit** | **num**| Maximum number of quick-reorder items to return | [optional] [default to 12]
+
+### Return type
+
+[**OrdersControllerGetQuickReorderItems200Response**](OrdersControllerGetQuickReorderItems200Response.md)
 
 ### Authorization
 

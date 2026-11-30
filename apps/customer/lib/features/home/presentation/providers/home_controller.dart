@@ -131,6 +131,8 @@ class HomeController extends _$HomeController {
           'variantId': offer['variantId'],
           'isActive': offer['isActive'],
           'sortOrder': offer['sortOrder'],
+          'startDate': offer['startDate'],
+          'endDate': offer['endDate'],
           // Enriched from relations
           'productImageUrl': (offer['variant']?['imageUrl']
                       ?.toString()

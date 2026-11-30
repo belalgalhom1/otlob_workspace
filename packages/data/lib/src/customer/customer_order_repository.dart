@@ -1,4 +1,5 @@
 import 'package:api/api.dart';
+import '../models/quick_reorder_item.dart';
 import '../shared/response_parser.dart';
 
 import 'package:dio/dio.dart';
@@ -32,6 +33,19 @@ class CustomerOrderRepository {
       page: page
     );
     return ResponseParser.parseList(response);
+  }
+
+  Future<List<QuickReorderItem>> getQuickReorderItems({num limit = 12}) async {
+    final response = await _api.ordersControllerGetQuickReorderItems(
+      limit: limit,
+    );
+    final typed = ResponseParser.parseTyped(
+      response,
+      QuickReorderResponseDto.serializer,
+    );
+    return typed.items
+        .map(QuickReorderItem.fromDto)
+        .toList(growable: false);
   }
 
   Future<dynamic> markPaid(String orderId, {MultipartFile? receipt}) async {

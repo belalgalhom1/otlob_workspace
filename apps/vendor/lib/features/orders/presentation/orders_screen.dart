@@ -62,6 +62,20 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
     // global listener at the app root so they work from any tab.
   }
 
+  @override
+  void didUpdateWidget(covariant OrdersScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextId = widget.initialOrderId;
+    if (nextId != null &&
+        nextId.isNotEmpty &&
+        nextId != oldWidget.initialOrderId) {
+      setState(() {
+        _expandedOrders[nextId] = true;
+      });
+      _fetchPinnedOrder(nextId);
+    }
+  }
+
   Future<void> _checkPermissions() async {
     final repo = ref.read(sharedAuthRepositoryProvider);
     final role = await repo.getUserRole();

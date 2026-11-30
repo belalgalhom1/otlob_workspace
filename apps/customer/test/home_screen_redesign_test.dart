@@ -17,6 +17,7 @@ import 'package:otlob_customer/features/home/presentation/providers/discovery_se
 import 'package:otlob_customer/features/home/presentation/providers/favorites_provider.dart';
 import 'package:otlob_customer/features/home/presentation/providers/home_controller.dart';
 import 'package:otlob_customer/features/home/presentation/providers/home_state.dart';
+import 'package:otlob_customer/features/home/presentation/providers/quick_reorder_provider.dart';
 import 'package:otlob_customer/features/home/presentation/widgets/category_icon_image.dart';
 import 'package:otlob_customer/features/home/presentation/widgets/home_suggested_store_card.dart';
 import 'package:otlob_customer/features/home/presentation/widgets/offers_auto_scroller.dart';
@@ -255,6 +256,7 @@ Future<void> _pumpHome(
           platformSettingsProvider.overrideWith(
             (ref) async => PlatformSettingsData(),
           ),
+          quickReorderProvider.overrideWith((ref) async => const []),
           authControllerProvider.overrideWith(() => _TestAuthController()),
           profileProvider.overrideWith(() => _TestProfile(userAvatar)),
           coinHistoryProvider.overrideWith(() => _TestCoinHistory(40)),
@@ -529,6 +531,7 @@ void main() {
             platformSettingsProvider.overrideWith(
               (ref) async => PlatformSettingsData(),
             ),
+            quickReorderProvider.overrideWith((ref) async => const []),
             authControllerProvider.overrideWith(() => _TestAuthController()),
             profileProvider.overrideWith(() => _TestProfile()),
             coinHistoryProvider.overrideWith(() => _TestCoinHistory(40)),
@@ -876,6 +879,7 @@ void main() {
               platformSettingsProvider.overrideWith(
                 (ref) async => PlatformSettingsData(),
               ),
+              quickReorderProvider.overrideWith((ref) async => const []),
               authControllerProvider.overrideWith(() => _TestAuthController()),
               profileProvider.overrideWith(() => _TestProfile()),
               coinHistoryProvider.overrideWith(() => _TestCoinHistory(40)),
@@ -1026,6 +1030,7 @@ void main() {
               platformSettingsProvider.overrideWith(
                 (ref) async => PlatformSettingsData(),
               ),
+              quickReorderProvider.overrideWith((ref) async => const []),
               coinHistoryProvider.overrideWith(() => _TestCoinHistory(10)),
               inboxCountsProvider.overrideWith(() => _TestInboxCounts()),
               cartProvider.overrideWith(

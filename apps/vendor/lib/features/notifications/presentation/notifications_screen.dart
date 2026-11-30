@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:core/core.dart' show OrderTypeHelper, VehicleTypeHelper;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -141,8 +143,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
                           final n = state.notifications[index];
                           final id = n['id'] as String;
-                          final title = n['title'] ?? '';
-                          final body = n['body'] ?? '';
+                          final isAr = Localizations.localeOf(context).languageCode == 'ar';
+                          final rawTitleAr = (n['titleAr'] ?? '').toString().trim();
+                          final rawBodyAr = (n['bodyAr'] ?? '').toString().trim();
+                          final title = (isAr && rawTitleAr.isNotEmpty)
+                              ? rawTitleAr
+                              : (n['title'] ?? '').toString();
+                          final body = (isAr && rawBodyAr.isNotEmpty)
+                              ? rawBodyAr
+                              : (n['body'] ?? '').toString();
                           final isRead = n['isRead'] == true;
                           final type = n['type'] as String?;
                           final createdAt = n['createdAt'] as String?;
@@ -225,10 +234,23 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                                   }
                                   
                                   // Handle deep links
-                                  final rawData = n['data'] is Map ? n['data'] as Map : const <String, dynamic>{};
+                                  Map<String, dynamic> rawData = const <String, dynamic>{};
+                                  final rawPayload = n['data'];
+                                  if (rawPayload is Map) {
+                                    rawData = Map<String, dynamic>.from(rawPayload);
+                                  } else if (rawPayload is String &&
+                                      rawPayload.trim().startsWith('{')) {
+                                    try {
+                                      final decoded = jsonDecode(rawPayload);
+                                      if (decoded is Map) {
+                                        rawData = Map<String, dynamic>.from(decoded);
+                                      }
+                                    } catch (_) {}
+                                  }
                                   final kind = (rawData['kind'] ?? '').toString().trim().toLowerCase();
                                   final route = (rawData['route'] ?? '').toString().trim().toLowerCase();
                                   final topUpId = (rawData['topUpId'] ?? rawData['requestId'] ?? '').toString().trim();
+                                  final orderId = (rawData['orderId'] ?? rawData['order_id'] ?? '').toString().trim();
 
                                   if (kind == 'driver_manager_payout' ||
                                       route == 'driver_manager_wallet') {
@@ -254,8 +276,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                                         ),
                                       ),
                                     );
-                                  } else if (type == 'ORDER_UPDATE' && rawData['orderId'] != null) {
-                                    // Could open order details
                                   } else if (type == 'CHAT_MESSAGE' && rawData.isNotEmpty) {
                                     final convoId = rawData['conversationId'] ?? rawData['conversation_id'];
                                     if (convoId != null) {
@@ -270,6 +290,19 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                                         ),
                                       );
                                     }
+                                  } else if (orderId.isNotEmpty &&
+                                      (type == 'ORDER_UPDATE' ||
+                                          kind == 'stale_order_alert' ||
+                                          route.contains('order'))) {
+                                    ref
+                                        .read(
+                                          notificationRouterProvider.notifier,
+                                        )
+                                        .handleTap({
+                                          'type': type ?? 'ORDER_UPDATE',
+                                          if (kind.isNotEmpty) 'kind': kind,
+                                          'orderId': orderId,
+                                        });
                                   }
                                 },
                                 child: Padding(

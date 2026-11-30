@@ -261,6 +261,7 @@ Class | Method | HTTP request | Description
 [*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerGetMyOrdersAsDriver**](doc/OrdersApi.md#orderscontrollergetmyordersasdriver) | **GET** /orders/driver/my | Get my orders as driver
 [*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerGetOne**](doc/OrdersApi.md#orderscontrollergetone) | **GET** /orders/{orderId} | Get a single order (customer/driver/vendor/admin)
 [*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerGetOrderRoute**](doc/OrdersApi.md#orderscontrollergetorderroute) | **GET** /orders/{orderId}/route | Get the canonical driving road route polyline for an order (driver/store stops/destination)
+[*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerGetQuickReorderItems**](doc/OrdersApi.md#orderscontrollergetquickreorderitems) | **GET** /orders/my/quick-reorder | Get frequently ordered, currently available items from past delivered orders for 1-tap quick reorder
 [*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerGetSearchStatus**](doc/OrdersApi.md#orderscontrollergetsearchstatus) | **GET** /orders/{orderId}/search-status | Get real-time driver search progress, anonymized nearby drivers, and assigned driver distance
 [*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerGetVendorOrders**](doc/OrdersApi.md#orderscontrollergetvendororders) | **GET** /orders/vendor/{vendorId} | Get orders for a vendor (vendor member or admin)
 [*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerListOrderDecisions**](doc/OrdersApi.md#orderscontrollerlistorderdecisions) | **GET** /orders/vendor-decisions/order/{orderId} | [Admin] Vendor portions and their states for an order
@@ -565,6 +566,7 @@ Class | Method | HTTP request | Description
  - [OrdersControllerComputeRoute200Response](doc/OrdersControllerComputeRoute200Response.md)
  - [OrdersControllerEstimateCustomOrder200Response](doc/OrdersControllerEstimateCustomOrder200Response.md)
  - [OrdersControllerGetCustomNearbyDrivers200Response](doc/OrdersControllerGetCustomNearbyDrivers200Response.md)
+ - [OrdersControllerGetQuickReorderItems200Response](doc/OrdersControllerGetQuickReorderItems200Response.md)
  - [OrdersControllerGetSearchStatus200Response](doc/OrdersControllerGetSearchStatus200Response.md)
  - [OrdersControllerPlaceOrder200Response](doc/OrdersControllerPlaceOrder200Response.md)
  - [OrdersControllerRetryCustomSearch200Response](doc/OrdersControllerRetryCustomSearch200Response.md)
@@ -598,6 +600,9 @@ Class | Method | HTTP request | Description
  - [ProductsControllerUpdateVariant200Response](doc/ProductsControllerUpdateVariant200Response.md)
  - [Promotion](doc/Promotion.md)
  - [PromotionType](doc/PromotionType.md)
+ - [QuickReorderItemDto](doc/QuickReorderItemDto.md)
+ - [QuickReorderOptionDto](doc/QuickReorderOptionDto.md)
+ - [QuickReorderResponseDto](doc/QuickReorderResponseDto.md)
  - [RankingWeekWindowDto](doc/RankingWeekWindowDto.md)
  - [RegisterDeviceDto](doc/RegisterDeviceDto.md)
  - [RegisterDriverDto](doc/RegisterDriverDto.md)

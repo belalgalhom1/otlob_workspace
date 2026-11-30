@@ -176,6 +176,7 @@ Serializers _$serializers =
           ..add(OrdersControllerComputeRoute200Response.serializer)
           ..add(OrdersControllerEstimateCustomOrder200Response.serializer)
           ..add(OrdersControllerGetCustomNearbyDrivers200Response.serializer)
+          ..add(OrdersControllerGetQuickReorderItems200Response.serializer)
           ..add(OrdersControllerGetSearchStatus200Response.serializer)
           ..add(OrdersControllerPlaceOrder200Response.serializer)
           ..add(OrdersControllerRetryCustomSearch200Response.serializer)
@@ -217,6 +218,10 @@ Serializers _$serializers =
           ..add(ProductsControllerUpdateVariant200Response.serializer)
           ..add(Promotion.serializer)
           ..add(PromotionType.serializer)
+          ..add(QuickReorderItemDto.serializer)
+          ..add(QuickReorderItemDtoSelectedUnitEnum.serializer)
+          ..add(QuickReorderOptionDto.serializer)
+          ..add(QuickReorderResponseDto.serializer)
           ..add(RankingWeekWindowDto.serializer)
           ..add(RegisterDeviceDto.serializer)
           ..add(RegisterDeviceDtoPlatformEnum.serializer)
@@ -555,6 +560,12 @@ Serializers _$serializers =
             () => ListBuilder<ProductOption>(),
           )
           ..addBuilderFactory(
+            const FullType(BuiltList, const [
+              const FullType(QuickReorderItemDto),
+            ]),
+            () => ListBuilder<QuickReorderItemDto>(),
+          )
+          ..addBuilderFactory(
             const FullType(BuiltList, const [const FullType(ReviewDto)]),
             () => ListBuilder<ReviewDto>(),
           )
@@ -677,6 +688,16 @@ Serializers _$serializers =
             () => ListBuilder<String>(),
           )
           ..addBuilderFactory(
+            const FullType(BuiltList, const [
+              const FullType(QuickReorderOptionDto),
+            ]),
+            () => ListBuilder<QuickReorderOptionDto>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(String)]),
+            () => ListBuilder<String>(),
+          )
+          ..addBuilderFactory(
             const FullType(BuiltList, const [const FullType(num)]),
             () => ListBuilder<num>(),
           )
@@ -709,6 +730,13 @@ Serializers _$serializers =
           ..addBuilderFactory(
             const FullType(BuiltList, const [const FullType(num)]),
             () => ListBuilder<num>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltMap, const [
+              const FullType(String),
+              const FullType(BuiltList, const [const FullType(String)]),
+            ]),
+            () => MapBuilder<String, BuiltList<String>>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltMap, const [

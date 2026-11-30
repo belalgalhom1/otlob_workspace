@@ -189,6 +189,7 @@ export 'package:api/src/model/order_vendor_fulfillment_status.dart';
 export 'package:api/src/model/orders_controller_compute_route200_response.dart';
 export 'package:api/src/model/orders_controller_estimate_custom_order200_response.dart';
 export 'package:api/src/model/orders_controller_get_custom_nearby_drivers200_response.dart';
+export 'package:api/src/model/orders_controller_get_quick_reorder_items200_response.dart';
 export 'package:api/src/model/orders_controller_get_search_status200_response.dart';
 export 'package:api/src/model/orders_controller_place_order200_response.dart';
 export 'package:api/src/model/orders_controller_retry_custom_search200_response.dart';
@@ -222,6 +223,9 @@ export 'package:api/src/model/products_controller_update_option_group200_respons
 export 'package:api/src/model/products_controller_update_variant200_response.dart';
 export 'package:api/src/model/promotion.dart';
 export 'package:api/src/model/promotion_type.dart';
+export 'package:api/src/model/quick_reorder_item_dto.dart';
+export 'package:api/src/model/quick_reorder_option_dto.dart';
+export 'package:api/src/model/quick_reorder_response_dto.dart';
 export 'package:api/src/model/ranking_week_window_dto.dart';
 export 'package:api/src/model/register_device_dto.dart';
 export 'package:api/src/model/register_driver_dto.dart';

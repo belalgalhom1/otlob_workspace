@@ -13,8 +13,16 @@ import {
   CommonErrors,
   ProductErrors,
   PromotionErrors,
+  VendorVerticalErrors,
 } from 'src/common/constants/response.constants';
 import { VendorCacheService } from '../vendors/helpers/vendor-cache.service';
+
+const VERTICAL_SELECT = {
+  id: true,
+  name: true,
+  nameAr: true,
+  slug: true,
+} as const;
 
 @Injectable()
 export class OffersService {
@@ -23,12 +31,30 @@ export class OffersService {
     @Optional() private readonly vendorCache?: VendorCacheService,
   ) {}
 
-  async findAllActive(limit = 100) {
+  private async ensureVerticalExists(verticalId?: string | null) {
+    if (!verticalId) return;
+    const vertical = await this.prisma.vendorVertical.findUnique({
+      where: { id: verticalId },
+      select: { id: true },
+    });
+    if (!vertical) {
+      throw new NotFoundException(VendorVerticalErrors.NOT_FOUND);
+    }
+  }
+
+  async findAllActive(
+    limit = 100,
+    filter?: { verticalId?: string; verticalSlug?: string },
+  ) {
     const now = new Date();
     const take = Math.min(Math.max(limit, 1), 200);
+    const verticalId = filter?.verticalId?.trim() || undefined;
+    const verticalSlug = filter?.verticalSlug?.trim() || undefined;
     return this.prisma.offer.findMany({
       where: {
         isActive: true,
+        ...(verticalId ? { verticalId } : {}),
+        ...(verticalSlug ? { vertical: { slug: verticalSlug } } : {}),
         AND: [
           {
             OR: [{ startDate: null }, { startDate: { lte: now } }],
@@ -76,6 +102,9 @@ export class OffersService {
             comparePrice: true,
           },
         },
+        vertical: {
+          select: VERTICAL_SELECT,
+        },
       },
     });
   }
@@ -111,6 +140,9 @@ export class OffersService {
             comparePrice: true,
           },
         },
+        vertical: {
+          select: VERTICAL_SELECT,
+        },
       },
     });
   }
@@ -137,16 +169,24 @@ export class OffersService {
       }
     }
 
+    await this.ensureVerticalExists(dto.verticalId);
+
     const offer = await this.prisma.offer.create({
       data: {
         productId: dto.productId,
         variantId: dto.variantId ?? null,
         vendorId: dto.vendorId,
+        verticalId: dto.verticalId ?? null,
         originalPrice: dto.originalPrice,
         offerPrice: dto.offerPrice,
         sortOrder: dto.sortOrder,
         startDate: dto.startDate,
         endDate: dto.endDate,
+      },
+      include: {
+        vertical: {
+          select: VERTICAL_SELECT,
+        },
       },
     });
     await this.vendorCache?.invalidateVendorDetails(offer.vendorId);
@@ -176,17 +216,28 @@ export class OffersService {
       }
     }
 
+    if (dto.verticalId !== undefined) {
+      await this.ensureVerticalExists(dto.verticalId);
+    }
+
     const updated = await this.prisma.offer.update({
       where: { id },
       data: {
         variantId:
           dto.variantId !== undefined ? (dto.variantId ?? null) : undefined,
+        verticalId:
+          dto.verticalId !== undefined ? (dto.verticalId ?? null) : undefined,
         originalPrice: dto.originalPrice,
         offerPrice: dto.offerPrice,
         isActive: dto.isActive,
         sortOrder: dto.sortOrder,
         startDate: dto.startDate,
         endDate: dto.endDate,
+      },
+      include: {
+        vertical: {
+          select: VERTICAL_SELECT,
+        },
       },
     });
     await this.vendorCache?.invalidateVendorDetails(updated.vendorId);

@@ -182,6 +182,10 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
         originalPrice != null &&
         originalPrice > offerPrice;
 
+    final offerId = offer['id']?.toString() ??
+        '${vendorId ?? ''}_${offer['productId'] ?? ''}_${offer['variantId'] ?? ''}';
+    final endDate = _parseDate(offer['endDate']);
+
     return GestureDetector(
       onTap: () => _openOfferVendor(context, offer, vendorId, vendorName),
       child: Container(
@@ -210,8 +214,9 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Product Image Container (Start / Right in RTL): 106px wide, fills card height
+              // Product Image Container (Start / Right in RTL): clean & unobstructed
               SizedBox(
+                key: ValueKey('offer_product_image_$offerId'),
                 width: 106,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
@@ -305,7 +310,7 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Top: Store name + Star rating, followed by 1-line Product title
+                    // Top: Store name + Star rating, Product title, and independent live countdown
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
@@ -319,7 +324,7 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: HomeDesignTokens.text(
-                                  size: 12.5,
+                                  size: 12.0,
                                   weight: FontWeight.w800,
                                   color: palette.textMuted,
                                   height: 1.15,
@@ -335,15 +340,25 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
                         const SizedBox(height: 2),
                         Text(
                           displayTitle,
+                          key: ValueKey('offer_product_title_$offerId'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: HomeDesignTokens.text(
-                            size: 15.0,
+                            size: 14.5,
                             weight: FontWeight.w900,
                             color: palette.textPrimary,
                             height: 1.18,
                           ),
                         ),
+                        if (endDate != null) ...[
+                          const SizedBox(height: 3.5),
+                          OfferCountdownBadge(
+                            key: ValueKey('offer_countdown_$offerId'),
+                            endDate: endDate,
+                            palette: palette,
+                            s: widget.s,
+                          ),
+                        ],
                       ],
                     ),
 
@@ -362,9 +377,9 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
                               children: [
                                 if (offerPrice != null)
                                   Text(
-                                    '${offerPrice.toStringAsFixed(0)} ${widget.s.egp}',
+                                    '${offerPrice.toStringAsFixed(0)} ${widget.s.egp.trim()}',
                                     style: HomeDesignTokens.numeric(
-                                      size: 15.5,
+                                      size: 15.0,
                                       weight: FontWeight.w900,
                                       color: palette.textPrimary,
                                       height: 1.0,
@@ -375,7 +390,7 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
                                   Text(
                                     originalPrice.toStringAsFixed(0),
                                     style: HomeDesignTokens.numeric(
-                                      size: 12.5,
+                                      size: 12.0,
                                       weight: FontWeight.w600,
                                       color: palette.textMuted,
                                       height: 1.0,
@@ -498,10 +513,204 @@ class _OffersAutoScrollerState extends State<OffersAutoScroller> {
     );
   }
 
+  DateTime? _parseDate(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is DateTime) return raw;
+    final str = raw.toString().trim();
+    if (str.isEmpty) return null;
+    return DateTime.tryParse(str);
+  }
+
   double? _toDouble(dynamic v) {
     if (v == null) return null;
     if (v is double) return v;
     if (v is int) return v.toDouble();
     return double.tryParse(v.toString());
+  }
+}
+
+/// Formats a remaining offer duration as `HH:MM:SS` (or `{d}ي HH:MM:SS` /
+/// `{d}d HH:MM:SS` when >= 24 hours remain).
+String formatOfferCountdown(Duration remaining, {required bool isAr}) {
+  if (remaining.isNegative || remaining == Duration.zero) {
+    return '00:00:00';
+  }
+  final totalSeconds = remaining.inSeconds;
+  final days = totalSeconds ~/ 86400;
+  final hours = (totalSeconds % 86400) ~/ 3600;
+  final minutes = (totalSeconds % 3600) ~/ 60;
+  final seconds = totalSeconds % 60;
+
+  String twoDigits(int n) => n.toString().padLeft(2, '0');
+  final hms = '${twoDigits(hours)}:${twoDigits(minutes)}:${twoDigits(seconds)}';
+  if (days > 0) {
+    return isAr ? '$daysي $hms' : '${days}d $hms';
+  }
+  return hms;
+}
+
+/// Independent live 1-second countdown pill rendered strictly beneath an offer's
+/// product name (never overlapping the product photo).
+class OfferCountdownBadge extends StatefulWidget {
+  const OfferCountdownBadge({
+    super.key,
+    required this.endDate,
+    required this.palette,
+    required this.s,
+    this.nowBuilder,
+  });
+
+  final DateTime endDate;
+  final HomePalette palette;
+  final AppStrings s;
+  final DateTime Function()? nowBuilder;
+
+  @override
+  State<OfferCountdownBadge> createState() => _OfferCountdownBadgeState();
+}
+
+class _OfferCountdownBadgeState extends State<OfferCountdownBadge> {
+  Timer? _ticker;
+  late Duration _remaining;
+
+  DateTime _now() => widget.nowBuilder?.call() ?? DateTime.now();
+
+  void _syncRemaining() {
+    final diff = widget.endDate.toUtc().difference(_now().toUtc());
+    _remaining = diff.isNegative ? Duration.zero : diff;
+  }
+
+  void _startTicker() {
+    _ticker?.cancel();
+    if (_remaining <= Duration.zero) return;
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {
+        _syncRemaining();
+        if (_remaining <= Duration.zero) {
+          _ticker?.cancel();
+        }
+      });
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncRemaining();
+    _startTicker();
+  }
+
+  @override
+  void didUpdateWidget(OfferCountdownBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.endDate != widget.endDate) {
+      _syncRemaining();
+      _startTicker();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final isAr = widget.s.isArabic;
+    final isExpired = _remaining <= Duration.zero;
+    final isUrgent = !isExpired && _remaining.inMinutes < 60;
+
+    final Color bgColor;
+    final Color borderColor;
+    final Color fgColor;
+
+    if (isExpired) {
+      bgColor = palette.cardSurface2;
+      borderColor = palette.borderSubtle;
+      fgColor = palette.textMuted;
+    } else if (isUrgent) {
+      bgColor = palette.discountBgRed;
+      borderColor = palette.discountBorderRed;
+      fgColor = palette.discountTextRed;
+    } else {
+      bgColor = HomeDesignTokens.gold.withValues(
+        alpha: palette.isDark ? 0.14 : 0.12,
+      );
+      borderColor = HomeDesignTokens.gold.withValues(alpha: 0.34);
+      fgColor = palette.goldText;
+    }
+
+    final formattedTime = formatOfferCountdown(_remaining, isAr: isAr);
+
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 2),
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: borderColor, width: 0.8),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Icon(
+                isExpired ? Icons.timer_off_outlined : Icons.timer_outlined,
+                size: 11.5,
+                color: fgColor,
+              ),
+              const SizedBox(width: 3.5),
+              if (isExpired)
+                Text(
+                  widget.s.offerEnded,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: HomeDesignTokens.text(
+                    size: 10.5,
+                    weight: FontWeight.w800,
+                    color: fgColor,
+                    height: 1.15,
+                  ),
+                )
+              else ...[
+                Text(
+                  widget.s.offerEndsIn,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: HomeDesignTokens.text(
+                    size: 10.5,
+                    weight: FontWeight.w700,
+                    color: fgColor,
+                    height: 1.15,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(
+                    formattedTime,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: HomeDesignTokens.numeric(
+                      size: 10.5,
+                      weight: FontWeight.w900,
+                      color: fgColor,
+                      height: 1.15,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

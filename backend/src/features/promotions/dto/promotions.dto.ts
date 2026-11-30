@@ -136,6 +136,19 @@ export class CreateOfferDto {
   @IsNotEmpty()
   vendorId!: string;
 
+  @ApiProperty({
+    example: '550e8400-e29b-41d4-a716-446655440000',
+    required: false,
+    nullable: true,
+    description:
+      'Optional business type (VendorVertical) ID. When set, the offer appears at the top of that business type screen; when omitted/null, it appears on the Home screen.',
+  })
+  @Transform(({ value }) => (value === '' ? null : value))
+  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @IsUUID()
+  @IsOptional()
+  verticalId?: string | null;
+
   @ApiProperty()
   @IsInt()
   @Min(0)
@@ -169,6 +182,18 @@ export class UpdateOfferDto {
   @IsUUID()
   @IsOptional()
   variantId?: string;
+
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    description:
+      'Optional business type (VendorVertical) ID. Pass null to move offer back to Home screen.',
+  })
+  @Transform(({ value }) => (value === '' ? null : value))
+  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @IsUUID()
+  @IsOptional()
+  verticalId?: string | null;
 
   @ApiProperty({ required: false })
   @IsInt()

@@ -23,12 +23,14 @@ import '../../../profile/presentation/providers/profile_controller.dart';
 import '../providers/customer_location_provider.dart';
 import '../providers/home_controller.dart';
 import '../providers/home_state.dart';
+import '../providers/quick_reorder_provider.dart';
 import '../widgets/category_icon_image.dart';
 import '../widgets/home_design_tokens.dart';
 import '../widgets/home_search_results_panel.dart';
 import '../widgets/home_suggested_store_card.dart';
 import '../widgets/offers_auto_scroller.dart';
 import '../widgets/promo_banner_image.dart';
+import '../widgets/quick_reorder_strip.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -174,6 +176,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ref.invalidate(coinHistoryProvider);
         ref.read(inboxCountsProvider.notifier).refresh();
         ref.invalidate(profileProvider);
+        ref.invalidate(quickReorderProvider);
       }
     } catch (_) {
       // Handled gracefully by provider state if fatal.
@@ -361,7 +364,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               ? (viewportHeight * 0.132).clamp(70.0, 84.0)
                               : (viewportHeight * 0.144).clamp(74.0, 88.0);
                           final double hotDealsHeight = hasOffers
-                              ? (viewportHeight * 0.212).clamp(114.0, 136.0)
+                              ? (viewportHeight * 0.222).clamp(126.0, 144.0)
                               : 0.0;
                           final bannerWidth =
                               (constraints.maxWidth - 28.0).clamp(280.0, 600.0);
@@ -438,6 +441,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                             ),
                                           ),
                                         ],
+
+                                        // Section 5.5: Quick Reorder ("اطلب مجدداً")
+                                        QuickReorderStrip(
+                                          palette: palette,
+                                          sectionGap: sectionGap,
+                                        ),
 
                                         SizedBox(height: sectionGap + 2),
                                         // Section 6 Header: Nearby Vendors

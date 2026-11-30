@@ -243,6 +243,13 @@ class AppStrings {
     ['🍕 Free Delivery This Week'.tr(context: _context), 'On all pizza orders'.tr(context: _context), 'https://loremflickr.com/600/200/pizza,food?lock=902'],
   ];
 
+  String get quickReorder => 'app.quickReorder'.tr(context: _context);
+  String get quickReorderSub => 'app.quickReorderSub'.tr(context: _context);
+  String get storeCurrentlyClosed =>
+      'app.storeCurrentlyClosed'.tr(context: _context);
+  String get offerEndsIn => 'app.offerEndsIn'.tr(context: _context);
+  String get offerEnded => 'app.offerEnded'.tr(context: _context);
+
   String translateStatus(String? status) => status ?? '';
   String translateEta(String? eta) => eta ?? '';
 
