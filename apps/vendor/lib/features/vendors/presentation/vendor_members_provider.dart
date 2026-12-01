@@ -40,20 +40,27 @@ class VendorMembersNotifier extends _$VendorMembersNotifier {
       final normalizedEmail = email.trim().toLowerCase();
       final trimmedPhone = phone.trim();
       final normalizedPhone = PhoneUtils.normalize(trimmedPhone);
-
       final trimmedTitle = title?.trim() ?? '';
       final trimmedTitleAr = titleAr?.trim() ?? '';
-      final dio = ref.read(dioProvider);
-      final body = <String, dynamic>{
-        'role': role.toUpperCase(),
-        'email': normalizedEmail,
-        'phone': normalizedPhone,
-        if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
-        if (trimmedTitle.isNotEmpty) 'title': trimmedTitle,
-        if (trimmedTitleAr.isNotEmpty) 'titleAr': trimmedTitleAr,
-      };
 
-      await dio.post('/vendors/$vendorId/members', data: body);
+      final repository = ref.read(vendorMembersRepositoryProvider);
+      await repository.addMember(
+        vendorId,
+        AddVendorMemberDto((b) {
+          b.role = AddVendorMemberDtoRoleEnum.valueOf(role.toUpperCase());
+          b.email = normalizedEmail;
+          b.phone = normalizedPhone;
+          if (branchId != null && branchId.isNotEmpty) {
+            b.branchId = branchId;
+          }
+          if (trimmedTitle.isNotEmpty) {
+            b.title = trimmedTitle;
+          }
+          if (trimmedTitleAr.isNotEmpty) {
+            b.titleAr = trimmedTitleAr;
+          }
+        }),
+      );
       await fetchMembers();
     } catch (e) {
       throw ApiErrorMapper.fromError(e);

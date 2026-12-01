@@ -14,6 +14,8 @@ part 'update_vendor_member_role_dto.g.dart';
 /// Properties:
 /// * [role] 
 /// * [branchId] 
+/// * [title] 
+/// * [titleAr] 
 @BuiltValue()
 abstract class UpdateVendorMemberRoleDto implements Built<UpdateVendorMemberRoleDto, UpdateVendorMemberRoleDtoBuilder> {
   @BuiltValueField(wireName: r'role')
@@ -22,6 +24,12 @@ abstract class UpdateVendorMemberRoleDto implements Built<UpdateVendorMemberRole
 
   @BuiltValueField(wireName: r'branchId')
   String? get branchId;
+
+  @BuiltValueField(wireName: r'title')
+  String? get title;
+
+  @BuiltValueField(wireName: r'titleAr')
+  String? get titleAr;
 
   UpdateVendorMemberRoleDto._();
 
@@ -55,7 +63,21 @@ class _$UpdateVendorMemberRoleDtoSerializer implements PrimitiveSerializer<Updat
       yield r'branchId';
       yield serializers.serialize(
         object.branchId,
-        specifiedType: const FullType(String),
+        specifiedType: const FullType.nullable(String),
+      );
+    }
+    if (object.title != null) {
+      yield r'title';
+      yield serializers.serialize(
+        object.title,
+        specifiedType: const FullType.nullable(String),
+      );
+    }
+    if (object.titleAr != null) {
+      yield r'titleAr';
+      yield serializers.serialize(
+        object.titleAr,
+        specifiedType: const FullType.nullable(String),
       );
     }
   }
@@ -91,9 +113,26 @@ class _$UpdateVendorMemberRoleDtoSerializer implements PrimitiveSerializer<Updat
         case r'branchId':
           final valueDes = serializers.deserialize(
             value,
-            specifiedType: const FullType(String),
-          ) as String;
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
           result.branchId = valueDes;
+          break;
+        case r'title':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
+          result.title = valueDes;
+          break;
+        case r'titleAr':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
+          result.titleAr = valueDes;
           break;
         default:
           unhandled.add(key);

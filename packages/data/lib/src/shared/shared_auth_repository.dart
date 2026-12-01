@@ -13,9 +13,8 @@ const _missingAuthPayloadKey = 'auth.error.invalid_credentials';
 class SharedAuthRepository {
   final AuthenticationApi _api;
   final TokenService _tokenService;
-  final Dio? _dio;
 
-  SharedAuthRepository(this._api, this._tokenService, {Dio? dio}) : _dio = dio;
+  SharedAuthRepository(this._api, this._tokenService);
 
   Future<dynamic> register(RegisterDto registerDto) async {
     final response = await _api.authControllerRegister(
@@ -158,13 +157,10 @@ class SharedAuthRepository {
   }
 
   Future<dynamic> requestVendorMemberActivation(String email) async {
-    final dio = _dio;
-    if (dio == null) {
-      throw StateError('Dio client is required for vendor member activation');
-    }
-    final response = await dio.post<dynamic>(
-      '/auth/vendor-member/activate/request',
-      data: {'email': email.trim().toLowerCase()},
+    final response = await _api.authControllerRequestVendorMemberActivation(
+      requestVendorMemberActivationDto: RequestVendorMemberActivationDto(
+        (b) => b..email = email.trim().toLowerCase(),
+      ),
     );
     return ResponseParser.parse(response);
   }
@@ -175,18 +171,14 @@ class SharedAuthRepository {
     required String name,
     required String password,
   }) async {
-    final dio = _dio;
-    if (dio == null) {
-      throw StateError('Dio client is required for vendor member activation');
-    }
-    final response = await dio.post<dynamic>(
-      '/auth/vendor-member/activate/complete',
-      data: {
-        'email': email.trim().toLowerCase(),
-        'code': code.trim(),
-        'name': name.trim(),
-        'password': password,
-      },
+    final response = await _api.authControllerCompleteVendorMemberActivation(
+      completeVendorMemberActivationDto: CompleteVendorMemberActivationDto(
+        (b) => b
+          ..email = email.trim().toLowerCase()
+          ..code = code.trim()
+          ..name = name.trim()
+          ..password = password,
+      ),
     );
     return _persistAuthResponse(response);
   }

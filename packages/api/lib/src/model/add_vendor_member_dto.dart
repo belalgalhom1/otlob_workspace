@@ -13,12 +13,22 @@ part 'add_vendor_member_dto.g.dart';
 ///
 /// Properties:
 /// * [userId] 
+/// * [email] 
+/// * [phone] 
 /// * [role] 
 /// * [branchId] 
+/// * [title] 
+/// * [titleAr] 
 @BuiltValue()
 abstract class AddVendorMemberDto implements Built<AddVendorMemberDto, AddVendorMemberDtoBuilder> {
   @BuiltValueField(wireName: r'userId')
-  String get userId;
+  String? get userId;
+
+  @BuiltValueField(wireName: r'email')
+  String? get email;
+
+  @BuiltValueField(wireName: r'phone')
+  String? get phone;
 
   @BuiltValueField(wireName: r'role')
   AddVendorMemberDtoRoleEnum get role;
@@ -26,6 +36,12 @@ abstract class AddVendorMemberDto implements Built<AddVendorMemberDto, AddVendor
 
   @BuiltValueField(wireName: r'branchId')
   String? get branchId;
+
+  @BuiltValueField(wireName: r'title')
+  String? get title;
+
+  @BuiltValueField(wireName: r'titleAr')
+  String? get titleAr;
 
   AddVendorMemberDto._();
 
@@ -50,11 +66,27 @@ class _$AddVendorMemberDtoSerializer implements PrimitiveSerializer<AddVendorMem
     AddVendorMemberDto object, {
     FullType specifiedType = FullType.unspecified,
   }) sync* {
-    yield r'userId';
-    yield serializers.serialize(
-      object.userId,
-      specifiedType: const FullType(String),
-    );
+    if (object.userId != null) {
+      yield r'userId';
+      yield serializers.serialize(
+        object.userId,
+        specifiedType: const FullType(String),
+      );
+    }
+    if (object.email != null) {
+      yield r'email';
+      yield serializers.serialize(
+        object.email,
+        specifiedType: const FullType(String),
+      );
+    }
+    if (object.phone != null) {
+      yield r'phone';
+      yield serializers.serialize(
+        object.phone,
+        specifiedType: const FullType(String),
+      );
+    }
     yield r'role';
     yield serializers.serialize(
       object.role,
@@ -64,7 +96,21 @@ class _$AddVendorMemberDtoSerializer implements PrimitiveSerializer<AddVendorMem
       yield r'branchId';
       yield serializers.serialize(
         object.branchId,
-        specifiedType: const FullType(String),
+        specifiedType: const FullType.nullable(String),
+      );
+    }
+    if (object.title != null) {
+      yield r'title';
+      yield serializers.serialize(
+        object.title,
+        specifiedType: const FullType.nullable(String),
+      );
+    }
+    if (object.titleAr != null) {
+      yield r'titleAr';
+      yield serializers.serialize(
+        object.titleAr,
+        specifiedType: const FullType.nullable(String),
       );
     }
   }
@@ -97,6 +143,20 @@ class _$AddVendorMemberDtoSerializer implements PrimitiveSerializer<AddVendorMem
           ) as String;
           result.userId = valueDes;
           break;
+        case r'email':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(String),
+          ) as String;
+          result.email = valueDes;
+          break;
+        case r'phone':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(String),
+          ) as String;
+          result.phone = valueDes;
+          break;
         case r'role':
           final valueDes = serializers.deserialize(
             value,
@@ -107,9 +167,26 @@ class _$AddVendorMemberDtoSerializer implements PrimitiveSerializer<AddVendorMem
         case r'branchId':
           final valueDes = serializers.deserialize(
             value,
-            specifiedType: const FullType(String),
-          ) as String;
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
           result.branchId = valueDes;
+          break;
+        case r'title':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
+          result.title = valueDes;
+          break;
+        case r'titleAr':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
+          result.titleAr = valueDes;
           break;
         default:
           unhandled.add(key);

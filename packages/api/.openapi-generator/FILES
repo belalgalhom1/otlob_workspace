@@ -33,6 +33,7 @@ doc/ChangePasswordDto.md
 doc/ChatConversationsApi.md
 doc/ChatMessagesApi.md
 doc/CheckLocationDto.md
+doc/CompleteVendorMemberActivationDto.md
 doc/ComputeRouteDto.md
 doc/ConfirmPaymentDto.md
 doc/CreateAddressDto.md
@@ -210,6 +211,7 @@ doc/RegisterDto.md
 doc/RejectVendorFulfillmentDto.md
 doc/ReorderCategoriesDto.md
 doc/RequestAssistDriverDto.md
+doc/RequestVendorMemberActivationDto.md
 doc/ResetPasswordDto.md
 doc/RespondAssistOfferDto.md
 doc/RespondToDispatchDto.md
@@ -364,6 +366,7 @@ lib/src/model/cart_item_option.dart
 lib/src/model/change_email_dto.dart
 lib/src/model/change_password_dto.dart
 lib/src/model/check_location_dto.dart
+lib/src/model/complete_vendor_member_activation_dto.dart
 lib/src/model/compute_route_dto.dart
 lib/src/model/confirm_payment_dto.dart
 lib/src/model/create_address_dto.dart
@@ -527,6 +530,7 @@ lib/src/model/register_dto.dart
 lib/src/model/reject_vendor_fulfillment_dto.dart
 lib/src/model/reorder_categories_dto.dart
 lib/src/model/request_assist_driver_dto.dart
+lib/src/model/request_vendor_member_activation_dto.dart
 lib/src/model/reset_password_dto.dart
 lib/src/model/respond_assist_offer_dto.dart
 lib/src/model/respond_to_dispatch_dto.dart

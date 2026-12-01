@@ -85,13 +85,21 @@ class _$UpdateVendorMemberRoleDto extends UpdateVendorMemberRoleDto {
   final UpdateVendorMemberRoleDtoRoleEnum role;
   @override
   final String? branchId;
+  @override
+  final String? title;
+  @override
+  final String? titleAr;
 
   factory _$UpdateVendorMemberRoleDto([
     void Function(UpdateVendorMemberRoleDtoBuilder)? updates,
   ]) => (UpdateVendorMemberRoleDtoBuilder()..update(updates))._build();
 
-  _$UpdateVendorMemberRoleDto._({required this.role, this.branchId})
-    : super._();
+  _$UpdateVendorMemberRoleDto._({
+    required this.role,
+    this.branchId,
+    this.title,
+    this.titleAr,
+  }) : super._();
   @override
   UpdateVendorMemberRoleDto rebuild(
     void Function(UpdateVendorMemberRoleDtoBuilder) updates,
@@ -106,7 +114,9 @@ class _$UpdateVendorMemberRoleDto extends UpdateVendorMemberRoleDto {
     if (identical(other, this)) return true;
     return other is UpdateVendorMemberRoleDto &&
         role == other.role &&
-        branchId == other.branchId;
+        branchId == other.branchId &&
+        title == other.title &&
+        titleAr == other.titleAr;
   }
 
   @override
@@ -114,6 +124,8 @@ class _$UpdateVendorMemberRoleDto extends UpdateVendorMemberRoleDto {
     var _$hash = 0;
     _$hash = $jc(_$hash, role.hashCode);
     _$hash = $jc(_$hash, branchId.hashCode);
+    _$hash = $jc(_$hash, title.hashCode);
+    _$hash = $jc(_$hash, titleAr.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
@@ -122,7 +134,9 @@ class _$UpdateVendorMemberRoleDto extends UpdateVendorMemberRoleDto {
   String toString() {
     return (newBuiltValueToStringHelper(r'UpdateVendorMemberRoleDto')
           ..add('role', role)
-          ..add('branchId', branchId))
+          ..add('branchId', branchId)
+          ..add('title', title)
+          ..add('titleAr', titleAr))
         .toString();
   }
 }
@@ -140,6 +154,14 @@ class UpdateVendorMemberRoleDtoBuilder
   String? get branchId => _$this._branchId;
   set branchId(String? branchId) => _$this._branchId = branchId;
 
+  String? _title;
+  String? get title => _$this._title;
+  set title(String? title) => _$this._title = title;
+
+  String? _titleAr;
+  String? get titleAr => _$this._titleAr;
+  set titleAr(String? titleAr) => _$this._titleAr = titleAr;
+
   UpdateVendorMemberRoleDtoBuilder() {
     UpdateVendorMemberRoleDto._defaults(this);
   }
@@ -149,6 +171,8 @@ class UpdateVendorMemberRoleDtoBuilder
     if ($v != null) {
       _role = $v.role;
       _branchId = $v.branchId;
+      _title = $v.title;
+      _titleAr = $v.titleAr;
       _$v = null;
     }
     return this;
@@ -177,6 +201,8 @@ class UpdateVendorMemberRoleDtoBuilder
             'role',
           ),
           branchId: branchId,
+          title: title,
+          titleAr: titleAr,
         );
     replace(_$result);
     return _$result;

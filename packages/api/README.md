@@ -72,6 +72,7 @@ All URIs are relative to *http://localhost*
 Class | Method | HTTP request | Description
 ------------ | ------------- | ------------- | -------------
 [*AuditLogsApi*](doc/AuditLogsApi.md) | [**auditLogsControllerFindAll**](doc/AuditLogsApi.md#auditlogscontrollerfindall) | **GET** /audit-logs | List audit logs with pagination and filters
+[*AuthenticationApi*](doc/AuthenticationApi.md) | [**authControllerCompleteVendorMemberActivation**](doc/AuthenticationApi.md#authcontrollercompletevendormemberactivation) | **POST** /auth/vendor-member/activate/complete | Verify OTP and activate an invited store team member account with name &amp; password
 [*AuthenticationApi*](doc/AuthenticationApi.md) | [**authControllerConfirmVerification**](doc/AuthenticationApi.md#authcontrollerconfirmverification) | **POST** /auth/verify/confirm | Confirm verification code (OTP)
 [*AuthenticationApi*](doc/AuthenticationApi.md) | [**authControllerForgotPassword**](doc/AuthenticationApi.md#authcontrollerforgotpassword) | **POST** /auth/password/forgot | Request password reset
 [*AuthenticationApi*](doc/AuthenticationApi.md) | [**authControllerLinkSocialAccount**](doc/AuthenticationApi.md#authcontrollerlinksocialaccount) | **POST** /auth/social/link | Link a Google/Apple account to the current user
@@ -80,6 +81,7 @@ Class | Method | HTTP request | Description
 [*AuthenticationApi*](doc/AuthenticationApi.md) | [**authControllerLogoutAll**](doc/AuthenticationApi.md#authcontrollerlogoutall) | **POST** /auth/logout-all | Logout from all sessions
 [*AuthenticationApi*](doc/AuthenticationApi.md) | [**authControllerRefreshTokens**](doc/AuthenticationApi.md#authcontrollerrefreshtokens) | **POST** /auth/refresh | Refresh access tokens
 [*AuthenticationApi*](doc/AuthenticationApi.md) | [**authControllerRegister**](doc/AuthenticationApi.md#authcontrollerregister) | **POST** /auth/register | Register a new user
+[*AuthenticationApi*](doc/AuthenticationApi.md) | [**authControllerRequestVendorMemberActivation**](doc/AuthenticationApi.md#authcontrollerrequestvendormemberactivation) | **POST** /auth/vendor-member/activate/request | Send email verification code to an invited store team member
 [*AuthenticationApi*](doc/AuthenticationApi.md) | [**authControllerResetPassword**](doc/AuthenticationApi.md#authcontrollerresetpassword) | **POST** /auth/password/reset | Reset password using code
 [*AuthenticationApi*](doc/AuthenticationApi.md) | [**authControllerSendVerification**](doc/AuthenticationApi.md#authcontrollersendverification) | **POST** /auth/verify/request | Request a verification code (OTP)
 [*AuthenticationApi*](doc/AuthenticationApi.md) | [**authControllerSocialLogin**](doc/AuthenticationApi.md#authcontrollersociallogin) | **POST** /auth/social | Login with OAuth provider (Google/Apple)
@@ -448,6 +450,7 @@ Class | Method | HTTP request | Description
  - [ChangeEmailDto](doc/ChangeEmailDto.md)
  - [ChangePasswordDto](doc/ChangePasswordDto.md)
  - [CheckLocationDto](doc/CheckLocationDto.md)
+ - [CompleteVendorMemberActivationDto](doc/CompleteVendorMemberActivationDto.md)
  - [ComputeRouteDto](doc/ComputeRouteDto.md)
  - [ConfirmPaymentDto](doc/ConfirmPaymentDto.md)
  - [CreateAddressDto](doc/CreateAddressDto.md)
@@ -610,6 +613,7 @@ Class | Method | HTTP request | Description
  - [RejectVendorFulfillmentDto](doc/RejectVendorFulfillmentDto.md)
  - [ReorderCategoriesDto](doc/ReorderCategoriesDto.md)
  - [RequestAssistDriverDto](doc/RequestAssistDriverDto.md)
+ - [RequestVendorMemberActivationDto](doc/RequestVendorMemberActivationDto.md)
  - [ResetPasswordDto](doc/ResetPasswordDto.md)
  - [RespondAssistOfferDto](doc/RespondAssistOfferDto.md)
  - [RespondToDispatchDto](doc/RespondToDispatchDto.md)

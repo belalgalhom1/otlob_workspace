@@ -42,6 +42,7 @@ import 'package:api/src/model/cart_item_option.dart';
 import 'package:api/src/model/change_email_dto.dart';
 import 'package:api/src/model/change_password_dto.dart';
 import 'package:api/src/model/check_location_dto.dart';
+import 'package:api/src/model/complete_vendor_member_activation_dto.dart';
 import 'package:api/src/model/compute_route_dto.dart';
 import 'package:api/src/model/confirm_payment_dto.dart';
 import 'package:api/src/model/create_address_dto.dart';
@@ -204,6 +205,7 @@ import 'package:api/src/model/register_dto.dart';
 import 'package:api/src/model/reject_vendor_fulfillment_dto.dart';
 import 'package:api/src/model/reorder_categories_dto.dart';
 import 'package:api/src/model/request_assist_driver_dto.dart';
+import 'package:api/src/model/request_vendor_member_activation_dto.dart';
 import 'package:api/src/model/reset_password_dto.dart';
 import 'package:api/src/model/respond_assist_offer_dto.dart';
 import 'package:api/src/model/respond_to_dispatch_dto.dart';
@@ -309,6 +311,7 @@ part 'serializers.g.dart';
   ChangeEmailDto,
   ChangePasswordDto,
   CheckLocationDto,
+  CompleteVendorMemberActivationDto,
   ComputeRouteDto,
   ConfirmPaymentDto,
   CreateAddressDto,
@@ -471,6 +474,7 @@ part 'serializers.g.dart';
   RejectVendorFulfillmentDto,
   ReorderCategoriesDto,
   RequestAssistDriverDto,
+  RequestVendorMemberActivationDto,
   ResetPasswordDto,
   RespondAssistOfferDto,
   RespondToDispatchDto,

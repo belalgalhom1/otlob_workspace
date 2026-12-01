@@ -9,6 +9,7 @@ All URIs are relative to *http://localhost*
 
 Method | HTTP request | Description
 ------------- | ------------- | -------------
+[**authControllerCompleteVendorMemberActivation**](AuthenticationApi.md#authcontrollercompletevendormemberactivation) | **POST** /auth/vendor-member/activate/complete | Verify OTP and activate an invited store team member account with name &amp; password
 [**authControllerConfirmVerification**](AuthenticationApi.md#authcontrollerconfirmverification) | **POST** /auth/verify/confirm | Confirm verification code (OTP)
 [**authControllerForgotPassword**](AuthenticationApi.md#authcontrollerforgotpassword) | **POST** /auth/password/forgot | Request password reset
 [**authControllerLinkSocialAccount**](AuthenticationApi.md#authcontrollerlinksocialaccount) | **POST** /auth/social/link | Link a Google/Apple account to the current user
@@ -17,11 +18,53 @@ Method | HTTP request | Description
 [**authControllerLogoutAll**](AuthenticationApi.md#authcontrollerlogoutall) | **POST** /auth/logout-all | Logout from all sessions
 [**authControllerRefreshTokens**](AuthenticationApi.md#authcontrollerrefreshtokens) | **POST** /auth/refresh | Refresh access tokens
 [**authControllerRegister**](AuthenticationApi.md#authcontrollerregister) | **POST** /auth/register | Register a new user
+[**authControllerRequestVendorMemberActivation**](AuthenticationApi.md#authcontrollerrequestvendormemberactivation) | **POST** /auth/vendor-member/activate/request | Send email verification code to an invited store team member
 [**authControllerResetPassword**](AuthenticationApi.md#authcontrollerresetpassword) | **POST** /auth/password/reset | Reset password using code
 [**authControllerSendVerification**](AuthenticationApi.md#authcontrollersendverification) | **POST** /auth/verify/request | Request a verification code (OTP)
 [**authControllerSocialLogin**](AuthenticationApi.md#authcontrollersociallogin) | **POST** /auth/social | Login with OAuth provider (Google/Apple)
 [**authControllerUnlinkSocialAccount**](AuthenticationApi.md#authcontrollerunlinksocialaccount) | **DELETE** /auth/social/unlink/{provider} | Unlink a Google/Apple account from the current user
 
+
+# **authControllerCompleteVendorMemberActivation**
+> ApiControllerRoot200Response authControllerCompleteVendorMemberActivation(completeVendorMemberActivationDto)
+
+Verify OTP and activate an invited store team member account with name & password
+
+### Example
+```dart
+import 'package:api/api.dart';
+
+final api = Api().getAuthenticationApi();
+final CompleteVendorMemberActivationDto completeVendorMemberActivationDto = ; // CompleteVendorMemberActivationDto | 
+
+try {
+    final response = api.authControllerCompleteVendorMemberActivation(completeVendorMemberActivationDto);
+    print(response);
+} on DioException catch (e) {
+    print('Exception when calling AuthenticationApi->authControllerCompleteVendorMemberActivation: $e\n');
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **completeVendorMemberActivationDto** | [**CompleteVendorMemberActivationDto**](CompleteVendorMemberActivationDto.md)|  | 
+
+### Return type
+
+[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **authControllerConfirmVerification**
 > ApiControllerRoot200Response authControllerConfirmVerification(verifyOtpDto)
@@ -327,6 +370,47 @@ try {
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **registerDto** | [**RegisterDto**](RegisterDto.md)|  | 
+
+### Return type
+
+[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **authControllerRequestVendorMemberActivation**
+> ApiControllerRoot200Response authControllerRequestVendorMemberActivation(requestVendorMemberActivationDto)
+
+Send email verification code to an invited store team member
+
+### Example
+```dart
+import 'package:api/api.dart';
+
+final api = Api().getAuthenticationApi();
+final RequestVendorMemberActivationDto requestVendorMemberActivationDto = ; // RequestVendorMemberActivationDto | 
+
+try {
+    final response = api.authControllerRequestVendorMemberActivation(requestVendorMemberActivationDto);
+    print(response);
+} on DioException catch (e) {
+    print('Exception when calling AuthenticationApi->authControllerRequestVendorMemberActivation: $e\n');
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **requestVendorMemberActivationDto** | [**RequestVendorMemberActivationDto**](RequestVendorMemberActivationDto.md)|  | 
 
 ### Return type
 
