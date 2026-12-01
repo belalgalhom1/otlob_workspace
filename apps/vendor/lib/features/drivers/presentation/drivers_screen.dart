@@ -1638,52 +1638,61 @@ class _DriversScreenState extends ConsumerState<DriversScreen>
     final l10n = AppLocalizations.of(context)!;
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
-    return state.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (err, stack) => Center(
-        child: Text(
-          ErrorUtils.translate(context, err),
-          style: const TextStyle(color: AppColors.error),
+    return AppRefreshIndicator(
+      onRefresh: () => ref.read(driversProvider.notifier).refresh(),
+      child: state.when(
+        loading: () => const PullToRefreshStateBox(
+          child: CircularProgressIndicator(),
         ),
-      ),
-      data: (data) {
-        if (data.drivers.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  LucideIcons.truck,
-                  size: 48,
-                  color: Colors.grey.withValues(alpha: 0.5),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  l10n.noDriversFound,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-              ],
-            ),
+        error: (err, stack) => PullToRefreshStateBox(
+          child: Text(
+            ErrorUtils.translate(context, err),
+            style: const TextStyle(color: AppColors.error),
+          ),
+        ),
+        data: (data) {
+          if (data.drivers.isEmpty) {
+            return PullToRefreshStateBox(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    LucideIcons.truck,
+                    size: 48,
+                    color: Colors.grey.withValues(alpha: 0.5),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    l10n.noDriversFound,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          return ListView.separated(
+            controller: _scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            itemCount: data.drivers.length + (data.hasMore ? 1 : 0),
+            separatorBuilder: (context, index) => const SizedBox(height: 12),
+            itemBuilder: (context, index) {
+              if (index == data.drivers.length) {
+                return const Padding(
+                  padding: EdgeInsets.all(16.0),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+
+              final driver = data.drivers[index];
+              return _buildDriverCard(driver, isArabic, l10n, isMobile);
+            },
           );
-        }
-
-        return ListView.separated(
-          controller: _scrollController,
-          itemCount: data.drivers.length + (data.hasMore ? 1 : 0),
-          separatorBuilder: (context, index) => const SizedBox(height: 12),
-          itemBuilder: (context, index) {
-            if (index == data.drivers.length) {
-              return const Padding(
-                padding: EdgeInsets.all(16.0),
-                child: Center(child: CircularProgressIndicator()),
-              );
-            }
-
-            final driver = data.drivers[index];
-            return _buildDriverCard(driver, isArabic, l10n, isMobile);
-          },
-        );
-      },
+        },
+      ),
     );
   }
 

@@ -8,6 +8,7 @@ import 'package:api/api.dart'
         ReviewWalletTopUpDto,
         ReviewWalletTopUpDtoStatusEnum;
 import 'package:core/core.dart';
+import 'package:vendor/features/drivers/data/driver_providers.dart';
 import 'wallet_models.dart';
 part 'wallet_providers.g.dart';
 
@@ -54,6 +55,9 @@ class PendingTopUps extends _$PendingTopUps {
       );
       if (ref.mounted) {
         ref.invalidate(topUpDetailsProvider(id));
+        if (status.toUpperCase() == 'APPROVED') {
+          ref.invalidate(driversProvider);
+        }
         ref.invalidateSelf();
       }
     } finally {

@@ -6,7 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:otlob_customer/core/utils/error_utils.dart';
-import 'package:ui_kit/ui_kit.dart' show AppExpandableText;
+import 'package:ui_kit/ui_kit.dart'
+    show AppExpandableText, TypewriterAnimatedHint;
 
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/widgets/auth_prompt_dialog.dart';
@@ -769,6 +770,9 @@ class _VendorDetailScreenState extends ConsumerState<VendorDetailScreen> {
                                     _buildMenuHeaderAndSearch(
                                       s: s,
                                       isPharmacy: isPharmacy,
+                                      isAr: isAr,
+                                      categories: categories,
+                                      allMenu: allMenu,
                                       palette: palette,
                                     ),
                                   ],
@@ -1805,9 +1809,38 @@ class _VendorDetailScreenState extends ConsumerState<VendorDetailScreen> {
   Widget _buildMenuHeaderAndSearch({
     required AppStrings s,
     required bool isPharmacy,
+    required bool isAr,
+    required List<dynamic> categories,
+    required List<dynamic> allMenu,
     required StoreDetailPalette palette,
   }) {
     final isFocused = _searchFocusNode.hasFocus;
+    final hints = <String>[s.search];
+    for (final cat in categories) {
+      if (hints.length >= 3) break;
+      if (cat is! Map) continue;
+      final ar = (cat['nameAr'] ?? '').toString().trim();
+      final en = (cat['name'] ?? '').toString().trim();
+      final name = isAr ? (ar.isNotEmpty ? ar : en) : (en.isNotEmpty ? en : ar);
+      if (name.isNotEmpty) {
+        hints.add(isAr ? 'ابحث في $name...' : 'Search in $name...');
+      }
+    }
+    for (final item in allMenu) {
+      if (hints.length >= 4) break;
+      if (item is! Map) continue;
+      final ar = (item['nameAr'] ?? '').toString().trim();
+      final en = (item['name'] ?? '').toString().trim();
+      final name = isAr ? (ar.isNotEmpty ? ar : en) : (en.isNotEmpty ? en : ar);
+      if (name.isNotEmpty) {
+        hints.add(isAr ? 'ابحث عن $name...' : 'Search for $name...');
+      }
+    }
+    hints.add(
+      isPharmacy
+          ? (isAr ? 'ابحث عن دواء أو منتج...' : 'Search medicine or item...')
+          : (isAr ? 'ابحث عن وجبة أو صنف...' : 'Search for a dish...'),
+    );
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -1856,29 +1889,38 @@ class _VendorDetailScreenState extends ConsumerState<VendorDetailScreen> {
                         color: palette.textPrimary,
                         height: 1.2,
                       ),
-                      decoration: InputDecoration(
+                      decoration: const InputDecoration(
                         isDense: true,
                         filled: false,
                         fillColor: Colors.transparent,
-                        hintText: s.search,
-                        hintStyle: StoreDetailPalette.text(
-                          size: 13.5,
-                          weight: FontWeight.w600,
-                          color: palette.textMuted.withValues(alpha: 0.78),
-                          height: 1.2,
-                        ),
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,
                         disabledBorder: InputBorder.none,
                         errorBorder: InputBorder.none,
                         focusedErrorBorder: InputBorder.none,
-                        contentPadding: const EdgeInsetsDirectional.only(
+                        contentPadding: EdgeInsetsDirectional.only(
                           start: 36,
                           end: 32,
                           top: 9,
                           bottom: 9,
                         ),
+                      ),
+                    ),
+                    TypewriterAnimatedHint(
+                      controller: _searchController,
+                      focusNode: _searchFocusNode,
+                      hints: hints,
+                      padding: const EdgeInsetsDirectional.only(
+                        start: 36,
+                        end: 12,
+                      ),
+                      cursorColor: palette.gold,
+                      style: StoreDetailPalette.text(
+                        size: 13.5,
+                        weight: FontWeight.w600,
+                        color: palette.textMuted.withValues(alpha: 0.78),
+                        height: 1.2,
                       ),
                     ),
                     PositionedDirectional(

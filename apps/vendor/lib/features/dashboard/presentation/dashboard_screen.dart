@@ -47,7 +47,8 @@ import 'package:vendor/features/analytics/presentation/pages/analytics_screen.da
 import 'package:vendor/features/dashboard/presentation/widgets/user_profile_dialog.dart';
 import 'package:vendor/features/dashboard/presentation/widgets/dashboard_settlement_requests_card.dart';
 
-final mostOrderedProductProvider = FutureProvider.family<dynamic, String>((
+final mostOrderedProductProvider =
+    FutureProvider.autoDispose.family<dynamic, String>((
   ref,
   vendorId,
 ) async {
@@ -490,16 +491,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  /// Indices that must NOT be wrapped in a SingleChildScrollView
-  /// (they manage their own scroll or require Expanded).
-  /// NOTE: 18 (DriverBreaksScreen) and 20 (LegalDocumentsScreen) must stay
-  /// here — their Column uses Expanded(TabBarView), which throws (blank page
-  /// in release) inside a scroll view with unbounded height.
+  /// Indices that manage their own scroll + pull-to-refresh (or require Expanded).
+  /// Only index 0 (Dashboard overview) uses the shell's outer scroll wrapper.
   static const _noScrollIndices = {
+    1,
+    2,
     3,
+    4,
     5,
     6,
     7,
+    8,
+    9,
+    10,
     11,
     12,
     13,
@@ -513,6 +517,61 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     21,
   };
 
+  Future<void> _refreshDashboardOverview() async {
+    final isVendor = _userRole == 'VENDOR_MEMBER';
+    final tasks = <Future<void>>[];
+
+    if (isVendor) {
+      if (_vendorId != null && _vendorId != 'null' && _vendorId!.isNotEmpty) {
+        tasks.add(
+          ref.read(vendorProvider.notifier).fetchVendors(vendorId: _vendorId),
+        );
+        ref.invalidate(mostOrderedProductProvider(_vendorId!));
+      }
+      tasks.add(ref.read(ordersProvider.notifier).fetchOrders());
+    } else {
+      if (_hasPermission('MANAGE_VENDORS')) {
+        tasks.add(ref.read(vendorProvider.notifier).fetchVendors());
+        tasks.add(ref.read(verticalProvider.notifier).fetchVerticals());
+      }
+      if (_hasPermission('MANAGE_ORDERS') || _userRole == 'DRIVER_MANAGER') {
+        tasks.add(ref.read(ordersProvider.notifier).fetchOrders());
+      }
+      if (_hasPermission('MANAGE_DRIVERS')) {
+        tasks.add(ref.read(driversProvider.notifier).refresh());
+      }
+      if (_hasPermission('MANAGE_USERS')) {
+        tasks.add(ref.read(userProvider.notifier).refreshCurrent());
+      }
+      if (_hasPermission('MANAGE_SETTINGS')) {
+        tasks.add(ref.read(zoneProvider.notifier).fetchZones());
+      }
+      if (_hasPermission('MANAGE_PROMOTIONS')) {
+        tasks.add(ref.read(promotionProvider.notifier).fetchPromotions());
+      }
+      if (_hasPermission('MANAGE_TICKETS')) {
+        tasks.add(
+          ref.read(ticketProvider.notifier).fetchTickets(params: {'limit': 1}),
+        );
+      }
+      if (_userRole == 'SUPER_ADMIN') {
+        tasks.add(
+          ref
+              .refresh(pendingTopUpsProvider.future)
+              .then<void>((_) {}, onError: (_) {}),
+        );
+      }
+      if (_hasPermission('VIEW_AUDIT_LOGS')) {
+        tasks.add(ref.read(auditLogsProvider.notifier).refresh());
+      }
+    }
+    tasks.add(ref.read(inboxCountsProvider.notifier).refresh());
+
+    await Future.wait(
+      tasks.map((f) => f.then<void>((_) {}, onError: (_) {})),
+    );
+  }
+
   Widget _buildIndexedStack(bool isMobile) {
     final horizontalPad = MediaQuery.of(context).size.width < 600 ? 12.0 : 24.0;
     Widget wrapForIndex(int index, Widget child) {
@@ -522,13 +581,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           child: child,
         );
       }
-      return SingleChildScrollView(
-        padding: EdgeInsets.symmetric(horizontal: horizontalPad),
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: BouncingScrollPhysics(),
+      return AppRefreshIndicator(
+        onRefresh: _refreshDashboardOverview,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          child: child,
         ),
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        child: child,
       );
     }
 

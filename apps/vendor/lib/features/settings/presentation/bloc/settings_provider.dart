@@ -15,13 +15,18 @@ class SettingsNotifier extends _$SettingsNotifier {
   }
 
   Future<void> fetchSettings() async {
-    state = const AsyncValue.loading();
+    final isInitialLoad = !state.hasValue;
+    if (isInitialLoad) {
+      state = const AsyncValue.loading();
+    }
     try {
       final repository = ref.read(adminPlatformSettingsRepositoryProvider);
       final data = await repository.platformSettingsGetAll();
       state = AsyncValue.data(data);
     } catch (e, st) {
-      state = AsyncValue.error(ApiErrorMapper.fromError(e), st);
+      if (isInitialLoad) {
+        state = AsyncValue.error(ApiErrorMapper.fromError(e), st);
+      }
     }
   }
 
@@ -235,6 +240,9 @@ class SettingsNotifier extends _$SettingsNotifier {
       if (settings.containsKey('otpExpirySeconds')) b.otpExpirySeconds = parseNum(settings['otpExpirySeconds']);
     }));
     state = AsyncValue.data(updatedData);
+    if (breakData.isNotEmpty || dispatchData.isNotEmpty) {
+      await fetchSettings();
+    }
   }
 
   Future<void> uploadSettingImage(

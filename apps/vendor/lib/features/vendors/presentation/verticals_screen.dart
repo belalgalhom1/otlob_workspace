@@ -124,7 +124,7 @@ class _VerticalsScreenState extends ConsumerState<VerticalsScreen> {
       }
     });
 
-    return Column(
+    final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
@@ -185,6 +185,20 @@ class _VerticalsScreenState extends ConsumerState<VerticalsScreen> {
         const SizedBox(height: 24),
         _buildVerticalsTable(context),
       ],
+    );
+
+    if (widget.embedded) return content;
+
+    return AppRefreshIndicator(
+      onRefresh: () => ref.read(verticalProvider.notifier).fetchVerticals(),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.only(top: 10, bottom: 28),
+        child: content,
+      ),
     );
   }
 
@@ -749,7 +763,19 @@ class _VerticalsScreenState extends ConsumerState<VerticalsScreen> {
     );
 
     if (confirmed == true && mounted) {
-      ref.read(verticalProvider.notifier).deleteVertical(vertical['id']);
+      try {
+        await ref
+            .read(verticalProvider.notifier)
+            .deleteVertical(vertical['id']);
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ErrorUtils.translate(context, e)),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
     }
   }
 

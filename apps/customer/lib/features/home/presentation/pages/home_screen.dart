@@ -9,7 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:otlob_customer/core/utils/error_utils.dart';
 import 'package:ui_kit/ui_kit.dart'
-    show ExternalActionLauncher, NightSkyBackground;
+    show ExternalActionLauncher, NightSkyBackground, TypewriterAnimatedHint;
 
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/providers/platform_settings_provider.dart';
@@ -192,16 +192,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
-  void _nextPromoSlide() {
-    if (!_promoPageController.hasClients) return;
-    _currentPromoPage++;
-    _promoPageController.animateToPage(
-      _currentPromoPage,
-      duration: const Duration(milliseconds: 450),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
   void _jumpToPromoSlide(int targetIndex, int totalItems) {
     if (!_promoPageController.hasClients || totalItems <= 1) return;
     final currentMod = _currentPromoPage % totalItems;
@@ -239,6 +229,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         palette: palette,
         child: NightSkyBackground(
           enabled: palette.isDark,
+          moonPositionBuilder: (size, topSafeInset, textDirection) {
+            final bannerWidth = (size.width - 28.0).clamp(280.0, 600.0);
+            final bannerApproxHeight = (bannerWidth / 2.74).clamp(115.0, 155.0);
+            final catCount =
+                (homeState.asData?.value.categories.length ?? 5).clamp(2, 6);
+            final slotWidth = (size.width - 28.0) / catCount;
+            final x = textDirection == TextDirection.rtl
+                ? size.width - 14.0 - slotWidth
+                : 14.0 + slotWidth;
+            final y = (topSafeInset + 162.0 + bannerApproxHeight).clamp(
+              size.height * 0.34,
+              size.height * 0.50,
+            );
+            return Offset(x, y);
+          },
           child: Scaffold(
             backgroundColor:
                 palette.isDark ? Colors.transparent : palette.bgMain,
@@ -346,7 +351,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           children: [
                             SizedBox(
                               height: 44.0,
-                              child: _buildSearch(palette),
+                              child: _buildSearch(palette, data),
                             ),
                             const SizedBox(height: 10),
                             Expanded(
@@ -426,7 +431,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                         // Section 2: Search Bar
                                         SizedBox(
                                           height: searchHeight,
-                                          child: _buildSearch(palette),
+                                          child: _buildSearch(palette, data),
                                         ),
                                         SizedBox(height: sectionGap),
 
@@ -1253,34 +1258,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     },
                   ),
 
-                // 28x28 circular next-slide chevron button at top-end (left in RTL)
-                if (totalItems > 1)
-                  PositionedDirectional(
-                    top: 10,
-                    end: 14,
-                    child: GestureDetector(
-                      onTap: _nextPromoSlide,
-                      child: Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.black.withValues(alpha: 0.50),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.22),
-                            width: 1,
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Colors.white,
-                          size: 18,
-                        ),
-                      ),
-                    ),
-                  ),
-
                 // Bottom-centered Pagination Dots inside compact dark pill
                 if (totalItems > 1)
                   Positioned(
@@ -1335,9 +1312,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   // ---------------------------------------------------------------------------
   // 2. Search Bar (~44px, radius: 12px, theme-aware)
   // ---------------------------------------------------------------------------
-  Widget _buildSearch(HomePalette palette) {
+  Widget _buildSearch(HomePalette palette, HomeData data) {
     final s = AppStrings.of(context);
     final isFocused = _searchFocusNode.hasFocus;
+
+    final hints = <String>[s.searchRestaurant];
+    for (final cat in data.categories) {
+      if (hints.length >= 4) break;
+      if (cat is! Map) continue;
+      final ar = (cat['nameAr'] ?? '').toString().trim();
+      final en = (cat['name'] ?? '').toString().trim();
+      final label = s.isArabic ? (ar.isNotEmpty ? ar : en) : (en.isNotEmpty ? en : ar);
+      if (label.isNotEmpty) {
+        hints.add(s.isArabic ? 'ابحث في $label...' : 'Search in $label...');
+      }
+    }
+    hints.addAll(
+      s.isArabic
+          ? const ['ابحث عن وجبة أو منتج...', 'ابحث عن عروض اليوم...']
+          : const ['Search for a meal or item...', 'Search today\'s deals...'],
+    );
 
     final searchField = Container(
       key: _searchFieldKey,
@@ -1384,13 +1378,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               decoration: InputDecoration(
                 isDense: true,
-                hintText: s.searchRestaurant,
-                hintStyle: HomeDesignTokens.text(
-                  size: 14.5,
-                  weight: FontWeight.w600,
-                  color: palette.textMuted,
-                  height: 1.2,
-                ),
                 filled: false,
                 fillColor: Colors.transparent,
                 contentPadding: EdgeInsetsDirectional.only(
@@ -1405,6 +1392,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 disabledBorder: InputBorder.none,
                 errorBorder: InputBorder.none,
                 focusedErrorBorder: InputBorder.none,
+              ),
+            ),
+            TypewriterAnimatedHint(
+              key: const ValueKey('home_search_typewriter_hint'),
+              controller: _searchController,
+              focusNode: _searchFocusNode,
+              hints: hints,
+              padding: const EdgeInsetsDirectional.only(start: 40, end: 12),
+              cursorColor: palette.goldText,
+              style: HomeDesignTokens.text(
+                size: 14.5,
+                weight: FontWeight.w600,
+                color: palette.textMuted,
+                height: 1.2,
               ),
             ),
             PositionedDirectional(

@@ -58,7 +58,7 @@ class DriverStatisticsScreen extends ConsumerWidget {
         chartTitleEn: 'Earnings Trend',
         tooltipSuffix: 'EGP',
         filenamePrefix: 'driver_statistics_${resolvedDriverName.replaceAll(RegExp(r'\\s+'), '_')}',
-        fetch: (period, {from, to}) => ref.read(
+        fetch: (period, {from, to}) => ref.refresh(
             adminDriverStatsProvider((
               driverId: driverId,
               period: period,

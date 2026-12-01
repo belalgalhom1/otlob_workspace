@@ -3,6 +3,7 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/app_colors.dart';
+import '../common/pull_to_refresh_state_box.dart';
 import '../dialogs/app_dialog.dart';
 import '../trend_bar_chart.dart';
 import '../../services/data_export_service.dart';
@@ -14,6 +15,7 @@ class StatisticsScreen extends StatefulWidget {
   final bool embedded;
   final Widget? topBanner;
   final ValueNotifier<int>? exportTrigger;
+  final Future<void> Function()? onRefresh;
 
   const StatisticsScreen({
     super.key,
@@ -22,6 +24,7 @@ class StatisticsScreen extends StatefulWidget {
     this.embedded = false,
     this.topBanner,
     this.exportTrigger,
+    this.onRefresh,
   });
 
   @override
@@ -133,6 +136,18 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     setState(() {
       _future = _startFetch();
     });
+  }
+
+  Future<void> _onRefresh() async {
+    final next = _startFetch();
+    setState(() {
+      _future = next;
+    });
+    await Future.wait([
+      next.then<void>((_) {}, onError: (_) {}),
+      if (widget.onRefresh != null)
+        widget.onRefresh!().then<void>((_) {}, onError: (_) {}),
+    ]);
   }
 
   DateTime? _startDate(dynamic row) {
@@ -269,15 +284,18 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           ),
           const Divider(height: 1),
           Expanded(
-            child: FutureBuilder<List<dynamic>>(
-              future: _future,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (snapshot.hasError) {
-                  return Center(
-                    child: Padding(
+            child: AppRefreshIndicator(
+              onRefresh: _onRefresh,
+              child: FutureBuilder<List<dynamic>>(
+                future: _future,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const PullToRefreshStateBox(
+                      child: CircularProgressIndicator(),
+                    );
+                  }
+                  if (snapshot.hasError) {
+                    return PullToRefreshStateBox(
                       padding: const EdgeInsets.all(24),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -313,13 +331,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                           ),
                         ],
                       ),
-                    ),
-                  );
-                }
-                final rows = _filterRows(snapshot.data ?? const []);
-                if (rows.isEmpty) {
-                  return Center(
-                    child: Padding(
+                    );
+                  }
+                  final rows = _filterRows(snapshot.data ?? const []);
+                  if (rows.isEmpty) {
+                    return PullToRefreshStateBox(
                       padding: const EdgeInsets.all(24),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -342,56 +358,57 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                           ),
                         ],
                       ),
-                    ),
-                  );
-                }
+                    );
+                  }
 
-                final fallbackEpoch = DateTime.fromMillisecondsSinceEpoch(0);
-                final chartRows = [...rows]..sort((a, b) =>
-                    (_startDate(a) ?? fallbackEpoch)
-                        .compareTo(_startDate(b) ?? fallbackEpoch));
-                final chartValues = [
-                  for (final r in chartRows) config.amount(r)
-                ];
-                final chartLabels = [
-                  for (final r in chartRows)
-                    _startDate(r) != null
-                        ? _formatShortDate(_startDate(r)!, _isArabic)
-                        : ''
-                ];
+                  final fallbackEpoch = DateTime.fromMillisecondsSinceEpoch(0);
+                  final chartRows = [...rows]..sort((a, b) =>
+                      (_startDate(a) ?? fallbackEpoch)
+                          .compareTo(_startDate(b) ?? fallbackEpoch));
+                  final chartValues = [
+                    for (final r in chartRows) config.amount(r)
+                  ];
+                  final chartLabels = [
+                    for (final r in chartRows)
+                      _startDate(r) != null
+                          ? _formatShortDate(_startDate(r)!, _isArabic)
+                          : ''
+                  ];
 
-                return ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    if (widget.topBanner != null) ...[
-                      widget.topBanner!,
-                      const SizedBox(height: 16),
-                    ],
-                    _SummaryCard(
-                      isArabic: _isArabic,
-                      items: config.summary,
-                      rows: rows,
-                    ),
-                    const SizedBox(height: 16),
-                    _TrendCard(
-                      isArabic: _isArabic,
-                      title:
-                          _isArabic ? config.chartTitleAr : config.chartTitleEn,
-                      tooltipSuffix: config.tooltipSuffix,
-                      values: chartValues,
-                      labels: chartLabels,
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(height: 16),
-                    for (final row in rows)
-                      _StatRow(
-                        config: config,
-                        row: row,
+                  return ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      if (widget.topBanner != null) ...[
+                        widget.topBanner!,
+                        const SizedBox(height: 16),
+                      ],
+                      _SummaryCard(
                         isArabic: _isArabic,
+                        items: config.summary,
+                        rows: rows,
                       ),
-                  ],
-                );
-              },
+                      const SizedBox(height: 16),
+                      _TrendCard(
+                        isArabic: _isArabic,
+                        title:
+                            _isArabic ? config.chartTitleAr : config.chartTitleEn,
+                        tooltipSuffix: config.tooltipSuffix,
+                        values: chartValues,
+                        labels: chartLabels,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(height: 16),
+                      for (final row in rows)
+                        _StatRow(
+                          config: config,
+                          row: row,
+                          isArabic: _isArabic,
+                        ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ],

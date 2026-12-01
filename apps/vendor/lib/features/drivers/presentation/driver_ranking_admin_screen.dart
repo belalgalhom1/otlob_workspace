@@ -580,8 +580,14 @@ class _DriverRankingAdminScreenState
   Widget _buildPreviewTab(BuildContext context, bool isAr) {
     final preview = _preview;
 
-    return CustomScrollView(
-      slivers: [
+    return AppRefreshIndicator(
+      onRefresh: () => Future.wait([
+        _loadSchedule(),
+        _loadPreview(page: _previewPage),
+      ]),
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
         SliverToBoxAdapter(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -765,28 +771,48 @@ class _DriverRankingAdminScreenState
             ),
         ],
       ],
+      ),
     );
   }
 
   Widget _buildRunsTab(BuildContext context, bool isAr) {
     final runs = _runs;
+    Future<void> onRefresh() => Future.wait([
+          _loadSchedule(),
+          _loadRuns(page: _runsPage),
+        ]);
 
     if (_runsLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return AppRefreshIndicator(
+        onRefresh: onRefresh,
+        child: const PullToRefreshStateBox(
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      );
     }
     if (_runsError != null) {
-      return _buildErrorView(
-        _runsError!,
-        () => _loadRuns(page: _runsPage),
-        isAr,
+      return AppRefreshIndicator(
+        onRefresh: onRefresh,
+        child: PullToRefreshStateBox(
+          child: _buildErrorView(
+            _runsError!,
+            () => _loadRuns(page: _runsPage),
+            isAr,
+          ),
+        ),
       );
     }
     if (runs == null || runs.data.isEmpty) {
-      return Center(
-        child: Text(
-          isAr
-              ? 'لم يتم تسجيل أي تشغيلات تقييم أسبوعية بعد'
-              : 'No weekly evaluation runs recorded yet',
+      return AppRefreshIndicator(
+        onRefresh: onRefresh,
+        child: PullToRefreshStateBox(
+          child: Center(
+            child: Text(
+              isAr
+                  ? 'لم يتم تسجيل أي تشغيلات تقييم أسبوعية بعد'
+                  : 'No weekly evaluation runs recorded yet',
+            ),
+          ),
         ),
       );
     }
@@ -794,8 +820,11 @@ class _DriverRankingAdminScreenState
     return Column(
       children: [
         Expanded(
-          child: ListView.separated(
-            itemCount: runs.data.length,
+          child: AppRefreshIndicator(
+            onRefresh: onRefresh,
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: runs.data.length,
             separatorBuilder: (_, _) => const SizedBox(height: 10),
             itemBuilder: (context, index) {
               final run = runs.data[index];
@@ -1009,6 +1038,7 @@ class _DriverRankingAdminScreenState
             },
           ),
         ),
+        ),
         if (runs.meta.totalPages > 1)
           _buildPaginationBar(
             page: _runsPage,
@@ -1021,6 +1051,10 @@ class _DriverRankingAdminScreenState
 
   Widget _buildIncidentsTab(BuildContext context, bool isAr) {
     final incidents = _incidents;
+    Future<void> onRefresh() => Future.wait([
+          _loadSchedule(),
+          _loadIncidents(page: _incidentsPage),
+        ]);
     final filters = <DeliveryIncidentResponsibility?>[
       null,
       DeliveryIncidentResponsibility.UNDER_REVIEW,
@@ -1060,26 +1094,44 @@ class _DriverRankingAdminScreenState
         const SizedBox(height: 10),
         Expanded(
           child: _incidentsLoading
-              ? const Center(child: CircularProgressIndicator())
+              ? AppRefreshIndicator(
+                  onRefresh: onRefresh,
+                  child: const PullToRefreshStateBox(
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                )
               : _incidentsError != null
-              ? _buildErrorView(
-                  _incidentsError!,
-                  () => _loadIncidents(page: _incidentsPage),
-                  isAr,
+              ? AppRefreshIndicator(
+                  onRefresh: onRefresh,
+                  child: PullToRefreshStateBox(
+                    child: _buildErrorView(
+                      _incidentsError!,
+                      () => _loadIncidents(page: _incidentsPage),
+                      isAr,
+                    ),
+                  ),
                 )
               : (incidents == null || incidents.data.isEmpty)
-              ? Center(
-                  child: Text(
-                    isAr
-                        ? 'لا توجد حوادث إلغاء أو إعادة تعيين توصيل مسجلة'
-                        : 'No delivery cancellation or reassignment incidents found',
+              ? AppRefreshIndicator(
+                  onRefresh: onRefresh,
+                  child: PullToRefreshStateBox(
+                    child: Center(
+                      child: Text(
+                        isAr
+                            ? 'لا توجد حوادث إلغاء أو إعادة تعيين توصيل مسجلة'
+                            : 'No delivery cancellation or reassignment incidents found',
+                      ),
+                    ),
                   ),
                 )
               : Column(
                   children: [
                     Expanded(
-                      child: ListView.separated(
-                        itemCount: incidents.data.length,
+                      child: AppRefreshIndicator(
+                        onRefresh: onRefresh,
+                        child: ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          itemCount: incidents.data.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 10),
                         itemBuilder: (context, index) {
                           final inc = incidents.data[index];
@@ -1263,6 +1315,7 @@ class _DriverRankingAdminScreenState
                           );
                         },
                       ),
+                    ),
                     ),
                     if (incidents.meta.totalPages > 1)
                       _buildPaginationBar(

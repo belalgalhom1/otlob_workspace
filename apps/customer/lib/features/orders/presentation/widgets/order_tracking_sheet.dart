@@ -264,7 +264,7 @@ class _OrderTrackingSheetOverlayState extends State<OrderTrackingSheetOverlay> {
                 builder: (context, scrollController) {
                   return Container(
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                      color: isDark ? AppColors.surfaceDark : Colors.white,
                       borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(22),
                       ),
@@ -649,7 +649,7 @@ class _OrderTrackingSheetOverlayState extends State<OrderTrackingSheetOverlay> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF2A2A2A) : Colors.grey.shade50,
+        color: isDark ? AppColors.fieldDark : Colors.grey.shade50,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isDark ? Colors.white12 : Colors.grey.shade200,
@@ -768,7 +768,7 @@ class _OrderTrackingSheetOverlayState extends State<OrderTrackingSheetOverlay> {
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF2A2A2A) : Colors.grey.shade50,
+            color: isDark ? AppColors.fieldDark : Colors.grey.shade50,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: isDark ? Colors.white12 : Colors.grey.shade200,
@@ -826,7 +826,7 @@ class _OrderTrackingSheetOverlayState extends State<OrderTrackingSheetOverlay> {
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF2A2A2A) : Colors.grey.shade50,
+          color: isDark ? AppColors.fieldDark : Colors.grey.shade50,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: isDark ? Colors.white12 : Colors.grey.shade200,
@@ -1106,7 +1106,7 @@ class _OrderTrackingSheetOverlayState extends State<OrderTrackingSheetOverlay> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF2A2A2A) : Colors.grey.shade50,
+        color: isDark ? AppColors.fieldDark : Colors.grey.shade50,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isDark ? Colors.white12 : Colors.grey.shade200,

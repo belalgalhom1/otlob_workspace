@@ -206,10 +206,15 @@ class _VendorProductSalesScreenState
       _lastTotals = Map<String, dynamic>.from(data['totals'] as Map);
     }
 
-    final bodyContent = async.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (err, _) => Center(
-            child: SingleChildScrollView(
+    final bodyContent = AppRefreshIndicator(
+      onRefresh: () => ref.refresh(vendorProductSalesProvider(args).future),
+      child: async.when(
+        loading: () => const PullToRefreshStateBox(
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        error: (err, _) => PullToRefreshStateBox(
+          child: Center(
+            child: Padding(
               padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -255,98 +260,97 @@ class _VendorProductSalesScreenState
               ),
             ),
           ),
-          data: (data) {
-            final products = data['products'] is List
-                ? data['products'] as List<dynamic>
-                : const <dynamic>[];
-            final totals = data['totals'] is Map
-                ? data['totals'] as Map<String, dynamic>
-                : const <String, dynamic>{};
-            final totalPages = (data['totalPages'] as num?)?.toInt() ?? 0;
-            final currentPage = (data['page'] as num?)?.toInt() ?? _page;
+        ),
+        data: (data) {
+          final products = data['products'] is List
+              ? data['products'] as List<dynamic>
+              : const <dynamic>[];
+          final totals = data['totals'] is Map
+              ? data['totals'] as Map<String, dynamic>
+              : const <String, dynamic>{};
+          final totalPages = (data['totalPages'] as num?)?.toInt() ?? 0;
+          final currentPage = (data['page'] as num?)?.toInt() ?? _page;
 
-            return RefreshIndicator(
-              onRefresh: () async =>
-                  ref.invalidate(vendorProductSalesProvider(args)),
-              child: ListView(
-                padding: EdgeInsets.all(isMobile ? 16 : 24),
-              children: [
-                _filters(context, theme),
-                const SizedBox(height: 16),
-                _summary(theme, totals),
-                const SizedBox(height: 24),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      _isArabic ? 'المنتجات' : 'Products',
-                      softWrap: true,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.all(isMobile ? 16 : 24),
+            children: [
+              _filters(context, theme),
+              const SizedBox(height: 16),
+              _summary(theme, totals),
+              const SizedBox(height: 24),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    _isArabic ? 'المنتجات' : 'Products',
+                    softWrap: true,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    _isArabic
+                        ? '${_intFmt.format(_int(totals['productCount']))} منتج'
+                        : '${_intFmt.format(_int(totals['productCount']))} products',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.65,
                       ),
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
-                    Text(
-                      _isArabic
-                          ? '${_intFmt.format(_int(totals['productCount']))} منتج'
-                          : '${_intFmt.format(_int(totals['productCount']))} products',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.65,
-                        ),
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (products.isEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 40,
-                    ),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: _borderColor(theme)),
-                    ),
-                    child: Column(
-                      children: [
-                        Icon(
-                          LucideIcons.packageSearch,
-                          size: 46,
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.25,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          _isArabic
-                              ? 'لا توجد مبيعات في هذه الفترة'
-                              : 'No sales in this period',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: theme.colorScheme.onSurface.withValues(
-                              alpha: 0.6,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else ...[
-                  ...products.map((p) => _productCard(theme, p)),
-                  _pager(theme, currentPage, totalPages),
+                  ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              if (products.isEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 40,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: _borderColor(theme)),
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        LucideIcons.packageSearch,
+                        size: 46,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.25,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        _isArabic
+                            ? 'لا توجد مبيعات في هذه الفترة'
+                            : 'No sales in this period',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.6,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else ...[
+                ...products.map((p) => _productCard(theme, p)),
+                _pager(theme, currentPage, totalPages),
               ],
-            ),
+            ],
           );
-          },
-        );
+        },
+      ),
+    );
 
     if (widget.embedded) {
       return bodyContent;

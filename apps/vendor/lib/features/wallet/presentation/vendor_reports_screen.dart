@@ -49,6 +49,14 @@ class _VendorReportsScreenState extends ConsumerState<VendorReportsScreen> {
         .getMostOrderedProduct(widget.vendorId);
   }
 
+  Future<void> _refreshMostOrdered() async {
+    final next = ref
+        .read(vendorStatisticsRepositoryProvider)
+        .getMostOrderedProduct(widget.vendorId);
+    setState(() => _mostOrderedFuture = next);
+    await next.then<void>((_) {}, onError: (_) {});
+  }
+
   @override
   void dispose() {
     _financeExportTrigger.dispose();
@@ -120,6 +128,7 @@ class _VendorReportsScreenState extends ConsumerState<VendorReportsScreen> {
                   vendorId: widget.vendorId,
                   embedded: true,
                   exportTrigger: _financeExportTrigger,
+                  onRefresh: _refreshMostOrdered,
                   topBanner: _buildMostOrderedBanner(context, isAr),
                 ),
                 VendorProductSalesScreen(

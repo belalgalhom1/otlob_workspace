@@ -48,9 +48,11 @@ class _SpyOrdersNotifier extends OrdersNotifier {
       );
 
   @override
-  Future<void> fetchOrders({Map<String, dynamic> params = const {}}) async {
+  Future<void> fetchOrders({Map<String, dynamic>? params}) async {
     fetchCalls++;
-    state = AsyncValue.data(OrdersStateData(_orders, _orders.length, params));
+    state = AsyncValue.data(
+      OrdersStateData(_orders, _orders.length, params ?? const {}),
+    );
   }
 
   void pushUpdatedOrders(List<dynamic> next) {

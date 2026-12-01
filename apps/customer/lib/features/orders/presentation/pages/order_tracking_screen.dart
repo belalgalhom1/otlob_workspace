@@ -784,7 +784,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF2A2A2A) : Colors.grey.shade50,
+        color: isDark ? AppColors.fieldDark : Colors.grey.shade50,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isDark ? Colors.white12 : Colors.grey.shade200,

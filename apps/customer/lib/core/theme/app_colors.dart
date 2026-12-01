@@ -17,14 +17,15 @@ class AppColors {
   static const Color textSecondaryLight = Color(0xFF757575);
   static const Color borderLight = Color(0xFFEEEEEE);
 
-  static const Color backgroundDark = Color(0xFF111111);
-  static const Color surfaceDark = Color(0xFF2A2A2A);
-  static const Color bottomNavDark = Color(0xFF1C1C1C);
-  static const Color fieldDark = Color(0xFF383838);
+  // Midnight Navy Dark Mode Palette (aligned with HomeScreen NightSkyBackground)
+  static const Color backgroundDark = Color(0xFF070D1D);
+  static const Color surfaceDark = Color(0xFF111A30);
+  static const Color bottomNavDark = Color(0xFF0A1022);
+  static const Color fieldDark = Color(0xFF16203B);
 
-  static const Color textPrimaryDark = Color(0xFFF5F5F5);
-  static const Color textSecondaryDark = Color(0xFFAAAAAA);
-  static const Color borderDark = Color(0xFF333333);
+  static const Color textPrimaryDark = Color(0xFFF8FAFC);
+  static const Color textSecondaryDark = Color(0xFF94A3B8);
+  static const Color borderDark = Color(0xFF22304D);
 
   static const Color textHint = Color(0xFF9E9E9E);
   static const Color transparent = Colors.transparent;

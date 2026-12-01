@@ -117,7 +117,7 @@ class _LegalDocumentViewerPageState
                   ),
                   decoration: BoxDecoration(
                     color: isDark
-                        ? const Color(0xFF1E1E1E)
+                        ? Theme.of(context).colorScheme.surface
                         : const Color(0xFFF8F9FA),
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(

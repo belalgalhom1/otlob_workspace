@@ -35,6 +35,7 @@ class _VendorMenuProductsScreenState
   late int _selectedTab;
   final ValueNotifier<int> _addProductTrigger = ValueNotifier<int>(0);
   final ValueNotifier<int> _addCategoryTrigger = ValueNotifier<int>(0);
+  final ValueNotifier<int> _categoriesVersion = ValueNotifier<int>(0);
   int? _productsCount;
   int? _categoriesCount;
 
@@ -48,6 +49,7 @@ class _VendorMenuProductsScreenState
   void dispose() {
     _addProductTrigger.dispose();
     _addCategoryTrigger.dispose();
+    _categoriesVersion.dispose();
     super.dispose();
   }
 
@@ -125,6 +127,7 @@ class _VendorMenuProductsScreenState
                   isAdmin: widget.isAdmin,
                   embedded: true,
                   addTrigger: _addProductTrigger,
+                  categoriesVersion: _categoriesVersion,
                   onCountChanged: (count) {
                     if (mounted && _productsCount != count) {
                       setState(() => _productsCount = count);
@@ -137,6 +140,7 @@ class _VendorMenuProductsScreenState
                   isAdmin: widget.isAdmin,
                   embedded: true,
                   addTrigger: _addCategoryTrigger,
+                  onCategoriesMutated: () => _categoriesVersion.value++,
                   onCountChanged: (count) {
                     if (mounted && _categoriesCount != count) {
                       setState(() => _categoriesCount = count);

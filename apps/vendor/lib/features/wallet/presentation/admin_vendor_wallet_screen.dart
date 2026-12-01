@@ -178,6 +178,9 @@ class _AdminVendorWalletScreenState
       ),
     );
     if (result == true && mounted) {
+      if (_page != 1) {
+        setState(() => _page = 1);
+      }
       ref.invalidate(adminVendorWalletProvider(_args));
       ref.read(vendorProvider.notifier).fetchVendors();
     }
@@ -219,121 +222,125 @@ class _AdminVendorWalletScreenState
       ),
       body: SafeArea(
         top: false,
-        child: async.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (err, _) => Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    LucideIcons.alertTriangle,
-                    color: AppColors.error,
-                    size: 48,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    ErrorUtils.translate(context, err),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: _negativeTextColor(theme)),
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton.icon(
-                    onPressed: () =>
-                        ref.invalidate(adminVendorWalletProvider(_args)),
-                    icon: const Icon(LucideIcons.refreshCw, size: 16),
-                    label: Text(_isArabic ? 'إعادة المحاولة' : 'Retry'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: AppColors.onPrimary,
-                    ),
-                  ),
-                ],
-              ),
+        child: AppRefreshIndicator(
+          onRefresh: () => ref.refresh(adminVendorWalletProvider(_args).future),
+          child: async.when(
+            loading: () => const PullToRefreshStateBox(
+              child: Center(child: CircularProgressIndicator()),
             ),
-          ),
-          data: (data) {
-            final balanceData = data['balance'] is Map
-                ? data['balance'] as Map<String, dynamic>
-                : <String, dynamic>{};
-            final balance =
-                double.tryParse(
-                  (balanceData['walletBalance'] ?? balanceData['balance'] ?? '0')
-                      .toString(),
-                ) ??
-                0;
-            final summary = data['summary'] is Map
-                ? data['summary'] as Map<String, dynamic>
-                : <String, dynamic>{};
-            final transactions = data['transactions'] as List;
-            final currentPage = (data['page'] as num?)?.toInt() ?? _page;
-            final totalPages = (data['totalPages'] as num?)?.toInt() ?? 1;
-
-            return RefreshIndicator(
-              onRefresh: () async =>
-                  ref.invalidate(adminVendorWalletProvider(_args)),
-              child: ListView(
-                padding: EdgeInsets.all(isMobile ? 16 : 24),
-              children: [
-                _balanceCard(context, theme, balance, isMobile),
-                const SizedBox(height: 16),
-                _filters(context, theme),
-                if (summary.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  _summary(context, theme, summary),
-                ],
-                const SizedBox(height: 24),
-                Text(
-                  _isArabic ? 'المعاملات' : 'Transactions',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+            error: (err, _) => PullToRefreshStateBox(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        LucideIcons.alertTriangle,
+                        color: AppColors.error,
+                        size: 48,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        ErrorUtils.translate(context, err),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: _negativeTextColor(theme)),
+                      ),
+                      const SizedBox(height: 16),
+                      ElevatedButton.icon(
+                        onPressed: () =>
+                            ref.invalidate(adminVendorWalletProvider(_args)),
+                        icon: const Icon(LucideIcons.refreshCw, size: 16),
+                        label: Text(_isArabic ? 'إعادة المحاولة' : 'Retry'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: AppColors.onPrimary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                if (transactions.isEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 36,
+              ),
+            ),
+            data: (data) {
+              final balanceData = data['balance'] is Map
+                  ? data['balance'] as Map<String, dynamic>
+                  : <String, dynamic>{};
+              final balance =
+                  double.tryParse(
+                    (balanceData['walletBalance'] ?? balanceData['balance'] ?? '0')
+                        .toString(),
+                  ) ??
+                  0;
+              final summary = data['summary'] is Map
+                  ? data['summary'] as Map<String, dynamic>
+                  : <String, dynamic>{};
+              final transactions = data['transactions'] as List;
+              final currentPage = (data['page'] as num?)?.toInt() ?? _page;
+              final totalPages = (data['totalPages'] as num?)?.toInt() ?? 1;
+
+              return ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.all(isMobile ? 16 : 24),
+                children: [
+                  _balanceCard(context, theme, balance, isMobile),
+                  const SizedBox(height: 16),
+                  _filters(context, theme),
+                  if (summary.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    _summary(context, theme, summary),
+                  ],
+                  const SizedBox(height: 24),
+                  Text(
+                    _isArabic ? 'المعاملات' : 'Transactions',
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
                     ),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: borderColor),
-                    ),
-                    child: Column(
-                      children: [
-                        Icon(
-                          LucideIcons.receipt,
-                          size: 44,
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.25,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          _isArabic ? 'لا توجد معاملات' : 'No transactions yet',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
+                  ),
+                  const SizedBox(height: 12),
+                  if (transactions.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 36,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: borderColor),
+                      ),
+                      child: Column(
+                        children: [
+                          Icon(
+                            LucideIcons.receipt,
+                            size: 44,
                             color: theme.colorScheme.onSurface.withValues(
-                              alpha: 0.6,
+                              alpha: 0.25,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  )
-                else ...[
-                  ...transactions.map((tx) => _txCard(context, theme, tx)),
-                  _pager(theme, currentPage, totalPages),
+                          const SizedBox(height: 12),
+                          Text(
+                            _isArabic ? 'لا توجد معاملات' : 'No transactions yet',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.6,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    ...transactions.map((tx) => _txCard(context, theme, tx)),
+                    _pager(theme, currentPage, totalPages),
+                  ],
                 ],
-              ],
-            ),
-          );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -537,7 +544,7 @@ class _AdminVendorWalletScreenState
       balanceText: balanceText,
       currencyLabel: WalletLocalization.currency(_isArabic),
       availableLabel:
-          _isArabic ? 'الرصيد المتاح للسحب' : 'Available Balance',
+          _isArabic ? 'الرصيد الحالي' : 'Current Balance',
       isNegative: isNegative,
       negativeBadgeLabel: _isArabic ? 'رصيد سلبي' : 'Negative balance',
       commissionNote: commissionNote,

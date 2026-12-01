@@ -222,9 +222,11 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
   ];
 
   String _statusFilterLabel(String status, bool isArabic) {
-    switch (status) {
+    switch (status.trim().toUpperCase()) {
       case 'PENDING':
         return isArabic ? 'جديد' : 'New';
+      case 'CHANGES_REQUESTED':
+        return isArabic ? 'مطلوب تعديلات' : 'Changes Requested';
       case 'ACCEPTED':
         return isArabic ? 'مقبول' : 'Accepted';
       case 'PREPARING':
@@ -241,9 +243,6 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
         return isArabic ? 'تم الاستلام' : 'Picked Up';
       case 'PARTIALLY_PICKED_UP':
         return isArabic ? 'تم استلام جزء من الطلب' : 'Partially Picked Up';
-      case 'IN_TRANSIT':
-      case 'ARRIVING':
-        return isArabic ? 'في الطريق' : 'On the Way';
       case 'DELIVERED':
         return isArabic ? 'تم التوصيل' : 'Delivered';
       case 'CANCELLED':
@@ -398,7 +397,26 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
 
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
-    return Column(
+    return AppRefreshIndicator(
+      onRefresh: () async {
+        await Future.wait([
+          ref.read(ordersProvider.notifier).fetchOrders(
+                params: _statusFilter == null
+                    ? const {}
+                    : {'status': _statusFilter},
+              ),
+          if (widget.initialOrderId != null &&
+              widget.initialOrderId!.trim().isNotEmpty &&
+              _pinnedOrder != null)
+            _fetchPinnedOrder(widget.initialOrderId!.trim()),
+        ]);
+      },
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Top Title with Live Pulsing Indicator
@@ -883,6 +901,8 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
           },
         ),
       ],
+    ),
+      ),
     );
   }
 
@@ -1312,8 +1332,9 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
 
     // Set colorful status highlight
     Color statusColor;
-    switch (status) {
+    switch (status.trim().toUpperCase()) {
       case 'PENDING':
+      case 'CHANGES_REQUESTED':
         statusColor = AppColors.warning;
         break;
       case 'ACCEPTED':
@@ -1322,14 +1343,27 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
       case 'PREPARING':
         statusColor = Colors.blue;
         break;
+      case 'LOOKING_FOR_DRIVER':
+        statusColor = Colors.blueAccent;
+        break;
+      case 'DRIVER_ASSIGNED':
+        statusColor = Colors.orange;
+        break;
+      case 'PENDING_PAYMENT':
+        statusColor = Colors.purple;
+        break;
       case 'READY_FOR_PICKUP':
         statusColor = AppColors.success;
+        break;
+      case 'PARTIALLY_PICKED_UP':
+        statusColor = Colors.indigo;
         break;
       case 'DELIVERED':
       case 'PICKED_UP':
         statusColor = Colors.green;
         break;
       case 'CANCELLED':
+      case 'REJECTED':
         statusColor = AppColors.error;
         break;
       default:
@@ -4406,11 +4440,16 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
     String label;
     IconData icon;
 
-    switch (status) {
+    switch (status.trim().toUpperCase()) {
       case 'PENDING':
         color = AppColors.warning;
         label = isArabic ? 'جديد' : 'New';
         icon = LucideIcons.clock;
+        break;
+      case 'CHANGES_REQUESTED':
+        color = AppColors.warning;
+        label = isArabic ? 'مطلوب تعديلات' : 'Changes Requested';
+        icon = LucideIcons.edit3;
         break;
       case 'DRIVER_ASSIGNED':
         color = Colors.orange;
@@ -4473,6 +4512,11 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
         label = isArabic ? 'ملغي' : 'Cancelled';
         icon = LucideIcons.xCircle;
         break;
+      case 'REJECTED':
+        color = AppColors.error;
+        label = isArabic ? 'مرفوض' : 'Rejected';
+        icon = LucideIcons.xCircle;
+        break;
       case 'LOOKING_FOR_DRIVER':
         color = Colors.blueAccent;
         label = isArabic ? 'جاري البحث عن سائق' : 'Looking for Driver';
@@ -4482,12 +4526,6 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
         color = Colors.purple;
         label = isArabic ? 'في انتظار الدفع' : 'Pending Payment';
         icon = LucideIcons.creditCard;
-        break;
-      case 'IN_TRANSIT':
-      case 'ARRIVING':
-        color = Colors.indigo;
-        label = isArabic ? 'في الطريق' : 'On the Way';
-        icon = LucideIcons.truck;
         break;
       default:
         color = Colors.grey;

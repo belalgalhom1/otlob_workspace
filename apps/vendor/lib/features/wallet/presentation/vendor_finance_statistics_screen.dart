@@ -19,7 +19,10 @@ class VendorFinanceStatisticsScreen extends ConsumerWidget {
     this.embedded = false,
     this.topBanner,
     this.exportTrigger,
+    this.onRefresh,
   });
+
+  final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -33,6 +36,7 @@ class VendorFinanceStatisticsScreen extends ConsumerWidget {
       embedded: embedded,
       topBanner: topBanner,
       exportTrigger: exportTrigger,
+      onRefresh: onRefresh,
       errorFormatter: ErrorUtils.translate,
       config: StatisticsConfig(
         backgroundColor: embedded
@@ -44,7 +48,7 @@ class VendorFinanceStatisticsScreen extends ConsumerWidget {
         chartTitleEn: 'Revenue Trend',
         tooltipSuffix: cur(),
         filenamePrefix: 'vendor_finance_statistics',
-        fetch: (period, {from, to}) => ref.read(
+        fetch: (period, {from, to}) => ref.refresh(
             vendorFinanceStatsProvider((
               vendorId: vendorId,
               period: period,

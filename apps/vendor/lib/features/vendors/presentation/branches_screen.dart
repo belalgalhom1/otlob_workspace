@@ -9,6 +9,7 @@ import 'package:vendor/core/utils/error_utils.dart';
 import 'package:vendor/core/widgets/dashboard_search_bar.dart';
 import 'package:vendor/core/widgets/location_picker_map.dart';
 import 'package:data/data.dart';
+import 'package:vendor/features/vendors/presentation/vendor_provider.dart';
 import 'package:vendor/features/vendors/presentation/widgets/branch_working_hours_editor.dart';
 import 'package:vendor/features/vendors/presentation/widgets/merchant_design_system.dart';
 import 'package:vendor/features/zones/presentation/zone_provider.dart';
@@ -51,35 +52,49 @@ class _BranchesScreenState extends ConsumerState<BranchesScreen> {
     Future.microtask(() => ref.read(zoneProvider.notifier).fetchZones());
   }
 
-  Future<void> _fetchBranches() async {
-    setState(() => _isLoading = true);
-    final branches = await ref
-        .read(adminVendorsRepositoryProvider)
-        .getBranches(widget.vendorId);
-    if (mounted) {
-      setState(() {
-        _branches = branches;
-        _filteredBranches = branches;
-        _isLoading = false;
-      });
+  Future<void> _fetchBranches({bool silent = false}) async {
+    if (!silent || _branches.isEmpty) {
+      setState(() => _isLoading = true);
     }
+    try {
+      final branches = await ref
+          .read(adminVendorsRepositoryProvider)
+          .getBranches(widget.vendorId);
+      if (mounted) {
+        final query = _searchController.text.trim();
+        setState(() {
+          _branches = branches;
+          _filteredBranches = _applyBranchFilter(branches, query);
+          _isLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _syncParentVendors() {
+    if (ref.read(vendorProvider).hasValue) {
+      ref.read(vendorProvider.notifier).fetchVendors();
+    }
+  }
+
+  List<dynamic> _applyBranchFilter(List<dynamic> source, String query) {
+    if (query.isEmpty) return source;
+    final searchLower = query.toLowerCase();
+    return source.where((branch) {
+      final name = (branch['name'] ?? '').toString().toLowerCase();
+      final nameAr = (branch['nameAr'] ?? '').toString().toLowerCase();
+      final address = (branch['address'] ?? '').toString().toLowerCase();
+      return name.contains(searchLower) ||
+          nameAr.contains(searchLower) ||
+          address.contains(searchLower);
+    }).toList();
   }
 
   void _filterBranches(String query) {
     setState(() {
-      if (query.isEmpty) {
-        _filteredBranches = _branches;
-      } else {
-        _filteredBranches = _branches.where((branch) {
-          final name = (branch['name'] ?? '').toString().toLowerCase();
-          final nameAr = (branch['nameAr'] ?? '').toString().toLowerCase();
-          final address = (branch['address'] ?? '').toString().toLowerCase();
-          final searchLower = query.toLowerCase();
-          return name.contains(searchLower) ||
-              nameAr.contains(searchLower) ||
-              address.contains(searchLower);
-        }).toList();
-      }
+      _filteredBranches = _applyBranchFilter(_branches, query.trim());
     });
   }
 
@@ -119,19 +134,28 @@ class _BranchesScreenState extends ConsumerState<BranchesScreen> {
               ),
               const SizedBox(height: 16),
               Expanded(
-                child: _isLoading
-                    ? const Center(child: CircularProgressIndicator())
-                    : _filteredBranches.isEmpty
-                    ? _buildEmptyState()
-                    : ListView.separated(
-                        itemCount: _filteredBranches.length,
-                        separatorBuilder: (context, index) =>
-                            const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          final branch = _filteredBranches[index];
-                          return _buildBranchCard(branch);
-                        },
-                      ),
+                child: AppRefreshIndicator(
+                  onRefresh: () => Future.wait([
+                    _fetchBranches(silent: true),
+                    ref.read(zoneProvider.notifier).fetchZones(),
+                  ]),
+                  child: _isLoading
+                      ? const PullToRefreshStateBox(
+                          child: CircularProgressIndicator(),
+                        )
+                      : _filteredBranches.isEmpty
+                          ? PullToRefreshStateBox(child: _buildEmptyState())
+                          : ListView.separated(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              itemCount: _filteredBranches.length,
+                              separatorBuilder: (context, index) =>
+                                  const SizedBox(height: 12),
+                              itemBuilder: (context, index) {
+                                final branch = _filteredBranches[index];
+                                return _buildBranchCard(branch);
+                              },
+                            ),
+                ),
               ),
             ],
           ),
@@ -1114,7 +1138,10 @@ class _BranchesScreenState extends ConsumerState<BranchesScreen> {
       });
     });
 
-    if (result == true) _fetchBranches();
+    if (result == true) {
+      await _fetchBranches(silent: true);
+      _syncParentVendors();
+    }
   }
 
   Future<void> _confirmDelete(dynamic branch) async {
@@ -1143,7 +1170,8 @@ class _BranchesScreenState extends ConsumerState<BranchesScreen> {
           );
       if (!mounted) return;
       if (result != null) {
-        _fetchBranches();
+        await _fetchBranches(silent: true);
+        _syncParentVendors();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(l10n.common_success_resource_deleted),

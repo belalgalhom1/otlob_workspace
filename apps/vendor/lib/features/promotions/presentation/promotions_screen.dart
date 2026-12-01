@@ -35,6 +35,11 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
   void initState() {
     super.initState();
     _loadUserInfo();
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(promotionProvider.notifier).fetchPromotions();
+      }
+    });
     // Refresh every 30 seconds to catch auto-deactivated promotions
     _refreshTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
       if (mounted) {
@@ -78,7 +83,14 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
       }
     });
 
-    return Column(
+    return AppRefreshIndicator(
+      onRefresh: () => ref.read(promotionProvider.notifier).fetchPromotions(),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Header Section
@@ -321,6 +333,8 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
         ),
         const SizedBox(height: 48),
       ],
+    ),
+      ),
     );
   }
 
@@ -649,8 +663,8 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
     );
 
     if (result != null && context.mounted) {
+      bool success = false;
       try {
-        bool success = false;
         String? id;
 
         if (promotion != null) {
@@ -719,7 +733,6 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
               backgroundColor: AppColors.success,
             ),
           );
-          ref.read(promotionProvider.notifier).fetchPromotions();
         }
       } catch (e) {
         if (context.mounted) {
@@ -730,6 +743,10 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
               backgroundColor: AppColors.error,
             ),
           );
+        }
+      } finally {
+        if (success && mounted) {
+          await ref.read(promotionProvider.notifier).fetchPromotions();
         }
       }
     }
@@ -747,6 +764,7 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
     );
 
     if (result != null && context.mounted) {
+      bool offerSaved = false;
       try {
         final nextVerticalId = result['verticalId']?.toString();
         if (offer != null) {
@@ -773,6 +791,7 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
                   : null;
             }),
           );
+          offerSaved = true;
           // built_value omits null fields on serialization, so send an explicit
           // null PATCH only when clearing an existing business-type placement.
           if (previousVerticalId != null &&
@@ -802,6 +821,7 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
                   : null;
             }),
           );
+          offerSaved = true;
         }
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -812,13 +832,16 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
               backgroundColor: AppColors.success,
             ),
           );
-          ref.read(promotionProvider.notifier).fetchPromotions();
         }
       } catch (e) {
         if (context.mounted) {
           ScaffoldMessenger.of(
             context,
                   ).showSnackBar(SnackBar(content: Text(ErrorUtils.translate(context, e))));
+        }
+      } finally {
+        if (offerSaved && mounted) {
+          await ref.read(promotionProvider.notifier).fetchPromotions();
         }
       }
     }

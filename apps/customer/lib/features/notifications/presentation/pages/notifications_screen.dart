@@ -233,7 +233,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           decoration: BoxDecoration(
             color: !isRead 
                 ? (isDark ? AppColors.primary.withValues(alpha: 0.1) : AppColors.primary.withValues(alpha: 0.05))
-                : (isDark ? const Color(0xFF1E1E1E) : Colors.white),
+                : (isDark ? AppColors.surfaceDark : Colors.white),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: !isRead 

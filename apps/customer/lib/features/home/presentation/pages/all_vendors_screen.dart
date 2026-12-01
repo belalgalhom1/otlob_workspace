@@ -62,7 +62,7 @@ class _AllVendorsScreenState extends ConsumerState<AllVendorsScreen> {
     String title = widget.type == 'all' ? s.allStores : s.stores;
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF121212) : Colors.grey.shade50,
+      backgroundColor: isDark ? AppColors.backgroundDark : Colors.grey.shade50,
       body: Stack(
         children: [
           homeState.when(
@@ -132,7 +132,11 @@ class _AllVendorsScreenState extends ConsumerState<AllVendorsScreen> {
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                      child: _buildSearchBar(s, isDark),
+                      child: _buildSearchBar(
+                        s,
+                        isDark,
+                        categoryVendors: categoryVendors,
+                      ),
                     ),
                   ),
                   if (_searchQuery.isEmpty && verticalOffers.isNotEmpty)
@@ -280,7 +284,7 @@ class _AllVendorsScreenState extends ConsumerState<AllVendorsScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 20, left: 16, right: 16),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+        color: isDark ? AppColors.surfaceDark : Colors.white,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 10, offset: const Offset(0, 4)),
@@ -305,7 +309,7 @@ class _AllVendorsScreenState extends ConsumerState<AllVendorsScreen> {
                     fallbackIcon: Icons.storefront_rounded,
                     fallbackIconSize: 24,
                     backgroundColor: isDark
-                        ? const Color(0xFF282622)
+                        ? AppColors.fieldDark
                         : Colors.grey.shade200,
                     foregroundColor: AppColors.primary,
                   ),
@@ -441,7 +445,7 @@ class _AllVendorsScreenState extends ConsumerState<AllVendorsScreen> {
         width: 150,
         margin: const EdgeInsets.only(right: 14),
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF2A2A2A) : Colors.white,
+          color: isDark ? AppColors.fieldDark : Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: isDark ? Colors.white10 : Colors.grey.shade100),
         ),
@@ -510,7 +514,7 @@ class _AllVendorsScreenState extends ConsumerState<AllVendorsScreen> {
   Widget _buildAppBar(String title, bool isDark) {
     return SliverAppBar(
       pinned: true,
-      backgroundColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+      backgroundColor: isDark ? AppColors.backgroundDark : Colors.white,
       elevation: 0,
       centerTitle: true,
       leading: IconButton(
@@ -524,38 +528,75 @@ class _AllVendorsScreenState extends ConsumerState<AllVendorsScreen> {
     );
   }
 
-  Widget _buildSearchBar(AppStrings s, bool isDark) {
+  Widget _buildSearchBar(
+    AppStrings s,
+    bool isDark, {
+    List<dynamic> categoryVendors = const [],
+  }) {
+    final hints = <String>[s.searchInStores];
+    for (final v in categoryVendors) {
+      if (hints.length >= 4) break;
+      final name = _localizedVendorName(s, v).trim();
+      if (name.isNotEmpty) {
+        hints.add(s.isArabic ? 'ابحث عن $name...' : 'Search for $name...');
+      }
+    }
+    hints.add(
+      s.isArabic ? 'ابحث عن متجر أو منتج...' : 'Search by store or product...',
+    );
+
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF2A2A2A) : Colors.white,
+        color: isDark ? AppColors.fieldDark : Colors.white,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, 4)),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
         ],
       ),
-      child: TextField(
-        controller: _searchController,
-        onChanged: _onSearchChanged,
-        style: TextStyle(
-          color: isDark ? Colors.white : const Color(0xFF11100E),
-          fontSize: 14.5,
-          fontWeight: FontWeight.w600,
-        ),
-        decoration: InputDecoration(
-          filled: false,
-          fillColor: Colors.transparent,
-          hintText: s.searchInStores,
-          hintStyle: TextStyle(
-            color: isDark ? const Color(0xFFE5E2DC) : const Color(0xFF33302B),
-            fontSize: 14.5,
+      child: Stack(
+        alignment: AlignmentDirectional.centerStart,
+        children: [
+          TextField(
+            controller: _searchController,
+            onChanged: _onSearchChanged,
+            style: TextStyle(
+              color: isDark ? Colors.white : const Color(0xFF11100E),
+              fontSize: 14.5,
+              fontWeight: FontWeight.w600,
+            ),
+            decoration: const InputDecoration(
+              filled: false,
+              fillColor: Colors.transparent,
+              prefixIcon: Icon(
+                Icons.search_rounded,
+                color: AppColors.primary,
+                size: 22,
+              ),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 15,
+              ),
+            ),
           ),
-          prefixIcon: const Icon(Icons.search_rounded, color: AppColors.primary, size: 22),
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-        ),
+          TypewriterAnimatedHint(
+            controller: _searchController,
+            hints: hints,
+            padding: const EdgeInsetsDirectional.only(start: 48, end: 16),
+            cursorColor: AppColors.primary,
+            style: TextStyle(
+              color: isDark ? const Color(0xFFE5E2DC) : const Color(0xFF33302B),
+              fontSize: 14.5,
+            ),
+          ),
+        ],
       ),
     );
   }

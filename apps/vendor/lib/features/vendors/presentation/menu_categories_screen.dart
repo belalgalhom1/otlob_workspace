@@ -19,6 +19,7 @@ class MenuCategoriesScreen extends ConsumerStatefulWidget {
   final bool embedded;
   final ValueNotifier<int>? addTrigger;
   final ValueChanged<int>? onCountChanged;
+  final VoidCallback? onCategoriesMutated;
 
   const MenuCategoriesScreen({
     super.key,
@@ -28,6 +29,7 @@ class MenuCategoriesScreen extends ConsumerStatefulWidget {
     this.embedded = false,
     this.addTrigger,
     this.onCountChanged,
+    this.onCategoriesMutated,
   });
 
   @override
@@ -71,8 +73,20 @@ class _MenuCategoriesScreenState extends ConsumerState<MenuCategoriesScreen> {
     }
   }
 
-  Future<void> _fetchCategories() async {
-    setState(() => _isLoading = true);
+  List<dynamic> _applyCategoryFilter(List<dynamic> source, String query) {
+    if (query.isEmpty) return source;
+    final searchLower = query.toLowerCase();
+    return source.where((cat) {
+      final name = (cat['name'] ?? '').toString().toLowerCase();
+      final nameAr = (cat['nameAr'] ?? '').toString().toLowerCase();
+      return name.contains(searchLower) || nameAr.contains(searchLower);
+    }).toList();
+  }
+
+  Future<void> _fetchCategories({bool silent = false}) async {
+    if (!silent || _categories.isEmpty) {
+      setState(() => _isLoading = true);
+    }
     try {
       final results = await Future.wait([
         ref.read(adminVendorsRepositoryProvider).getMenuCategories(widget.vendorId),
@@ -91,9 +105,10 @@ class _MenuCategoriesScreenState extends ConsumerState<MenuCategoriesScreen> {
               ? List<dynamic>.from(categoriesRaw['data'] as List)
               : const <dynamic>[]);
       if (mounted) {
+        final query = _searchController.text.trim();
         setState(() {
           _categories = categoriesList;
-          _filteredCategories = _categories;
+          _filteredCategories = _applyCategoryFilter(categoriesList, query);
           _branches = branchesList;
           _isLoading = false;
         });
@@ -106,16 +121,7 @@ class _MenuCategoriesScreenState extends ConsumerState<MenuCategoriesScreen> {
 
   void _filterCategories(String query) {
     setState(() {
-      if (query.isEmpty) {
-        _filteredCategories = _categories;
-      } else {
-        _filteredCategories = _categories.where((cat) {
-          final name = (cat['name'] ?? '').toString().toLowerCase();
-          final nameAr = (cat['nameAr'] ?? '').toString().toLowerCase();
-          final searchLower = query.toLowerCase();
-          return name.contains(searchLower) || nameAr.contains(searchLower);
-        }).toList();
-      }
+      _filteredCategories = _applyCategoryFilter(_categories, query.trim());
     });
   }
 
@@ -211,19 +217,25 @@ class _MenuCategoriesScreenState extends ConsumerState<MenuCategoriesScreen> {
 
           // List Content
           Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _filteredCategories.isEmpty
-                ? _buildEmptyState()
-                : ListView.separated(
-                    itemCount: _filteredCategories.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final category = _filteredCategories[index];
-                      return _buildCategoryCard(category);
-                    },
-                  ),
+            child: AppRefreshIndicator(
+              onRefresh: () => _fetchCategories(silent: true),
+              child: _isLoading
+                  ? const PullToRefreshStateBox(
+                      child: CircularProgressIndicator(),
+                    )
+                  : _filteredCategories.isEmpty
+                      ? PullToRefreshStateBox(child: _buildEmptyState())
+                      : ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          itemCount: _filteredCategories.length,
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(height: 12),
+                          itemBuilder: (context, index) {
+                            final category = _filteredCategories[index];
+                            return _buildCategoryCard(category);
+                          },
+                        ),
+            ),
           ),
         ],
       ),
@@ -832,40 +844,51 @@ class _MenuCategoriesScreenState extends ConsumerState<MenuCategoriesScreen> {
                     }
                   }
 
-                  if (success && selectedIcon != null) {
-                    if (!isEdit && categoryId == null) {
-                      final categoriesRaw = await ref
-                          .read(adminVendorsRepositoryProvider)
-                          .getMenuCategories(widget.vendorId);
-                      final List<dynamic> categoriesList = categoriesRaw is List
-                          ? categoriesRaw
-                          : (categoriesRaw is Map &&
-                                  categoriesRaw['data'] is List
-                              ? categoriesRaw['data'] as List
-                              : const []);
-                      final newCat = categoriesList.firstWhere(
-                        (c) =>
-                            c is Map && c['name'] == nameController.text.trim(),
-                        orElse: () => null,
-                      );
-                      if (newCat != null && newCat is Map) {
-                        categoryId = newCat['id']?.toString();
-                      }
-                    }
-
-                    if (categoryId != null) {
-                      final iconBytes = selectedIconBytes ??
-                          await selectedIcon!.readAsBytes();
-
-                      await ref
-                          .read(adminVendorsRepositoryProvider)
-                          .uploadMenuCategoryIcon(
-                            widget.vendorId,
-                            categoryId,
-                            iconBytes.toList(),
-                            selectedIcon!.name,
-                            isAdmin: widget.isAdmin,
+                  if (success) {
+                    widget.onCategoriesMutated?.call();
+                    if (selectedIcon != null) {
+                      try {
+                        if (!isEdit && categoryId == null) {
+                          final categoriesRaw = await ref
+                              .read(adminVendorsRepositoryProvider)
+                              .getMenuCategories(widget.vendorId);
+                          final List<dynamic> categoriesList =
+                              categoriesRaw is List
+                                  ? categoriesRaw
+                                  : (categoriesRaw is Map &&
+                                          categoriesRaw['data'] is List
+                                      ? categoriesRaw['data'] as List
+                                      : const []);
+                          final newCat = categoriesList.firstWhere(
+                            (c) =>
+                                c is Map &&
+                                c['name'] == nameController.text.trim(),
+                            orElse: () => null,
                           );
+                          if (newCat != null && newCat is Map) {
+                            categoryId = newCat['id']?.toString();
+                          }
+                        }
+
+                        if (categoryId != null) {
+                          final iconBytes = selectedIconBytes ??
+                              await selectedIcon!.readAsBytes();
+
+                          await ref
+                              .read(adminVendorsRepositoryProvider)
+                              .uploadMenuCategoryIcon(
+                                widget.vendorId,
+                                categoryId,
+                                iconBytes.toList(),
+                                selectedIcon!.name,
+                                isAdmin: widget.isAdmin,
+                              );
+                        }
+                      } catch (_) {
+                        // Category already saved on backend — refresh list anyway.
+                        await _fetchCategories(silent: true);
+                        rethrow;
+                      }
                     }
                   }
 
@@ -906,7 +929,10 @@ class _MenuCategoriesScreenState extends ConsumerState<MenuCategoriesScreen> {
       });
     });
 
-    if (result == true) _fetchCategories();
+    if (result == true) {
+      await _fetchCategories(silent: true);
+      widget.onCategoriesMutated?.call();
+    }
   }
 
   Future<void> _confirmDelete(dynamic category) async {
@@ -935,7 +961,8 @@ class _MenuCategoriesScreenState extends ConsumerState<MenuCategoriesScreen> {
             isAdmin: widget.isAdmin,
           );
       if (response != null && mounted) {
-        _fetchCategories();
+        await _fetchCategories(silent: true);
+        widget.onCategoriesMutated?.call();
         messenger.showSnackBar(
           SnackBar(
             content: Text(l10n.common_success_resource_deleted),

@@ -212,16 +212,24 @@ class _AllDriversStatisticsScreenState
           ),
           Divider(height: 1, color: borderColor),
           Expanded(
-            child: async.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => _ErrorState(
-                message: ErrorUtils.translate(context, error),
-                isArabic: _isArabic,
-                onRetry: () => ref.invalidate(
-                  allManagedDriversStatsProvider(_query),
+            child: AppRefreshIndicator(
+              onRefresh: () =>
+                  ref.refresh(allManagedDriversStatsProvider(_query).future),
+              child: async.when(
+                loading: () => const PullToRefreshStateBox(
+                  child: Center(child: CircularProgressIndicator()),
                 ),
+                error: (error, _) => PullToRefreshStateBox(
+                  child: _ErrorState(
+                    message: ErrorUtils.translate(context, error),
+                    isArabic: _isArabic,
+                    onRetry: () => ref.invalidate(
+                      allManagedDriversStatsProvider(_query),
+                    ),
+                  ),
+                ),
+                data: (data) => _buildData(context, data, isDark, textColor),
               ),
-              data: (data) => _buildData(context, data, isDark, textColor),
             ),
           ),
         ],
@@ -246,26 +254,28 @@ class _AllDriversStatisticsScreenState
         : <Map<String, dynamic>>[];
 
     if (drivers.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              LucideIcons.users,
-              size: 52,
-              color: textColor.withValues(alpha: 0.15),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _isArabic
-                  ? 'لا توجد بيانات سائقين في هذه الفترة'
-                  : 'No driver data for this period',
-              style: TextStyle(
-                color: textColor.withValues(alpha: 0.45),
-                fontSize: 15,
+      return PullToRefreshStateBox(
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                LucideIcons.users,
+                size: 52,
+                color: textColor.withValues(alpha: 0.15),
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              Text(
+                _isArabic
+                    ? 'لا توجد بيانات سائقين في هذه الفترة'
+                    : 'No driver data for this period',
+                style: TextStyle(
+                  color: textColor.withValues(alpha: 0.45),
+                  fontSize: 15,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -283,12 +293,9 @@ class _AllDriversStatisticsScreenState
     final earnings = StatisticsFormat.numOf(totals['totalEarnings']);
     final onlineHours = StatisticsFormat.numOf(totals['onlineHours']);
 
-    return RefreshIndicator(
-      onRefresh: () async => ref.invalidate(
-        allManagedDriversStatsProvider(_query),
-      ),
-      child: ListView(
-        padding: const EdgeInsets.all(16),
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
         children: [
           _SummaryCard(
             isArabic: _isArabic,
@@ -370,7 +377,6 @@ class _AllDriversStatisticsScreenState
             ),
           const SizedBox(height: 12),
         ],
-      ),
     );
   }
 
@@ -414,6 +420,8 @@ class _AllDriversStatisticsScreenState
       final onlineHours = StatisticsFormat.numOf(totals['onlineHours']);
 
       final isArabic = _isArabic;
+      final currency = isArabic ? 'ج.م' : 'EGP';
+      final hoursUnit = isArabic ? 'ساعة' : 'h';
 
       // Section 1: Fleet Totals Summary
       final s1Headers = [
@@ -423,7 +431,7 @@ class _AllDriversStatisticsScreenState
       final s1Rows = [
         [
           isArabic ? 'إجمالي أرباح الفريق' : 'Total Fleet Earnings',
-          '${earnings.toStringAsFixed(2)} EGP',
+          '${earnings.toStringAsFixed(2)} $currency',
         ],
         [
           isArabic ? 'إجمالي الطلبات' : 'Total Orders',
@@ -439,7 +447,7 @@ class _AllDriversStatisticsScreenState
         ],
         [
           isArabic ? 'إجمالي ساعات العمل' : 'Total Online Hours',
-          '${onlineHours.toStringAsFixed(1)} h',
+          '${onlineHours.toStringAsFixed(1)} $hoursUnit',
         ],
         [
           isArabic ? 'متوسط نسبة القبول' : 'Overall Acceptance Rate',
@@ -520,11 +528,11 @@ class _AllDriversStatisticsScreenState
           name,
           phone.isNotEmpty ? phone : '-',
           translateDriverStatus(status),
-          '${dEarnings.toStringAsFixed(2)} EGP',
+          '${dEarnings.toStringAsFixed(2)} $currency',
           '$dOrders',
           '$dCompleted',
           '$dCancelled',
-          '${dHours.toStringAsFixed(1)} h',
+          '${dHours.toStringAsFixed(1)} $hoursUnit',
           '$dAcceptance%',
         ]);
       }

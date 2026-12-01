@@ -34,8 +34,10 @@ class _FakeAdminOrdersNotifier extends OrdersNotifier {
   );
 
   @override
-  Future<void> fetchOrders({Map<String, dynamic> params = const {}}) async {
-    state = AsyncValue.data(OrdersStateData(_orders, _orders.length, params));
+  Future<void> fetchOrders({Map<String, dynamic>? params}) async {
+    state = AsyncValue.data(
+      OrdersStateData(_orders, _orders.length, params ?? const {}),
+    );
   }
 }
 

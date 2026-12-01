@@ -1,5 +1,7 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:vendor/core/providers.dart';
+import 'package:vendor/features/driver_breaks/presentation/driver_breaks_providers.dart';
+import 'package:vendor/features/vendors/presentation/vendor_members_provider.dart';
 import 'package:data/data.dart';
 import 'package:api/api.dart';
 import 'package:core/core.dart';
@@ -21,6 +23,10 @@ class UsersStateData {
 
 @Riverpod(keepAlive: true)
 class UserNotifier extends _$UserNotifier {
+  String? _lastSearch;
+  String? _lastRole;
+  bool? _lastIsBanned;
+
   @override
   AsyncValue<UsersStateData> build() {
     return const AsyncValue.loading();
@@ -37,6 +43,9 @@ class UserNotifier extends _$UserNotifier {
     if (isInitialLoad) {
       state = const AsyncValue.loading();
     }
+    _lastSearch = search;
+    _lastRole = role;
+    _lastIsBanned = isBanned;
     try {
       final repository = ref.read(adminUsersRepositoryProvider);
       final result = await repository.getUsers(
@@ -58,6 +67,36 @@ class UserNotifier extends _$UserNotifier {
       if (isInitialLoad) {
         state = AsyncValue.error(ApiErrorMapper.fromError(e), st);
       }
+    }
+  }
+
+  Future<void> refreshCurrent({int? page}) {
+    return fetchUsers(
+      page: page ?? state.value?.page ?? 1,
+      limit: state.value?.limit ?? 20,
+      search: _lastSearch,
+      role: _lastRole,
+      isBanned: _lastIsBanned,
+    );
+  }
+
+  void _invalidateLinkedProviders({
+    String? role,
+    String? vendorId,
+    String? oldVendorId,
+  }) {
+    if (vendorId != null && vendorId.isNotEmpty) {
+      ref.invalidate(vendorMembersProvider(vendorId));
+      ref.invalidate(vendorMembershipsProvider);
+    }
+    if (oldVendorId != null &&
+        oldVendorId.isNotEmpty &&
+        oldVendorId != vendorId) {
+      ref.invalidate(vendorMembersProvider(oldVendorId));
+      ref.invalidate(vendorMembershipsProvider);
+    }
+    if (role == null || role.toUpperCase() == 'DRIVER') {
+      ref.invalidate(driverBreakSearchProvider);
     }
   }
 
@@ -103,27 +142,31 @@ class UserNotifier extends _$UserNotifier {
                 (result['user'] is Map ? result['user']['id'] : null))
             : null)
         ?.toString();
-    if (userIdStr != null &&
-        userIdStr.isNotEmpty &&
-        (title != null || titleAr != null || permissions != null)) {
-      await repository.updateUser(
-        userIdStr,
-        AdminUpdateUserDto((b) {
-          if (title != null) b.title = title;
-          if (titleAr != null) b.titleAr = titleAr;
-          if (permissions != null) {
-            b.permissions.replace(
-              permissions.map((e) => AdminUpdateUserDtoPermissionsEnum.valueOf(e)),
-            );
-          }
-        }),
+    try {
+      if (userIdStr != null &&
+          userIdStr.isNotEmpty &&
+          (title != null || titleAr != null || permissions != null)) {
+        await repository.updateUser(
+          userIdStr,
+          AdminUpdateUserDto((b) {
+            if (title != null) b.title = title;
+            if (titleAr != null) b.titleAr = titleAr;
+            if (permissions != null) {
+              b.permissions.replace(
+                permissions
+                    .map((e) => AdminUpdateUserDtoPermissionsEnum.valueOf(e)),
+              );
+            }
+          }),
+        );
+      }
+    } finally {
+      _invalidateLinkedProviders(
+        role: normalizedRole,
+        vendorId: trimmedVendorId,
       );
+      await refreshCurrent(page: 1);
     }
-
-    await fetchUsers(
-      page: state.value?.page ?? 1,
-      limit: state.value?.limit ?? 20,
-    );
   }
 
   Future<void> updateUser({
@@ -159,38 +202,32 @@ class UserNotifier extends _$UserNotifier {
     );
     if (result == null) throw Exception('user.error.update_failed');
 
-    await fetchUsers(
-      page: state.value?.page ?? 1,
-      limit: state.value?.limit ?? 20,
+    _invalidateLinkedProviders(
+      role: role,
+      vendorId: vendorId,
+      oldVendorId: oldVendorId,
     );
+    await refreshCurrent();
   }
 
   Future<void> deleteUser(String id) async {
     final repository = ref.read(adminUsersRepositoryProvider);
     final result = await repository.deleteUser(id);
     if (result == null) throw Exception('user.error.delete_failed');
-    await fetchUsers(
-      page: state.value?.page ?? 1,
-      limit: state.value?.limit ?? 20,
-    );
+    _invalidateLinkedProviders();
+    await refreshCurrent();
   }
 
   Future<void> banUser(String id, {String? reason}) async {
     final repository = ref.read(adminUsersRepositoryProvider);
     await repository.banUser(id, reason ?? 'No reason provided');
-    await fetchUsers(
-      page: state.value?.page ?? 1,
-      limit: state.value?.limit ?? 20,
-    );
+    await refreshCurrent();
   }
 
   Future<void> unbanUser(String id) async {
     final repository = ref.read(adminUsersRepositoryProvider);
     await repository.unbanUser(id);
-    await fetchUsers(
-      page: state.value?.page ?? 1,
-      limit: state.value?.limit ?? 20,
-    );
+    await refreshCurrent();
   }
 }
 

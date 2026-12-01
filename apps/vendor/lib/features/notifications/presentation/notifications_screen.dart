@@ -66,70 +66,74 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             ),
         ],
       ),
-      body: RefreshIndicator(
-        color: AppColors.primary,
-        onRefresh: () async {
-          await ref.read(notificationsProvider.notifier).refresh();
-        },
+      body: AppRefreshIndicator(
+        onRefresh: () => ref.read(notificationsProvider.notifier).refresh(),
         child: state.isLoading && state.notifications.isEmpty
-            ? const Center(child: CircularProgressIndicator())
+            ? const PullToRefreshStateBox(
+                child: Center(child: CircularProgressIndicator()),
+              )
             : state.error != null && state.notifications.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(LucideIcons.alertCircle, size: 48, color: AppColors.error),
-                        const SizedBox(height: 16),
-                        Text(
-                          ErrorUtils.translate(context, state.error),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(),
+            ? PullToRefreshStateBox(
+                child: Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(LucideIcons.alertCircle, size: 48, color: AppColors.error),
+                      const SizedBox(height: 16),
+                      Text(
+                        ErrorUtils.translate(context, state.error),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(),
+                      ),
+                      const SizedBox(height: 16),
+                      ElevatedButton(
+                        onPressed: () => ref.read(notificationsProvider.notifier).refresh(),
+                        child: Text(l10n.retry),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : state.notifications.isEmpty
+            ? PullToRefreshStateBox(
+                child: Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(28),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.08),
+                          shape: BoxShape.circle,
                         ),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: () => ref.read(notificationsProvider.notifier).refresh(),
-                          child: Text(l10n.retry),
+                        child: Icon(
+                          LucideIcons.bellRing,
+                          size: 48,
+                          color: AppColors.primary.withValues(alpha: 0.7),
                         ),
-                      ],
-                    ),
-                  )
-                : state.notifications.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(28),
-                              decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.08),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                LucideIcons.bellRing,
-                                size: 48,
-                                color: AppColors.primary.withValues(alpha: 0.7),
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            Text(
-                              l10n.noNotificationsYet,
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: Theme.of(context).colorScheme.onSurface,
-                              ),
-                            ),
-                          ],
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        l10n.noNotificationsYet,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
-                      )
-                    : ListView.builder(
-                        controller: _scrollController,
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          8,
-                          16,
-                          16 + MediaQuery.paddingOf(context).bottom,
-                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : ListView.builder(
+                controller: _scrollController,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  8,
+                  16,
+                  16 + MediaQuery.paddingOf(context).bottom,
+                ),
                         itemCount: state.notifications.length + (state.hasMore ? 1 : 0),
                         itemBuilder: (context, index) {
                           if (index == state.notifications.length) {

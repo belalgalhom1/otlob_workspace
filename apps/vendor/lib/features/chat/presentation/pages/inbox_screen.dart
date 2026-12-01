@@ -60,78 +60,95 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     }
   }
 
+  Future<void> _onRefresh() => Future.wait([
+        ref.read(sharedInboxProvider.notifier).refresh(),
+        ref.read(inboxCountsProvider.notifier).refresh(),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     return Consumer(
       builder: (context, ref, child) {
         final state = ref.watch(sharedInboxProvider);
-        
+
+        Widget body;
         if (state.isLoading && state.conversations.isEmpty) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        
-        if (state.error != null && state.conversations.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(
-                  LucideIcons.alertCircle,
-                  size: 48,
-                  color: AppColors.error,
-                ),
-                const SizedBox(height: 16),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: Text(
-                    ErrorUtils.translate(context, state.error),
-                    textAlign: TextAlign.center,
+          body = const PullToRefreshStateBox(
+            child: Center(child: CircularProgressIndicator()),
+          );
+        } else if (state.error != null && state.conversations.isEmpty) {
+          body = PullToRefreshStateBox(
+            child: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    LucideIcons.alertCircle,
+                    size: 48,
+                    color: AppColors.error,
                   ),
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton.icon(
-                  onPressed: () =>
-                      ref.read(sharedInboxProvider.notifier).refresh(),
-                  icon: const Icon(LucideIcons.refreshCw, size: 16),
-                  label: Text(AppLocalizations.of(context)!.retry),
-                ),
-              ],
+                  const SizedBox(height: 16),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 32),
+                    child: Text(
+                      ErrorUtils.translate(context, state.error),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton.icon(
+                    onPressed: _onRefresh,
+                    icon: const Icon(LucideIcons.refreshCw, size: 16),
+                    label: Text(AppLocalizations.of(context)!.retry),
+                  ),
+                ],
+              ),
             ),
           );
+        } else {
+          final conversations = state.conversations
+              .where((c) {
+                if (c['type'] == 'SUPPORT') return false;
+                if (_currentUserId == null) return true;
+                final participants = c['participants'] as List? ?? [];
+
+                // If the current user is a participant, show it
+                if (participants.any((p) => p['userId'] == _currentUserId)) {
+                  return true;
+                }
+
+                // If they are not a participant, only show it if NO OTHER vendor member has claimed it
+                final hasOtherVendorMember = participants.any((p) {
+                  final user = p['user'];
+                  if (user == null) return false;
+                  final roles = user['roles'] as List? ?? [];
+                  return roles.contains('VENDOR_MEMBER') ||
+                      roles.contains('ADMIN') ||
+                      roles.contains('SUPER_ADMIN');
+                });
+
+                return !hasOtherVendorMember;
+              })
+              .toList();
+
+          if (conversations.isEmpty) {
+            body = PullToRefreshStateBox(child: _buildEmptyState());
+          } else {
+            body = ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              itemCount: conversations.length,
+              itemBuilder: (context, index) {
+                final conversation = conversations[index];
+                return _buildConversationTile(conversation);
+              },
+            );
+          }
         }
 
-        final conversations = state.conversations
-            .where((c) {
-              if (c['type'] == 'SUPPORT') return false;
-              if (_currentUserId == null) return true;
-              final participants = c['participants'] as List? ?? [];
-              
-              // If the current user is a participant, show it
-              if (participants.any((p) => p['userId'] == _currentUserId)) return true;
-              
-              // If they are not a participant, only show it if NO OTHER vendor member has claimed it
-              final hasOtherVendorMember = participants.any((p) {
-                final user = p['user'];
-                if (user == null) return false;
-                final roles = user['roles'] as List? ?? [];
-                return roles.contains('VENDOR_MEMBER') || roles.contains('ADMIN') || roles.contains('SUPER_ADMIN');
-              });
-              
-              return !hasOtherVendorMember;
-            })
-            .toList();
-            
-        if (conversations.isEmpty) {
-          return _buildEmptyState();
-        }
-        
-        return ListView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          itemCount: conversations.length,
-          itemBuilder: (context, index) {
-            final conversation = conversations[index];
-            return _buildConversationTile(conversation);
-          },
+        return AppRefreshIndicator(
+          onRefresh: _onRefresh,
+          child: body,
         );
       },
     );

@@ -134,7 +134,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                 child: Text(
                   message,
                   style: SpecialDeliveryTokens.text(
-                    size: 11.5,
+                    size: 13,
                     weight: FontWeight.w700,
                     color: palette.textPrimary,
                   ),
@@ -787,7 +787,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: SpecialDeliveryTokens.text(
-                size: 15,
+                size: 17,
                 weight: FontWeight.w900,
                 color: palette.textPrimary,
               ),
@@ -872,13 +872,13 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
           bottom: -20,
           child: ColoredBox(
             color: palette.isDark
-                ? const Color(0xFF171612)
+                ? palette.surface
                 : const Color(0xFFEAE7DF),
             child: FlutterMap(
               mapController: _previewMapController,
               options: MapOptions(
                 backgroundColor: palette.isDark
-                    ? const Color(0xFF171612)
+                    ? palette.surface
                     : const Color(0xFFEAE7DF),
                 initialCenter: initialCenter,
                 initialZoom: 14.0,
@@ -1034,7 +1034,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: SpecialDeliveryTokens.text(
-                              size: 10,
+                              size: 12,
                               weight: FontWeight.w700,
                               color: Colors.white,
                               height: 1.15,
@@ -1113,7 +1113,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
         child: Container(
-          height: isCompact ? 36 : 40,
+          height: isCompact ? 38 : 42,
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
             color: palette.surface.withValues(alpha: palette.isDark ? 0.88 : 0.92),
@@ -1179,7 +1179,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: SpecialDeliveryTokens.text(
-              size: 12,
+              size: 14,
               weight: isSelected ? FontWeight.w900 : FontWeight.w800,
               color: isSelected
                   ? SpecialDeliveryTokens.darkOnGold
@@ -1359,7 +1359,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                   maxLines: isCompact ? 2 : 3,
                   overflow: TextOverflow.ellipsis,
                   style: SpecialDeliveryTokens.text(
-                    size: 10,
+                    size: 12,
                     weight: FontWeight.w600,
                     color: palette.textPrimary,
                     height: 1.3,
@@ -1374,7 +1374,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                     child: Text(
                       s.readLess,
                       style: SpecialDeliveryTokens.text(
-                        size: 9.5,
+                        size: 11.5,
                         weight: FontWeight.w800,
                         color: palette.goldText,
                         decoration: TextDecoration.underline,
@@ -1393,7 +1393,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: SpecialDeliveryTokens.text(
-                      size: 10,
+                      size: 12,
                       weight: FontWeight.w600,
                       color: palette.textPrimary,
                       height: 1.2,
@@ -1407,7 +1407,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                   child: Text(
                     s.readMore,
                     style: SpecialDeliveryTokens.text(
-                      size: 9.5,
+                      size: 11.5,
                       weight: FontWeight.w800,
                       color: palette.goldText,
                       decoration: TextDecoration.underline,
@@ -1432,8 +1432,8 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
     bool isUltraCompact = false,
   }) {
     final rowGap = isUltraCompact ? 5.0 : (isCompact ? 6.0 : 8.0);
-    final locHeight = isUltraCompact ? 36.0 : (isCompact ? 38.0 : 40.0);
-    final fieldHeight = isUltraCompact ? 32.0 : (isCompact ? 34.0 : 36.0);
+    final locHeight = isUltraCompact ? 38.0 : (isCompact ? 42.0 : 44.0);
+    final fieldHeight = isUltraCompact ? 34.0 : (isCompact ? 36.0 : 38.0);
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
@@ -1558,7 +1558,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
     required IconData icon,
     required bool isAr,
     required SpecialDeliveryPalette palette,
-    double height = 40,
+    double height = 44,
   }) {
     return Stack(
       clipBehavior: Clip.none,
@@ -1595,7 +1595,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: SpecialDeliveryTokens.text(
-                            size: 8.0,
+                            size: 10,
                             weight: FontWeight.w800,
                             color: isPickup
                                 ? palette.goldText
@@ -1610,7 +1610,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: SpecialDeliveryTokens.text(
-                          size: 10.5,
+                          size: 12.5,
                           weight: hasLocation
                               ? FontWeight.w800
                               : FontWeight.w600,
@@ -1626,7 +1626,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                 const SizedBox(width: 4),
                 Icon(
                   icon,
-                  size: 15,
+                  size: 16,
                   color: isPickup
                       ? palette.goldText
                       : (hasLocation
@@ -1673,7 +1673,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
     required TextEditingController controller,
     required String hint,
     required SpecialDeliveryPalette palette,
-    double height = 36,
+    double height = 38,
   }) {
     return SizedBox(
       height: height,
@@ -1683,7 +1683,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
         textAlignVertical: TextAlignVertical.center,
         cursorColor: SpecialDeliveryTokens.gold,
         style: SpecialDeliveryTokens.text(
-          size: 11,
+          size: 13,
           weight: FontWeight.w600,
           color: palette.textPrimary,
           height: 1.2,
@@ -1692,7 +1692,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
           isDense: true,
           hintText: hint,
           hintStyle: SpecialDeliveryTokens.text(
-            size: 10.5,
+            size: 12,
             weight: FontWeight.w500,
             color: palette.textMuted,
             height: 1.2,
@@ -1701,7 +1701,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
           fillColor: palette.inputBg,
           contentPadding: EdgeInsets.symmetric(
             horizontal: 10,
-            vertical: height < 35 ? 6 : 9,
+            vertical: height < 37 ? 6 : 8,
           ),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
@@ -1727,7 +1727,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
     bool isAr,
     bool isRide,
     SpecialDeliveryPalette palette, {
-    double height = 36,
+    double height = 38,
   }) {
     Widget chip({
       required String value,
@@ -1761,7 +1761,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
               children: [
                 Icon(
                   icon,
-                  size: 14,
+                  size: 15,
                   color: selected ? palette.goldText : palette.textMuted,
                 ),
                 const SizedBox(width: 4),
@@ -1773,7 +1773,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                       maxLines: 1,
                       softWrap: false,
                       style: SpecialDeliveryTokens.text(
-                        size: 11,
+                        size: 13,
                         weight: selected ? FontWeight.w800 : FontWeight.w700,
                         color: selected ? palette.textPrimary : palette.textMuted,
                         height: 1.15,
@@ -1848,7 +1848,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
     final activeSelection = enabledVehicles.contains(_selectedVehicle)
         ? _selectedVehicle
         : (enabledVehicles.isNotEmpty ? enabledVehicles.first : '');
-    final boxSize = isUltraCompact ? 50.0 : (isCompact ? 56.0 : 64.0);
+    final boxSize = isUltraCompact ? 46.0 : (isCompact ? 54.0 : 60.0);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1862,7 +1862,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
             Text(
               s.vehicleType,
               style: SpecialDeliveryTokens.text(
-                size: 11.5,
+                size: 13.5,
                 weight: FontWeight.w900,
                 color: palette.textPrimary,
                 height: 1.15,
@@ -1881,14 +1881,14 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                   children: [
                     Icon(
                       Icons.route_rounded,
-                      size: 11,
+                      size: 12,
                       color: palette.goldText,
                     ),
                     const SizedBox(width: 3),
                     Text(
                       '${distanceKm.toStringAsFixed(1)} ${isAr ? 'كم' : 'km'}',
                       style: SpecialDeliveryTokens.numeric(
-                        size: 9.5,
+                        size: 11.5,
                         weight: FontWeight.w800,
                         color: palette.goldText,
                         height: 1.1,
@@ -1977,7 +1977,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                         ? 'لا توجد مركبات متاحة لهذه الخدمة حالياً'
                         : 'No vehicles are currently available for this service',
                     style: SpecialDeliveryTokens.text(
-                      size: 11,
+                      size: 13,
                       color: palette.textMuted,
                     ),
                   ),
@@ -2051,7 +2051,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
     required String? customIconUrl,
     required bool isSelected,
     required SpecialDeliveryPalette palette,
-    double boxSize = 64,
+    double boxSize = 60,
     bool isCompact = false,
   }) {
     final hasImage = customIconUrl != null && customIconUrl.isNotEmpty;
@@ -2200,7 +2200,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: SpecialDeliveryTokens.text(
-                size: 10,
+                size: 12,
                 weight: isSelected ? FontWeight.w900 : FontWeight.w700,
                 color: isSelected ? palette.goldText : palette.textPrimary,
                 height: 1.12,
@@ -2287,7 +2287,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                   children: [
                     const Icon(
                       Icons.stars_rounded,
-                      size: 13,
+                      size: 15,
                       color: SpecialDeliveryTokens.gold,
                     ),
                     const SizedBox(width: 4),
@@ -2296,7 +2296,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                           ? 'استخدام ${coinState.currentBalance} عملة'
                           : 'Use ${coinState.currentBalance} Coins',
                       style: SpecialDeliveryTokens.text(
-                        size: 10,
+                        size: 12,
                         weight: FontWeight.w700,
                         color: palette.textMuted,
                       ),
@@ -2341,7 +2341,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: SpecialDeliveryTokens.text(
-                size: 9,
+                size: 11,
                 weight: FontWeight.w700,
                 color: palette.goldText,
               ),
@@ -2364,7 +2364,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
         Text(
           label,
           style: SpecialDeliveryTokens.text(
-            size: 9.5,
+            size: 11.5,
             weight: FontWeight.w600,
             color: palette.textMuted,
           ),
@@ -2373,7 +2373,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
         Text(
           value,
           style: SpecialDeliveryTokens.numeric(
-            size: 9.5,
+            size: 11.5,
             weight: FontWeight.w800,
             color: valueColor ?? palette.textPrimary,
           ),
@@ -2450,7 +2450,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: SpecialDeliveryTokens.text(
-                        size: 9,
+                        size: 11,
                         weight: _estimateFailed
                             ? FontWeight.w800
                             : FontWeight.w700,
@@ -2483,7 +2483,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                               : '—',
                           maxLines: 1,
                           style: SpecialDeliveryTokens.numeric(
-                            size: 17,
+                            size: 19,
                             weight: FontWeight.w900,
                             color: estGrandTotal != null
                                 ? palette.goldText
@@ -2507,7 +2507,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                 onTap: isSubmitEnabled ? _submitOrder : null,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 220),
-                  height: isUltraCompact ? 40 : 44,
+                  height: isUltraCompact ? 42 : 46,
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   decoration: BoxDecoration(
                     color: isSubmitEnabled
@@ -2541,7 +2541,7 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: SpecialDeliveryTokens.text(
-                            size: 13,
+                            size: 15,
                             weight: FontWeight.w900,
                             color: isSubmitEnabled
                                 ? SpecialDeliveryTokens.darkOnGold

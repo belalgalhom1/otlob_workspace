@@ -338,137 +338,148 @@ class _LegalDocumentsScreenState extends ConsumerState<LegalDocumentsScreen>
           orElse: () => null,
         );
 
+    Future<void> onRefresh() =>
+        ref.read(legalDocumentsProvider.notifier).fetchAllDocuments();
+
     if (docs.isEmpty) {
-      return SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-        child: Center(
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 480),
-            padding: const EdgeInsets.all(AppSpacing.xl),
-          decoration: BoxDecoration(
-            color: isDark ? theme.colorScheme.surface : Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: theme.dividerColor.withValues(alpha: 0.1),
+      return AppRefreshIndicator(
+        onRefresh: onRefresh,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+          child: Center(
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 480),
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              decoration: BoxDecoration(
+                color: isDark ? theme.colorScheme.surface : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: theme.dividerColor.withValues(alpha: 0.1),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.02),
+                    blurRadius: 10,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Center(
+                      child: Icon(
+                        LucideIcons.fileQuestion,
+                        size: 32,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    isArabic
+                        ? 'لا توجد وثائق مسجلة حالياً'
+                        : 'No documents recorded yet',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    isArabic
+                        ? 'اضغط على "إصدار جديد" لإنشاء مسودة وتجهيزها للنشر'
+                        : 'Click "New Version Draft" to create a document version and prepare it for release',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    textAlign: TextAlign.center,
+                    softWrap: true,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  ElevatedButton.icon(
+                    onPressed: () => _openCreateDialog(context),
+                    icon: const Icon(LucideIcons.plus, size: 16),
+                    label: Text(
+                      isArabic ? 'إنشاء مسودة جديدة' : 'Create First Draft',
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: AppColors.onPrimary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.lg,
+                        vertical: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.02),
-                blurRadius: 10,
-                offset: const Offset(0, 2),
-              ),
-            ],
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: const Center(
-                  child: Icon(
-                    LucideIcons.fileQuestion,
-                    size: 32,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                isArabic
-                    ? 'لا توجد وثائق مسجلة حالياً'
-                    : 'No documents recorded yet',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                isArabic
-                    ? 'اضغط على "إصدار جديد" لإنشاء مسودة وتجهيزها للنشر'
-                    : 'Click "New Version Draft" to create a document version and prepare it for release',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                textAlign: TextAlign.center,
-                softWrap: true,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              ElevatedButton.icon(
-                onPressed: () => _openCreateDialog(context),
-                icon: const Icon(LucideIcons.plus, size: 16),
-                label: Text(
-                  isArabic ? 'إنشاء مسودة جديدة' : 'Create First Draft',
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.onPrimary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg,
-                    vertical: 12,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
         ),
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
-      children: [
-        // Summary Card of Active Document
-        if (activeDoc != null) ...[
-          _buildActiveDocumentBanner(context, activeDoc, isArabic),
-          const SizedBox(height: AppSpacing.lg),
-        ],
-
-        // Section Title: Version History
-        Row(
-          children: [
-            Flexible(
-              child: Text(
-                isArabic ? 'سجل الإصدارات' : 'Version History',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-                softWrap: true,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? theme.colorScheme.surfaceContainerHighest
-                    : Colors.black.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-              ),
-              child: Text(
-                '${docs.length}',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
+    return AppRefreshIndicator(
+      onRefresh: onRefresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+        children: [
+          // Summary Card of Active Document
+          if (activeDoc != null) ...[
+            _buildActiveDocumentBanner(context, activeDoc, isArabic),
+            const SizedBox(height: AppSpacing.lg),
           ],
-        ),
-        const SizedBox(height: AppSpacing.md),
 
-        // List of document cards
-        ...docs.map((doc) => _buildDocumentCard(context, doc, isArabic)),
-      ],
+          // Section Title: Version History
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  isArabic ? 'سجل الإصدارات' : 'Version History',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                  softWrap: true,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? theme.colorScheme.surfaceContainerHighest
+                      : Colors.black.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+                child: Text(
+                  '${docs.length}',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+
+          // List of document cards
+          ...docs.map((doc) => _buildDocumentCard(context, doc, isArabic)),
+        ],
+      ),
     );
   }
 

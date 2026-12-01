@@ -163,7 +163,7 @@ class _ShiftDetailsSheetState extends ConsumerState<ShiftDetailsSheet> {
     );
     reasonController.dispose();
     if (updated == true && mounted) {
-      ref.invalidate(shiftPoolsProvider);
+      await ref.read(shiftPoolsProvider.notifier).refresh();
       widget.onAssigned();
     }
   }

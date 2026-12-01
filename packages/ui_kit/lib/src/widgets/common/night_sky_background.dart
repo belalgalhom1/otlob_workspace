@@ -63,12 +63,22 @@ class NightSkyBackground extends StatefulWidget {
   /// Number of twinkling stars distributed across the sky canvas.
   final int starCount;
 
+  /// Optional custom anchor `(dx, dy)` in logical pixels for the crescent moon,
+  /// given the viewport [Size], top safe inset, and active [TextDirection].
+  /// Defaults to the top-left canopy when omitted.
+  final Offset Function(
+    Size size,
+    double topSafeInset,
+    TextDirection textDirection,
+  )? moonPositionBuilder;
+
   const NightSkyBackground({
     super.key,
     required this.child,
     this.enabled,
     this.animate,
     this.starCount = 90,
+    this.moonPositionBuilder,
   }) : assert(starCount >= 0, 'starCount must be non-negative');
 
   @override
@@ -164,6 +174,7 @@ class _NightSkyBackgroundState extends State<NightSkyBackground>
     }
 
     final topInset = MediaQuery.paddingOf(context).top;
+    final textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr;
 
     return Stack(
       fit: StackFit.expand,
@@ -194,6 +205,8 @@ class _NightSkyBackgroundState extends State<NightSkyBackground>
                   stars: _stars,
                   shootingTracks: _shootingTracks,
                   topSafeInset: topInset,
+                  textDirection: textDirection,
+                  moonPositionBuilder: widget.moonPositionBuilder,
                 ),
                 isComplex: true,
                 willChange: _shouldAnimate,
@@ -478,6 +491,12 @@ class _NightSkyCelestialPainter extends CustomPainter {
   final List<_SkyStar> stars;
   final List<_ShootingStarTrack> shootingTracks;
   final double topSafeInset;
+  final TextDirection textDirection;
+  final Offset Function(
+    Size size,
+    double topSafeInset,
+    TextDirection textDirection,
+  )? moonPositionBuilder;
 
   // Precomputed per-size moon geometry & paints (centered at Offset.zero)
   double? _cachedMoonRadius;
@@ -509,6 +528,8 @@ class _NightSkyCelestialPainter extends CustomPainter {
     required this.stars,
     required this.shootingTracks,
     required this.topSafeInset,
+    required this.textDirection,
+    this.moonPositionBuilder,
   }) : super(repaint: elapsedSeconds);
 
   void _ensureMoonCache(double moonRadius) {
@@ -687,12 +708,16 @@ class _NightSkyCelestialPainter extends CustomPainter {
     final moonRadius = (size.width * 0.056).clamp(19.0, 26.0);
     _ensureMoonCache(moonRadius);
 
-    final baseX = (size.width * 0.115).clamp(38.0, 66.0);
-    final baseY = (topSafeInset > 0 ? topSafeInset + 64.0 : 74.0)
-        .clamp(56.0, size.height * 0.18);
+    final Offset customAnchor = moonPositionBuilder != null
+        ? moonPositionBuilder!(size, topSafeInset, textDirection)
+        : Offset(
+            (size.width * 0.115).clamp(38.0, 66.0),
+            (topSafeInset > 0 ? topSafeInset + 64.0 : 74.0)
+                .clamp(56.0, size.height * 0.18),
+          );
 
     canvas.save();
-    canvas.translate(baseX, baseY + floatOffsetY);
+    canvas.translate(customAnchor.dx, customAnchor.dy + floatOffsetY);
     canvas.drawCircle(Offset.zero, _moonOuterHaloRadius, _moonOuterHaloPaint!);
     canvas.drawCircle(Offset.zero, _moonInnerHaloRadius, _moonInnerHaloPaint!);
     canvas.drawPath(_moonCrescentPath!, _moonFillPaint!);
@@ -704,6 +729,8 @@ class _NightSkyCelestialPainter extends CustomPainter {
   bool shouldRepaint(covariant _NightSkyCelestialPainter oldDelegate) {
     return oldDelegate.stars != stars ||
         oldDelegate.shootingTracks != shootingTracks ||
-        oldDelegate.topSafeInset != topSafeInset;
+        oldDelegate.topSafeInset != topSafeInset ||
+        oldDelegate.textDirection != textDirection ||
+        oldDelegate.moonPositionBuilder != moonPositionBuilder;
   }
 }

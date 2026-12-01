@@ -650,77 +650,99 @@ class _LocationPickerMapState extends ConsumerState<LocationPickerMap>
                               border: Border.all(color: palette.surfaceBorder),
                               boxShadow: [palette.surfaceShadow],
                             ),
-                            child: TextField(
-                              controller: _searchController,
-                              onChanged: _onSearchChanged,
-                              textInputAction: TextInputAction.search,
-                              cursorColor: SpecialDeliveryTokens.gold,
-                              style: SpecialDeliveryTokens.text(
-                                size: 12,
-                                weight: FontWeight.w600,
-                                color: palette.textPrimary,
-                              ),
-                              onSubmitted: (value) {
-                                _searchDebounce?.cancel();
-                                final query = value.trim();
-                                if (query.length >= 3) {
-                                  setState(() {
-                                    _searching = true;
-                                    _hasSearched = false;
-                                  });
-                                  _searchPlaces(query);
-                                }
-                              },
-                              decoration: InputDecoration(
-                                isDense: true,
-                                hintText: _isAr
-                                    ? 'ابحث عن مكان... (٣ أحرف على الأقل)'
-                                    : 'Search for a place... (min 3 chars)',
-                                hintStyle: SpecialDeliveryTokens.text(
-                                  size: 11.5,
-                                  weight: FontWeight.w500,
-                                  color: palette.textMuted,
-                                ),
-                                prefixIcon: _searching
-                                    ? const Padding(
-                                        padding: EdgeInsets.all(10),
-                                        child: SizedBox(
-                                          width: 16,
-                                          height: 16,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: SpecialDeliveryTokens.gold,
+                            child: Stack(
+                              alignment: AlignmentDirectional.centerStart,
+                              children: [
+                                TextField(
+                                  controller: _searchController,
+                                  onChanged: _onSearchChanged,
+                                  textInputAction: TextInputAction.search,
+                                  cursorColor: SpecialDeliveryTokens.gold,
+                                  style: SpecialDeliveryTokens.text(
+                                    size: 12,
+                                    weight: FontWeight.w600,
+                                    color: palette.textPrimary,
+                                  ),
+                                  onSubmitted: (value) {
+                                    _searchDebounce?.cancel();
+                                    final query = value.trim();
+                                    if (query.length >= 3) {
+                                      setState(() {
+                                        _searching = true;
+                                        _hasSearched = false;
+                                      });
+                                      _searchPlaces(query);
+                                    }
+                                  },
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    prefixIcon: _searching
+                                        ? const Padding(
+                                            padding: EdgeInsets.all(10),
+                                            child: SizedBox(
+                                              width: 16,
+                                              height: 16,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color:
+                                                    SpecialDeliveryTokens.gold,
+                                              ),
+                                            ),
+                                          )
+                                        : Icon(
+                                            LucideIcons.search,
+                                            size: 16,
+                                            color: palette.goldText,
                                           ),
-                                        ),
-                                      )
-                                    : Icon(
-                                        LucideIcons.search,
-                                        size: 16,
-                                        color: palette.goldText,
-                                      ),
-                                suffixIcon: _searchController.text.isEmpty
-                                    ? null
-                                    : IconButton(
-                                        padding: EdgeInsets.zero,
-                                        icon: Icon(
-                                          Icons.close_rounded,
-                                          size: 16,
-                                          color: palette.textMuted,
-                                        ),
-                                        onPressed: () {
-                                          _searchController.clear();
-                                          setState(() {
-                                            _searchResults = [];
-                                            _hasSearched = false;
-                                          });
-                                        },
-                                      ),
-                                border: InputBorder.none,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 10,
+                                    suffixIcon: _searchController.text.isEmpty
+                                        ? null
+                                        : IconButton(
+                                            padding: EdgeInsets.zero,
+                                            icon: Icon(
+                                              Icons.close_rounded,
+                                              size: 16,
+                                              color: palette.textMuted,
+                                            ),
+                                            onPressed: () {
+                                              _searchController.clear();
+                                              setState(() {
+                                                _searchResults = [];
+                                                _hasSearched = false;
+                                              });
+                                            },
+                                          ),
+                                    border: InputBorder.none,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 10,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                TypewriterAnimatedHint(
+                                  controller: _searchController,
+                                  padding: const EdgeInsetsDirectional.only(
+                                    start: 44,
+                                    end: 12,
+                                  ),
+                                  cursorColor: SpecialDeliveryTokens.gold,
+                                  style: SpecialDeliveryTokens.text(
+                                    size: 11.5,
+                                    weight: FontWeight.w500,
+                                    color: palette.textMuted,
+                                  ),
+                                  hints: _isAr
+                                      ? const [
+                                          'ابحث عن مكان... (٣ أحرف على الأقل)',
+                                          'ابحث باسم الشارع أو الحي...',
+                                          'ابحث عن معلم قريب منك...',
+                                        ]
+                                      : const [
+                                          'Search for a place... (min 3 chars)',
+                                          'Search by street or area...',
+                                          'Search for a nearby landmark...',
+                                        ],
+                                ),
+                              ],
                             ),
                           ),
 

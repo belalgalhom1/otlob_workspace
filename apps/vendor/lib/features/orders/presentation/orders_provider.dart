@@ -43,16 +43,14 @@ class OrdersNotifier extends _$OrdersNotifier {
     state = AsyncValue.data(OrdersStateData([], 0, {}));
   }
 
-  Future<void> fetchOrders({Map<String, dynamic> params = const {}}) async {
+  Future<void> fetchOrders({Map<String, dynamic>? params}) async {
     final authRepo = ref.read(sharedAuthRepositoryProvider);
     if (!await authRepo.isLoggedIn()) {
       clear();
       return;
     }
-    final effectiveParams =
-        (params.isEmpty && state.hasValue && state.value!.params.isNotEmpty)
-            ? state.value!.params
-            : params;
+    final effectiveParams = params ??
+        (state.hasValue ? state.value!.params : const <String, dynamic>{});
     final isInitialLoad = !state.hasValue;
     if (isInitialLoad) {
       state = const AsyncValue.loading();

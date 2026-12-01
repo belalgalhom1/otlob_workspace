@@ -243,14 +243,14 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(
       tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
-      const Color(0xFF0F0E0C),
+      const Color(0xFF070D1D),
     );
     final darkSheet = tester.widget<AnimatedContainer>(
       find.byKey(const ValueKey('special_delivery_bottom_sheet')),
     );
     expect(
       (darkSheet.decoration as BoxDecoration?)?.color,
-      const Color(0xFF13120F),
+      const Color(0xFF0E162B),
     );
     final darkVehicleBox = tester.widget<AnimatedContainer>(
       find.byKey(const ValueKey('vehicle_image_box_delivery_motorcycle')),

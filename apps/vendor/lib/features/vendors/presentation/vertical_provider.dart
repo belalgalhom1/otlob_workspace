@@ -1,5 +1,6 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:vendor/core/providers.dart';
+import 'package:vendor/features/vendors/presentation/vendor_provider.dart';
 import 'package:data/data.dart';
 import 'package:core/core.dart';
 import 'package:api/api.dart';
@@ -12,6 +13,12 @@ class VerticalNotifier extends _$VerticalNotifier {
   @override
   AsyncValue<List<dynamic>> build() {
     return const AsyncValue.loading();
+  }
+
+  Future<void> _syncVendorsIfLoaded() async {
+    if (ref.read(vendorProvider).hasValue) {
+      await ref.read(vendorProvider.notifier).fetchVendors();
+    }
   }
 
   Future<void> fetchVerticals() async {
@@ -43,12 +50,16 @@ class VerticalNotifier extends _$VerticalNotifier {
     final result = await repository.createVertical(dto);
     final createdId = result is Map ? result['id']?.toString() : null;
 
-    if (data['iconFile'] != null && createdId != null && createdId.isNotEmpty) {
-      final file = data['iconFile'];
-      final multipartFile = await dio.MultipartFile.fromFile(file.path, filename: file.name);
-      await repository.uploadVerticalIcon(createdId, multipartFile);
+    try {
+      if (data['iconFile'] != null && createdId != null && createdId.isNotEmpty) {
+        final file = data['iconFile'];
+        final multipartFile =
+            await dio.MultipartFile.fromFile(file.path, filename: file.name);
+        await repository.uploadVerticalIcon(createdId, multipartFile);
+      }
+    } finally {
+      await fetchVerticals();
     }
-    await fetchVerticals();
     return createdId;
   }
 
@@ -63,18 +74,28 @@ class VerticalNotifier extends _$VerticalNotifier {
 
     await repository.updateVertical(id, dto);
 
-    if (data['iconFile'] != null) {
-      final file = data['iconFile'];
-      final multipartFile = await dio.MultipartFile.fromFile(file.path, filename: file.name);
-      await repository.uploadVerticalIcon(id, multipartFile);
+    try {
+      if (data['iconFile'] != null) {
+        final file = data['iconFile'];
+        final multipartFile =
+            await dio.MultipartFile.fromFile(file.path, filename: file.name);
+        await repository.uploadVerticalIcon(id, multipartFile);
+      }
+    } finally {
+      await Future.wait([
+        fetchVerticals(),
+        _syncVendorsIfLoaded(),
+      ]);
     }
-    await fetchVerticals();
   }
 
   Future<void> deleteVertical(String id) async {
     final repository = ref.read(adminVerticalsRepositoryProvider);
     await repository.deleteVertical(id);
-    await fetchVerticals();
+    await Future.wait([
+      fetchVerticals(),
+      _syncVendorsIfLoaded(),
+    ]);
   }
 }
 

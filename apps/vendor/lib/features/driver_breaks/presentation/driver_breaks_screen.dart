@@ -8,6 +8,7 @@ import 'package:data/data.dart';
 import 'package:vendor/generated/l10n/app_localizations.dart';
 import 'package:vendor/core/utils/error_utils.dart';
 import 'package:vendor/features/drivers/data/driver_models.dart';
+import 'package:vendor/features/drivers/data/driver_providers.dart';
 import 'driver_breaks_providers.dart';
 
 class DriverBreaksScreen extends ConsumerStatefulWidget {
@@ -121,17 +122,19 @@ class _DriverBreaksScreenState extends ConsumerState<DriverBreaksScreen>
   }
 
   Future<void> _runAdminAction(
-    Future<dynamic> Function(DriverBreaksRepository repo) call,
-  ) async {
+    Future<dynamic> Function(DriverBreaksRepository repo) call, {
+    String? driverId,
+  }) async {
     try {
       final repo = ref.read(driverBreaksRepositoryProvider);
       await call(repo);
       if (!mounted) return;
       ref.invalidate(pendingBreaksProvider);
-      if (_selectedDriver != null) {
-        ref.invalidate(
-          driverBreaksHistoryProvider(_selectedDriver!.id),
-        );
+      ref.invalidate(driverBreakSearchProvider);
+      ref.invalidate(driversProvider);
+      final targetDriverId = driverId ?? _selectedDriver?.id;
+      if (targetDriverId != null && targetDriverId.isNotEmpty) {
+        ref.invalidate(driverBreaksHistoryProvider(targetDriverId));
       }
     } catch (e) {
       if (mounted) {
@@ -176,33 +179,31 @@ class _DriverBreaksScreenState extends ConsumerState<DriverBreaksScreen>
 
   Widget _buildPendingTab(AppLocalizations l10n) {
     final pendingAsync = ref.watch(pendingBreaksProvider);
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: () => ref.refresh(pendingBreaksProvider.future),
       child: pendingAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(ErrorUtils.translate(context, e)),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: () => ref.invalidate(pendingBreaksProvider),
-                child: Text(l10n.retry),
-              ),
-            ],
+        loading: () => const PullToRefreshStateBox(
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        error: (e, _) => PullToRefreshStateBox(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(ErrorUtils.translate(context, e)),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: () => ref.invalidate(pendingBreaksProvider),
+                  child: Text(l10n.retry),
+                ),
+              ],
+            ),
           ),
         ),
         data: (items) {
           if (items.isEmpty) {
-            return LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                child: SizedBox(
-                  height: constraints.maxHeight,
-                  child: Center(child: Text(l10n.noPendingBreaks)),
-                ),
-              ),
+            return PullToRefreshStateBox(
+              child: Center(child: Text(l10n.noPendingBreaks)),
             );
           }
           return ListView.builder(
@@ -217,6 +218,8 @@ class _DriverBreaksScreenState extends ConsumerState<DriverBreaksScreen>
 
   Widget _buildPendingCard(Map<String, dynamic> item, AppLocalizations l10n) {
     final breakId = item['id']?.toString() ?? '';
+    final driverId = item['driverId']?.toString() ??
+        (item['driver'] is Map ? item['driver']['id']?.toString() : null);
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -293,6 +296,7 @@ class _DriverBreaksScreenState extends ConsumerState<DriverBreaksScreen>
                   child: OutlinedButton(
                     onPressed: () => _runAdminAction(
                       (repo) => repo.rejectBreak(breakId),
+                      driverId: driverId,
                     ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.error,
@@ -306,6 +310,7 @@ class _DriverBreaksScreenState extends ConsumerState<DriverBreaksScreen>
                   child: ElevatedButton(
                     onPressed: () => _runAdminAction(
                       (repo) => repo.approveBreak(breakId),
+                      driverId: driverId,
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.success,
@@ -366,15 +371,24 @@ class _DriverBreaksScreenState extends ConsumerState<DriverBreaksScreen>
       // narrows the list. Previously an empty query showed only a hint
       // text which looked like a broken/empty history tab.
       final searchAsync = ref.watch(driverBreakSearchProvider(_searchQuery));
-      return searchAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text(ErrorUtils.translate(context, e))),
-        data: (drivers) {
-          if (drivers.isEmpty) return Center(child: Text(l10n.noDriversFound));
-          return RefreshIndicator(
-            onRefresh: () async =>
-                ref.invalidate(driverBreakSearchProvider(_searchQuery)),
-            child: ListView.builder(
+      return AppRefreshIndicator(
+        onRefresh: () =>
+            ref.refresh(driverBreakSearchProvider(_searchQuery).future),
+        child: searchAsync.when(
+          loading: () => const PullToRefreshStateBox(
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (e, _) => PullToRefreshStateBox(
+            child: Center(child: Text(ErrorUtils.translate(context, e))),
+          ),
+          data: (drivers) {
+            if (drivers.isEmpty) {
+              return PullToRefreshStateBox(
+                child: Center(child: Text(l10n.noDriversFound)),
+              );
+            }
+            return ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
               itemCount: drivers.length,
               itemBuilder: (context, i) {
                 final d = drivers[i];
@@ -393,9 +407,9 @@ class _DriverBreaksScreenState extends ConsumerState<DriverBreaksScreen>
                   onTap: () => setState(() => _selectedDriver = d),
                 );
               },
-            ),
-          );
-        },
+            );
+          },
+        ),
       );
     }
 
@@ -421,18 +435,24 @@ class _DriverBreaksScreenState extends ConsumerState<DriverBreaksScreen>
         ),
         const SizedBox(height: 8),
         Expanded(
-          child: RefreshIndicator(
-            onRefresh: () async =>
-                ref.invalidate(driverBreaksHistoryProvider(driver.id)),
+          child: AppRefreshIndicator(
+            onRefresh: () =>
+                ref.refresh(driverBreaksHistoryProvider(driver.id).future),
             child: historyAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) =>
-                  Center(child: Text(ErrorUtils.translate(context, e))),
+              loading: () => const PullToRefreshStateBox(
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (e, _) => PullToRefreshStateBox(
+                child: Center(child: Text(ErrorUtils.translate(context, e))),
+              ),
               data: (items) {
                 if (items.isEmpty) {
-                  return Center(child: Text(l10n.noDriverBreaks));
+                  return PullToRefreshStateBox(
+                    child: Center(child: Text(l10n.noDriverBreaks)),
+                  );
                 }
                 return ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   itemCount: items.length,
                   itemBuilder: (context, i) =>
                       _buildHistoryCard(items[i], l10n),
@@ -658,6 +678,8 @@ class _DriverBreaksScreenState extends ConsumerState<DriverBreaksScreen>
                         driverBreaksHistoryProvider(driver.id),
                       );
                       ref.invalidate(pendingBreaksProvider);
+                      ref.invalidate(driverBreakSearchProvider);
+                      ref.invalidate(driversProvider);
                       if (ctx.mounted) Navigator.of(ctx).pop();
                     } catch (e) {
                       setSheetState(() {

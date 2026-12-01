@@ -26,67 +26,79 @@ class ProductRankTable extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final state = ref.watch(topProductsProvider);
 
-    return state.when(
-      data: (allProducts) {
-        // ── Filter ──────────────────────────────────────────────────
-        var products = allProducts.where((p) {
-          if (searchQuery.isEmpty) return true;
-          final name = isArabic ? (p.nameAr ?? p.name) : p.name;
-          return name.toLowerCase().contains(searchQuery);
-        }).toList();
+    Future<void> onRefresh() => ref.refresh(topProductsProvider.future);
 
-        // ── Sort ────────────────────────────────────────────────────
-        products.sort((a, b) => b.totalOrders.compareTo(a.totalOrders));
+    return AppRefreshIndicator(
+      onRefresh: onRefresh,
+      child: state.when(
+        data: (allProducts) {
+          // ── Filter ──────────────────────────────────────────────────
+          var products = allProducts.where((p) {
+            if (searchQuery.isEmpty) return true;
+            final name = isArabic ? (p.nameAr ?? p.name) : p.name;
+            return name.toLowerCase().contains(searchQuery);
+          }).toList();
 
-        if (products.isEmpty) {
-          return _emptyState(context, isDark);
-        }
+          // ── Sort ────────────────────────────────────────────────────
+          products.sort((a, b) => b.totalOrders.compareTo(a.totalOrders));
 
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final availableWidth = constraints.maxWidth;
-            final isPhone = availableWidth < 650;
-
-            return Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1100),
-                child: ListView.builder(
-                  padding: EdgeInsets.fromLTRB(
-                    isPhone ? 12 : 20,
-                    12,
-                    isPhone ? 12 : 20,
-                    24,
-                  ),
-                  itemCount: products.length,
-                  itemBuilder: (context, index) {
-                    final product = products[index];
-                    final rawName =
-                        isArabic ? (product.nameAr ?? product.name) : product.name;
-                    final displayName = (rawName.isNotEmpty && rawName != 'Unknown')
-                        ? rawName
-                        : (isArabic ? 'منتج غير محدد' : 'Unnamed Product');
-
-                    return _ProductCard(
-                      product: product,
-                      productName: displayName,
-                      rank: index,
-                      isDark: isDark,
-                      isPhone: isPhone,
-                      l10n: l10n,
-                    );
-                  },
-                ),
-              ),
+          if (products.isEmpty) {
+            return PullToRefreshStateBox(
+              child: _emptyState(context, isDark),
             );
-          },
-        );
-      },
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, s) => Center(
-        child: Text(
-          ErrorUtils.translate(context, e),
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
+          }
+
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final availableWidth = constraints.maxWidth;
+              final isPhone = availableWidth < 650;
+
+              return Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1100),
+                  child: ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
+                      isPhone ? 12 : 20,
+                      12,
+                      isPhone ? 12 : 20,
+                      24,
+                    ),
+                    itemCount: products.length,
+                    itemBuilder: (context, index) {
+                      final product = products[index];
+                      final rawName =
+                          isArabic ? (product.nameAr ?? product.name) : product.name;
+                      final displayName = (rawName.isNotEmpty && rawName != 'Unknown')
+                          ? rawName
+                          : (isArabic ? 'منتج غير محدد' : 'Unnamed Product');
+
+                      return _ProductCard(
+                        product: product,
+                        productName: displayName,
+                        rank: index,
+                        isDark: isDark,
+                        isPhone: isPhone,
+                        l10n: l10n,
+                      );
+                    },
+                  ),
+                ),
+              );
+            },
+          );
+        },
+        loading: () => const PullToRefreshStateBox(
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        error: (e, s) => PullToRefreshStateBox(
+          child: Center(
+            child: Text(
+              ErrorUtils.translate(context, e),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
         ),
       ),
     );

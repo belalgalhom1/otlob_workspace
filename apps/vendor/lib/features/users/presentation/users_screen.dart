@@ -46,17 +46,32 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
     final vendorsResult = await ref
         .read(adminVendorsRepositoryProvider)
         .getVendors();
-    if (mounted) {
-      setState(() {
-        _currentUserId = id;
-        _currentUserRole = role;
-        final data = vendorsResult is Map && vendorsResult.containsKey('data') ? vendorsResult['data'] : vendorsResult;
-        _vendors = data is Map ? (data['vendors'] ?? data['items'] ?? []) : (data is List ? data : []);
+      if (mounted) {
+        setState(() {
+          _currentUserId = id;
+          _currentUserRole = role;
+          final data = vendorsResult is Map && vendorsResult.containsKey('data')
+              ? vendorsResult['data']
+              : vendorsResult;
+          _vendors = data is Map
+              ? (data['vendors'] ?? data['items'] ?? [])
+              : (data is List ? data : []);
+          if (role == 'ADMIN') {
+            _selectedRole = 'DRIVER';
+          }
+        });
         if (role == 'ADMIN') {
-          _selectedRole = 'DRIVER';
+          await ref.read(userProvider.notifier).fetchUsers(
+                page: 1,
+                role: 'DRIVER',
+                search: _searchController.text.trim().isEmpty
+                    ? null
+                    : _searchController.text.trim(),
+              );
+        } else if (!ref.read(userProvider).hasValue) {
+          await ref.read(userProvider.notifier).fetchUsers();
         }
-      });
-    }
+      }
   }
 
   void _openChat(dynamic user) async {
@@ -98,10 +113,24 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
       }
     });
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        bool isMobile = constraints.maxWidth < 600;
-        return Column(
+    return AppRefreshIndicator(
+      onRefresh: () => ref.read(userProvider.notifier).fetchUsers(
+            page: ref.read(userProvider).asData?.value.page ?? 1,
+            limit: ref.read(userProvider).asData?.value.limit ?? 20,
+            search: _searchController.text.trim().isEmpty
+                ? null
+                : _searchController.text.trim(),
+            role: _selectedRole,
+          ),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            bool isMobile = constraints.maxWidth < 600;
+            return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Real-time Stats Header
@@ -399,6 +428,8 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
           ],
         );
       },
+        ),
+      ),
     );
   }
 
@@ -869,7 +900,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
     );
   }
 
-  void _handleBanToggle(BuildContext context, dynamic user) {
+  Future<void> _handleBanToggle(BuildContext context, dynamic user) async {
     if (user['id'] == _currentUserId) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -880,9 +911,19 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
       return;
     }
     if (user['isBanned'] == true) {
-      ref.read(userProvider.notifier).unbanUser(user['id']);
+      try {
+        await ref.read(userProvider.notifier).unbanUser(user['id']);
+      } catch (e) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ErrorUtils.translate(context, e)),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
     } else {
-      _showBanReasonDialog(context, user['id']);
+      await _showBanReasonDialog(context, user['id']);
     }
   }
 

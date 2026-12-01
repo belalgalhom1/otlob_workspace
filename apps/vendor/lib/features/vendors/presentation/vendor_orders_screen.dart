@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:ui_kit/ui_kit.dart';
 import 'package:vendor/core/providers.dart';
 import 'package:vendor/core/utils/error_utils.dart';
 import 'package:vendor/features/vendors/presentation/widgets/merchant_design_system.dart';
@@ -29,9 +30,13 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
   static const _statusFilters = <String?>[
     null,
     'PENDING',
-    'CONFIRMED',
+    'ACCEPTED',
     'PREPARING',
-    'READY',
+    'READY_FOR_PICKUP',
+    'LOOKING_FOR_DRIVER',
+    'DRIVER_ASSIGNED',
+    'PENDING_PAYMENT',
+    'PICKED_UP',
     'DELIVERED',
     'CANCELLED',
   ];
@@ -58,11 +63,15 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
     super.dispose();
   }
 
-  Future<void> _fetchOrders() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+  Future<void> _fetchOrders({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    } else if (_error != null) {
+      setState(() => _error = null);
+    }
 
     try {
       final res = await ref.read(vendorOrdersRepositoryProvider).ordersFindAll(
@@ -101,37 +110,103 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
     }
   }
 
+  /// Resolves the canonical backend status for this vendor's portion of [order].
+  String _resolveStoreOrderStatus(Map<dynamic, dynamic> order) {
+    final myFulfillmentStatus =
+        order['myFulfillmentStatus']?.toString().trim() ?? '';
+    if (myFulfillmentStatus.isNotEmpty) {
+      return myFulfillmentStatus;
+    }
+
+    final rawFulfillments = order['vendorFulfillments'];
+    if (rawFulfillments is List && rawFulfillments.isNotEmpty) {
+      final distinctVendorIds = <String>{};
+      final matchingVendorFulfillments = <Map<dynamic, dynamic>>[];
+      for (final item in rawFulfillments) {
+        if (item is! Map) continue;
+        final vid = (item['vendorId'] ??
+                (item['vendor'] is Map ? item['vendor']['id'] : null))
+            ?.toString();
+        if (vid != null && vid.isNotEmpty) {
+          distinctVendorIds.add(vid);
+          if (vid == widget.vendorId) {
+            matchingVendorFulfillments.add(item);
+          }
+        }
+      }
+      if (distinctVendorIds.length > 1 &&
+          matchingVendorFulfillments.isNotEmpty) {
+        final statuses = matchingVendorFulfillments
+            .map((f) => (f['status'] ?? '').toString().trim().toUpperCase())
+            .where((s) => s.isNotEmpty)
+            .toList();
+        if (statuses.isNotEmpty &&
+            statuses.every((s) => s == 'REJECTED' || s == 'CANCELLED')) {
+          return statuses.first;
+        }
+      }
+    }
+
+    return (order['status'] ?? 'PENDING').toString().trim();
+  }
+
   String _statusLabel(String status, bool isAr) {
-    switch (status.toUpperCase()) {
+    switch (status.trim().toUpperCase()) {
       case 'PENDING':
-        return isAr ? 'قيد الانتظار' : 'Pending';
-      case 'CONFIRMED':
-        return isAr ? 'مؤكد' : 'Confirmed';
+        return isAr ? 'جديد' : 'New';
+      case 'CHANGES_REQUESTED':
+        return isAr ? 'مطلوب تعديلات' : 'Changes Requested';
+      case 'ACCEPTED':
+        return isAr ? 'مقبول' : 'Accepted';
       case 'PREPARING':
-        return isAr ? 'جاري التجهيز' : 'Preparing';
-      case 'READY':
+        return isAr ? 'قيد التحضير' : 'Preparing';
       case 'READY_FOR_PICKUP':
-        return isAr ? 'جاهز للاستلام' : 'Ready';
+        return isAr ? 'جاهز للاستلام' : 'Ready for Pickup';
+      case 'LOOKING_FOR_DRIVER':
+        return isAr ? 'جاري البحث عن سائق' : 'Looking for Driver';
+      case 'DRIVER_ASSIGNED':
+        return isAr ? 'تم تعيين السائق' : 'Driver Assigned';
+      case 'PENDING_PAYMENT':
+        return isAr ? 'في انتظار الدفع' : 'Pending Payment';
+      case 'PARTIALLY_PICKED_UP':
+        return isAr ? 'تم استلام جزء من الطلب' : 'Partially Picked Up';
       case 'PICKED_UP':
-      case 'OUT_FOR_DELIVERY':
-        return isAr ? 'في الطريق' : 'On the way';
+        return isAr ? 'تم الاستلام' : 'Picked Up';
       case 'DELIVERED':
-        return isAr ? 'مكتمل' : 'Delivered';
+        return isAr ? 'تم التوصيل' : 'Delivered';
       case 'CANCELLED':
         return isAr ? 'ملغي' : 'Cancelled';
+      case 'REJECTED':
+        return isAr ? 'مرفوض' : 'Rejected';
       default:
         return status;
     }
   }
 
   Color _statusColor(String status) {
-    switch (status.toUpperCase()) {
+    switch (status.trim().toUpperCase()) {
+      case 'PENDING':
+      case 'CHANGES_REQUESTED':
+        return MerchantColors.amber;
+      case 'ACCEPTED':
+        return MerchantColors.brand400;
+      case 'PREPARING':
+        return MerchantColors.blue;
+      case 'LOOKING_FOR_DRIVER':
+        return MerchantColors.cyan;
+      case 'DRIVER_ASSIGNED':
+        return Colors.orange;
+      case 'PENDING_PAYMENT':
+      case 'PARTIALLY_PICKED_UP':
+      case 'PICKED_UP':
+        return MerchantColors.indigo;
+      case 'READY_FOR_PICKUP':
+        return MerchantColors.teal;
       case 'DELIVERED':
         return MerchantColors.emerald;
       case 'CANCELLED':
+      case 'REJECTED':
         return MerchantColors.rose;
-      case 'PENDING':
-        return MerchantColors.amber;
       default:
         return MerchantColors.blue;
     }
@@ -280,10 +355,15 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
             ),
           ),
           Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _error != null
-                    ? Center(
+            child: AppRefreshIndicator(
+              onRefresh: () => _fetchOrders(silent: true),
+              child: _isLoading
+                  ? const PullToRefreshStateBox(
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  : _error != null
+                  ? PullToRefreshStateBox(
+                      child: Center(
                         child: Padding(
                           padding: const EdgeInsets.all(24),
                           child: Column(
@@ -305,49 +385,50 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
                             ],
                           ),
                         ),
-                      )
-                    : filtered.isEmpty
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: MerchantSurfaceCard(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
-                                  vertical: 32,
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      LucideIcons.shoppingBag,
-                                      size: 40,
-                                      color: MerchantColors.mutedText(context),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      isAr
-                                          ? 'لا توجد طلبات مطابقة لهذا المتجر'
-                                          : 'No orders found for this store',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                      ),
+                    )
+                  : filtered.isEmpty
+                  ? PullToRefreshStateBox(
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: MerchantSurfaceCard(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 32,
                             ),
-                          )
-                        : RefreshIndicator(
-                            onRefresh: _fetchOrders,
-                            child: ListView.separated(
-                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                              itemCount: filtered.length + (_totalPages > 1 ? 1 : 0),
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: 10),
-                              itemBuilder: (context, index) {
-                                if (index == filtered.length) {
-                                  return _buildPagination(isAr);
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  LucideIcons.shoppingBag,
+                                  size: 40,
+                                  color: MerchantColors.mutedText(context),
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  isAr
+                                      ? 'لا توجد طلبات مطابقة لهذا المتجر'
+                                      : 'No orders found for this store',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                      itemCount: filtered.length + (_totalPages > 1 ? 1 : 0),
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        if (index == filtered.length) {
+                          return _buildPagination(isAr);
                                 }
                                 final o = filtered[index] as Map;
                                 final orderNum = (o['orderNumber'] ?? o['id'] ?? '')
@@ -377,8 +458,7 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
                                           .toString(),
                                     ) ??
                                     0;
-                                final status =
-                                    (o['status'] ?? 'PENDING').toString();
+                                final status = _resolveStoreOrderStatus(o);
                                 final stColor = _statusColor(status);
 
                                 return MerchantSurfaceCard(

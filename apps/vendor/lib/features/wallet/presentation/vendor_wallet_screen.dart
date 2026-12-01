@@ -78,70 +78,77 @@ class _VendorWalletScreenState extends ConsumerState<VendorWalletScreen> {
     final isMobile = MediaQuery.of(context).size.width < 600;
     final borderColor = _borderColor(theme);
 
-    return state.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (err, stack) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(
-                LucideIcons.alertTriangle,
-                size: 48,
-                color: AppColors.error,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                ErrorUtils.translate(context, err),
-                textAlign: TextAlign.center,
-                style: TextStyle(color: _negativeTextColor(theme)),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: () => ref.invalidate(vendorWalletDataProvider),
-                icon: const Icon(LucideIcons.refreshCw, size: 16),
-                label: Text(l10n.retry),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.onPrimary,
-                ),
-              ),
-            ],
-          ),
+    return AppRefreshIndicator(
+      onRefresh: notifier.refresh,
+      child: state.when(
+        loading: () => const PullToRefreshStateBox(
+          child: Center(child: CircularProgressIndicator()),
         ),
-      ),
-      data: (data) {
-        if (data.isEmpty) {
-          return Center(
+        error: (err, stack) => PullToRefreshStateBox(
+          child: Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
-              child: Text(
-                _isArabic
-                    ? 'لم يتم اختيار متجر'
-                    : 'No vendor selected or found.',
-                textAlign: TextAlign.center,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    LucideIcons.alertTriangle,
+                    size: 48,
+                    color: AppColors.error,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    ErrorUtils.translate(context, err),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: _negativeTextColor(theme)),
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton.icon(
+                    onPressed: () => ref.invalidate(vendorWalletDataProvider),
+                    icon: const Icon(LucideIcons.refreshCw, size: 16),
+                    label: Text(l10n.retry),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: AppColors.onPrimary,
+                    ),
+                  ),
+                ],
               ),
             ),
-          );
-        }
+          ),
+        ),
+        data: (data) {
+          if (data.isEmpty) {
+            return PullToRefreshStateBox(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    _isArabic
+                        ? 'لم يتم اختيار متجر'
+                        : 'No vendor selected or found.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            );
+          }
 
-        final balanceData = data['balance'] is Map
-            ? data['balance'] as Map<String, dynamic>
-            : <String, dynamic>{};
-        final balance =
-            double.tryParse(
-              (balanceData['walletBalance'] ?? balanceData['balance'] ?? '0')
-                  .toString(),
-            ) ??
-            0.0;
-        final transactions = data['transactions'] as List<dynamic>;
-        final branches = (data['branches'] as List<dynamic>?) ?? const [];
-        final hasMore = data['hasMore'] == true;
+          final balanceData = data['balance'] is Map
+              ? data['balance'] as Map<String, dynamic>
+              : <String, dynamic>{};
+          final balance =
+              double.tryParse(
+                (balanceData['walletBalance'] ?? balanceData['balance'] ?? '0')
+                    .toString(),
+              ) ??
+              0.0;
+          final transactions = data['transactions'] as List<dynamic>;
+          final branches = (data['branches'] as List<dynamic>?) ?? const [];
+          final hasMore = data['hasMore'] == true;
 
-        return RefreshIndicator(
-          onRefresh: notifier.refresh,
-          child: ListView(
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               isMobile ? 16 : 24,
               isMobile ? 8 : 12,
@@ -298,9 +305,9 @@ class _VendorWalletScreenState extends ConsumerState<VendorWalletScreen> {
                   ),
               ],
             ],
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -766,8 +773,8 @@ class _VendorWalletScreenState extends ConsumerState<VendorWalletScreen> {
       context,
       title: isArabic ? 'كشف حساب المعاملات المالية' : 'Financial Transactions',
       subtitle: isArabic
-          ? 'الرصيد المتاح: ${_moneyFmt.format(balance)} $currency'
-          : 'Available balance: ${_moneyFmt.format(balance)} $currency',
+          ? 'الرصيد الحالي: ${_moneyFmt.format(balance)} $currency'
+          : 'Current balance: ${_moneyFmt.format(balance)} $currency',
       headers: headers,
       rows: rows,
       filename: 'financial_transactions',
@@ -817,7 +824,7 @@ class _VendorWalletScreenState extends ConsumerState<VendorWalletScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _isArabic ? 'الرصيد المتاح' : 'Available Balance',
+                      _isArabic ? 'الرصيد الحالي' : 'Current Balance',
                       softWrap: true,
                       style: TextStyle(
                         color: AppColors.onPrimary,
@@ -826,8 +833,8 @@ class _VendorWalletScreenState extends ConsumerState<VendorWalletScreen> {
                         letterSpacing: _isArabic ? null : 0.2,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    if (isNegative)
+                    if (isNegative) ...[
+                      const SizedBox(height: 4),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
@@ -845,19 +852,8 @@ class _VendorWalletScreenState extends ConsumerState<VendorWalletScreen> {
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                      )
-                    else
-                      Text(
-                        _isArabic
-                            ? 'رصيدك متاح للسحب'
-                            : 'Available for withdrawal',
-                        softWrap: true,
-                        style: TextStyle(
-                          color: AppColors.onPrimary.withValues(alpha: 0.78),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
                       ),
+                    ],
                   ],
                 ),
               ),

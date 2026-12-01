@@ -35,13 +35,13 @@ void showVendorFavoriteFeedback(
     icon = Icons.favorite_rounded;
     iconColor = const Color(0xFFF87171);
     message = s.addedToFavorites;
-    backgroundColor = isDark ? const Color(0xFF24211C) : const Color(0xFF181613);
+    backgroundColor = isDark ? const Color(0xFF16203B) : const Color(0xFF181613);
     textColor = Colors.white;
   } else {
     icon = Icons.favorite_border_rounded;
-    iconColor = const Color(0xFFE5A93C);
+    iconColor = const Color(0xFFE8B84B);
     message = s.removedFromFavorites;
-    backgroundColor = isDark ? const Color(0xFF24211C) : const Color(0xFF181613);
+    backgroundColor = isDark ? const Color(0xFF16203B) : const Color(0xFF181613);
     textColor = Colors.white;
   }
 

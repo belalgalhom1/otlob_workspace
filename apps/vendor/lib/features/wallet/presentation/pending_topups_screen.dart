@@ -57,109 +57,120 @@ class _PendingTopUpsScreenState extends ConsumerState<PendingTopUpsScreen> {
           ),
         ),
         Expanded(
-          child: state.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (err, stack) => Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(LucideIcons.alertTriangle, size: 48, color: AppColors.error),
-                  const SizedBox(height: 12),
-                  Text(ErrorUtils.translate(context, err), style: const TextStyle(color: AppColors.error)),
-                  const SizedBox(height: 16),
-                  ElevatedButton.icon(
-                    onPressed: () => ref.invalidate(pendingTopUpsProvider),
-                    icon: const Icon(LucideIcons.refreshCw, size: 16),
-                    label: Text(l10n.refresh),
-                  ),
-                ],
+          child: AppRefreshIndicator(
+            onRefresh: () => ref.refresh(pendingTopUpsProvider.future),
+            child: state.when(
+              loading: () => const PullToRefreshStateBox(
+                child: Center(child: CircularProgressIndicator()),
               ),
-            ),
-            data: (topUps) {
-              if (topUps.isEmpty) {
-                return Center(
+              error: (err, stack) => PullToRefreshStateBox(
+                child: Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        LucideIcons.checkCircle,
-                        size: 64,
-                        color: AppColors.success.withValues(alpha: 0.4),
-                      ),
+                      const Icon(LucideIcons.alertTriangle, size: 48, color: AppColors.error),
+                      const SizedBox(height: 12),
+                      Text(ErrorUtils.translate(context, err), style: const TextStyle(color: AppColors.error)),
                       const SizedBox(height: 16),
-                      Text(
-                        l10n.noPendingTopUps,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: theme.colorScheme.onSurface,
-                        ),
+                      ElevatedButton.icon(
+                        onPressed: () => ref.invalidate(pendingTopUpsProvider),
+                        icon: const Icon(LucideIcons.refreshCw, size: 16),
+                        label: Text(l10n.refresh),
                       ),
                     ],
                   ),
-                );
-              }
-
-              var filtered = topUps;
-              if (_searchQuery.isNotEmpty) {
-                filtered = topUps.where((item) {
-                  final req = item as WalletTopUpRequest;
-                  final name = (req.driverName ?? '').toLowerCase();
-                  final amount = req.amount.toString();
-                  final id = req.id.toLowerCase();
-                  final notes = (req.notes ?? '').toLowerCase();
-                  return name.contains(_searchQuery) ||
-                      amount.contains(_searchQuery) ||
-                      id.contains(_searchQuery) ||
-                      notes.contains(_searchQuery);
-                }).toList();
-              }
-
-              if (filtered.isEmpty && topUps.isNotEmpty) {
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32.0),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 56,
-                          height: 56,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.05),
-                            shape: BoxShape.circle,
+                ),
+              ),
+              data: (topUps) {
+                if (topUps.isEmpty) {
+                  return PullToRefreshStateBox(
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            LucideIcons.checkCircle,
+                            size: 64,
+                            color: AppColors.success.withValues(alpha: 0.4),
                           ),
-                          child: Icon(
-                            LucideIcons.searchX,
-                            size: 28,
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                          const SizedBox(height: 16),
+                          Text(
+                            l10n.noPendingTopUps,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: theme.colorScheme.onSurface,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          isAr
-                              ? 'لا توجد طلبات شحن تطابق بحثك'
-                              : 'No top-up requests matching your search',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                        ),
-                        const SizedBox(height: 6),
-                        TextButton(
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                          child: Text(
-                            isAr ? 'مسح البحث' : 'Clear search',
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              }
+                  );
+                }
 
-              return ListView.builder(
-                padding: const EdgeInsets.all(16),
-                itemCount: filtered.length,
-                itemBuilder: (context, index) {
+                var filtered = topUps;
+                if (_searchQuery.isNotEmpty) {
+                  filtered = topUps.where((item) {
+                    final req = item as WalletTopUpRequest;
+                    final name = (req.driverName ?? '').toLowerCase();
+                    final amount = req.amount.toString();
+                    final id = req.id.toLowerCase();
+                    final notes = (req.notes ?? '').toLowerCase();
+                    return name.contains(_searchQuery) ||
+                        amount.contains(_searchQuery) ||
+                        id.contains(_searchQuery) ||
+                        notes.contains(_searchQuery);
+                  }).toList();
+                }
+
+                if (filtered.isEmpty && topUps.isNotEmpty) {
+                  return PullToRefreshStateBox(
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(32.0),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 56,
+                              height: 56,
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.onSurface.withValues(alpha: 0.05),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                LucideIcons.searchX,
+                                size: 28,
+                                color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              isAr
+                                  ? 'لا توجد طلبات شحن تطابق بحثك'
+                                  : 'No top-up requests matching your search',
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                            ),
+                            const SizedBox(height: 6),
+                            TextButton(
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                              child: Text(
+                                isAr ? 'مسح البحث' : 'Clear search',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }
+
+                return ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(16),
+                  itemCount: filtered.length,
+                  itemBuilder: (context, index) {
                   final topUp = filtered[index] as WalletTopUpRequest;
             final dateStr = WalletLocalization.formatDateTime(
               topUp.createdAt,
@@ -347,6 +358,7 @@ class _PendingTopUpsScreenState extends ConsumerState<PendingTopUpsScreen> {
           },
         );
       },
+    ),
     ),
   ),
 ],

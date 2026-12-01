@@ -206,40 +206,52 @@ class _DriverAdjustmentDetailsScreenState
                 isSyncing: true,
               );
             }
-            return const Center(child: CircularProgressIndicator());
+            return AppRefreshIndicator(
+              onRefresh: () =>
+                  ref.refresh(topUpDetailsProvider(widget.requestId).future),
+              child: const PullToRefreshStateBox(
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            );
           },
           error: (error, _) {
-            return Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        LucideIcons.alertCircle,
-                        size: 48,
-                        color: AppColors.error,
+            return AppRefreshIndicator(
+              onRefresh: () =>
+                  ref.refresh(topUpDetailsProvider(widget.requestId).future),
+              child: PullToRefreshStateBox(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            LucideIcons.alertCircle,
+                            size: 48,
+                            color: AppColors.error,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            ErrorUtils.translate(context, error),
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              color: AppColors.error,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          ElevatedButton.icon(
+                            onPressed: () => ref.invalidate(
+                              topUpDetailsProvider(widget.requestId),
+                            ),
+                            icon: const Icon(LucideIcons.refreshCw, size: 16),
+                            label: Text(l10n.refresh),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        ErrorUtils.translate(context, error),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: AppColors.error,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      ElevatedButton.icon(
-                        onPressed: () => ref.invalidate(
-                          topUpDetailsProvider(widget.requestId),
-                        ),
-                        icon: const Icon(LucideIcons.refreshCw, size: 16),
-                        label: Text(l10n.refresh),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -296,11 +308,9 @@ class _DriverAdjustmentDetailsScreenState
     final avatarUrl = _resolveMediaUrl(request.driverAvatar ?? '');
     final walletLabel = request.platformWalletLabel(isArabic: isAr);
 
-    return RefreshIndicator(
-      onRefresh: () async {
-        ref.invalidate(topUpDetailsProvider(widget.requestId));
-        await ref.read(topUpDetailsProvider(widget.requestId).future);
-      },
+    return AppRefreshIndicator(
+      onRefresh: () =>
+          ref.refresh(topUpDetailsProvider(widget.requestId).future),
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),

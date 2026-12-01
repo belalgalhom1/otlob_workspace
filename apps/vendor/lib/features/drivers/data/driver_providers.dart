@@ -1,5 +1,7 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../core/providers.dart';
+import '../../driver_breaks/presentation/driver_breaks_providers.dart';
+import '../../users/presentation/user_provider.dart';
 import 'package:data/data.dart';
 import 'driver_models.dart';
 import 'package:core/core.dart';
@@ -103,31 +105,60 @@ class DriversNotifier extends _$DriversNotifier {
   }
 
   Future<void> refresh() async {
-    state = const AsyncLoading();
-    state = await AsyncValue.guard(() => _fetchDrivers(page: 1));
+    final isInitialLoad = !state.hasValue;
+    if (isInitialLoad) {
+      state = const AsyncLoading();
+    }
+    try {
+      final result = await _fetchDrivers(page: 1);
+      state = AsyncData(result);
+    } catch (e, stack) {
+      if (isInitialLoad) {
+        state = AsyncError(ApiErrorMapper.fromError(e), stack);
+      }
+    }
+  }
+
+  Future<void> _syncLinkedProviders() async {
+    ref.invalidate(driverBreakSearchProvider);
+    if (ref.read(userProvider).hasValue) {
+      await ref.read(userProvider.notifier).refreshCurrent();
+    }
   }
 
   Future<void> createDriver(Map<String, dynamic> data) async {
     final repo = ref.read(adminDriversRepositoryProvider);
     await repo.driversAdminCreate(data: data);
-    await refresh();
+    await Future.wait([
+      refresh(),
+      _syncLinkedProviders(),
+    ]);
   }
 
   Future<void> updateDriver(String driverId, Map<String, dynamic> data) async {
     final repo = ref.read(adminDriversRepositoryProvider);
     await repo.driversAdminUpdate(driverId: driverId, data: data);
-    await refresh();
+    await Future.wait([
+      refresh(),
+      _syncLinkedProviders(),
+    ]);
   }
 
   Future<void> suspendDriver(String driverId) async {
     final repo = ref.read(adminDriversRepositoryProvider);
     await repo.driversAdminSuspend(driverId: driverId);
-    await refresh();
+    await Future.wait([
+      refresh(),
+      _syncLinkedProviders(),
+    ]);
   }
 
   Future<void> unsuspendDriver(String driverId) async {
     final repo = ref.read(adminDriversRepositoryProvider);
     await repo.driversAdminUnsuspend(driverId: driverId);
-    await refresh();
+    await Future.wait([
+      refresh(),
+      _syncLinkedProviders(),
+    ]);
   }
 }

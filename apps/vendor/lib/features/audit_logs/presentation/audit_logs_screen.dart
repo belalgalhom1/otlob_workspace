@@ -1,4 +1,4 @@
-﻿import 'package:core/core.dart';
+import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -263,62 +263,72 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
           ),
           // Body
           Expanded(
-            child: state.when(
-              data: (data) {
-                final visibleLogs = _applyLocalFilters(data.logs);
-                if (visibleLogs.isEmpty) {
-                  return Center(
+            child: AppRefreshIndicator(
+              onRefresh: () => ref.read(auditLogsProvider.notifier).refresh(),
+              child: state.when(
+                data: (data) {
+                  final visibleLogs = _applyLocalFilters(data.logs);
+                  if (visibleLogs.isEmpty) {
+                    return PullToRefreshStateBox(
+                      child: Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              LucideIcons.clipboardList,
+                              size: 64,
+                              color: theme.colorScheme.onSurface.withValues(alpha: 0.2),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              l10n.noAuditLogsFound,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: theme.colorScheme.onSurface,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+                  return ListView.builder(
+                    controller: _scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    itemCount: visibleLogs.length + (data.hasMore ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (index == visibleLogs.length) {
+                        return const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(16.0),
+                            child: CircularProgressIndicator(),
+                          ),
+                        );
+                      }
+                      return _buildLogCard(context, visibleLogs[index], l10n, theme);
+                    },
+                  );
+                },
+                loading: () => const PullToRefreshStateBox(
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (e, s) => PullToRefreshStateBox(
+                  child: Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          LucideIcons.clipboardList,
-                          size: 64,
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.2),
-                        ),
+                        const Icon(LucideIcons.alertTriangle, size: 48, color: AppColors.error),
+                        const SizedBox(height: 12),
+                        Text(ErrorUtils.translate(context, e), style: const TextStyle(color: AppColors.error)),
                         const SizedBox(height: 16),
-                        Text(
-                          l10n.noAuditLogsFound,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: theme.colorScheme.onSurface,
-                          ),
+                        ElevatedButton.icon(
+                          onPressed: () => ref.read(auditLogsProvider.notifier).refresh(),
+                          icon: const Icon(LucideIcons.refreshCw, size: 16),
+                          label: Text(l10n.refresh),
                         ),
                       ],
                     ),
-                  );
-                }
-                return ListView.builder(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.all(16),
-                  itemCount: visibleLogs.length + (data.hasMore ? 1 : 0),
-                  itemBuilder: (context, index) {
-                    if (index == visibleLogs.length) {
-                      return const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(16.0),
-                          child: CircularProgressIndicator(),
-                        ),
-                      );
-                    }
-                    return _buildLogCard(context, visibleLogs[index], l10n, theme);
-                  },
-                );
-              },
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, s) => Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(LucideIcons.alertTriangle, size: 48, color: AppColors.error),
-                    const SizedBox(height: 12),
-                    Text(ErrorUtils.translate(context, e), style: const TextStyle(color: AppColors.error)),
-                    const SizedBox(height: 16),
-                    ElevatedButton.icon(
-                      onPressed: () => ref.read(auditLogsProvider.notifier).refresh(),
-                      icon: const Icon(LucideIcons.refreshCw, size: 16),
-                      label: Text(l10n.refresh),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),

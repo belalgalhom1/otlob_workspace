@@ -209,6 +209,11 @@ class AppTheme {
         contentColor: AppColors.textPrimaryDark,
       ),
 
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.surfaceDark,
+        surfaceTintColor: Colors.transparent,
+      ),
+
       dividerTheme: const DividerThemeData(thickness: 1, space: 1),
 
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(

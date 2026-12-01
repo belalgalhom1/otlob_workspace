@@ -162,7 +162,10 @@ class _DriverShiftsDialogState extends ConsumerState<DriverShiftsDialog> {
     );
     reasonController.dispose();
     if (updated == true && mounted) {
-      await _fetchShifts();
+      await Future.wait([
+        _fetchShifts(),
+        ref.read(shiftPoolsProvider.notifier).refresh(),
+      ]);
     }
   }
 
@@ -535,7 +538,10 @@ class _DriverShiftsDialogState extends ConsumerState<DriverShiftsDialog> {
                                   'shiftPoolIds': poolIds,
                                 },
                               );
-                              await _fetchShifts();
+                              await Future.wait([
+                                _fetchShifts(),
+                                ref.read(shiftPoolsProvider.notifier).refresh(),
+                              ]);
                               if (context.mounted) {
                                 ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                                   SnackBar(
@@ -1531,7 +1537,7 @@ class _DriverShiftsDialogState extends ConsumerState<DriverShiftsDialog> {
           : <String, dynamic>{};
       final result = BulkRemoveShiftsResult.fromJson(raw);
       if (result.removed > 0) {
-        ref.invalidate(shiftPoolsProvider);
+        await ref.read(shiftPoolsProvider.notifier).refresh();
       }
       await _fetchShifts();
       if (!mounted) return;

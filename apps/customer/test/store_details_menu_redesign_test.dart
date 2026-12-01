@@ -290,7 +290,7 @@ void main() {
 
       // Dark theme #0F0E0C background
       final darkScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
-      expect(darkScaffold.backgroundColor, const Color(0xFF0F0E0C));
+      expect(darkScaffold.backgroundColor, const Color(0xFF070D1D));
 
       // Scaled fixed 168px full-bleed cover banner (moves content lower so cover is more visible)
       final bannerSize = tester.getSize(

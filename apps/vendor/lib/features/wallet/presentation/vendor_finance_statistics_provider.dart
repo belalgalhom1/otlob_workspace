@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vendor/core/providers.dart';
 
-final vendorFinanceStatsProvider = FutureProvider.family<List<dynamic>,
+final vendorFinanceStatsProvider = FutureProvider.autoDispose.family<List<dynamic>,
     ({String? vendorId, String? period, DateTime? from, DateTime? to})>(
     (ref, args) async {
   final vendorId = args.vendorId ?? ref.watch(activeVendorProvider);

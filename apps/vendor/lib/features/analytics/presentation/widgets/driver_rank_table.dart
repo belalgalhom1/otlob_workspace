@@ -27,71 +27,83 @@ class DriverRankTable extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final state = ref.watch(topDriversProvider);
 
-    return state.when(
-      data: (allDrivers) {
-        // ── Filter ──────────────────────────────────────────────────
-        var drivers = allDrivers.where((d) {
-          if (searchQuery.isEmpty) return true;
-          return d.name.toLowerCase().contains(searchQuery) ||
-              (d.phone ?? '').contains(searchQuery);
-        }).toList();
+    Future<void> onRefresh() => ref.refresh(topDriversProvider.future);
 
-        // ── Sort ────────────────────────────────────────────────────
-        switch (sortBy) {
-          case 'trips':
-          case 'orders':
-            drivers.sort((a, b) => b.totalOrders.compareTo(a.totalOrders));
-            break;
-          case 'wallet':
-            drivers.sort((a, b) => b.walletBalance.compareTo(a.walletBalance));
-            break;
-        }
+    return AppRefreshIndicator(
+      onRefresh: onRefresh,
+      child: state.when(
+        data: (allDrivers) {
+          // ── Filter ──────────────────────────────────────────────────
+          var drivers = allDrivers.where((d) {
+            if (searchQuery.isEmpty) return true;
+            return d.name.toLowerCase().contains(searchQuery) ||
+                (d.phone ?? '').contains(searchQuery);
+          }).toList();
 
-        if (drivers.isEmpty) {
-          return _emptyState(context, isDark);
-        }
+          // ── Sort ────────────────────────────────────────────────────
+          switch (sortBy) {
+            case 'trips':
+            case 'orders':
+              drivers.sort((a, b) => b.totalOrders.compareTo(a.totalOrders));
+              break;
+            case 'wallet':
+              drivers.sort((a, b) => b.walletBalance.compareTo(a.walletBalance));
+              break;
+          }
 
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final availableWidth = constraints.maxWidth;
-            final isPhone = availableWidth < 650;
-
-            return Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1100),
-                child: ListView.builder(
-                  padding: EdgeInsets.fromLTRB(
-                    isPhone ? 12 : 20,
-                    12,
-                    isPhone ? 12 : 20,
-                    24,
-                  ),
-                  itemCount: drivers.length,
-                  itemBuilder: (context, index) {
-                    final driver = drivers[index];
-                    return _DriverCard(
-                      driver: driver,
-                      rank: index,
-                      isDark: isDark,
-                      isPhone: isPhone,
-                      l10n: l10n,
-                      onTap: onDriverTap != null
-                          ? () => onDriverTap!(driver.id)
-                          : null,
-                    );
-                  },
-                ),
-              ),
+          if (drivers.isEmpty) {
+            return PullToRefreshStateBox(
+              child: _emptyState(context, isDark),
             );
-          },
-        );
-      },
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, s) => Center(
-        child: Text(
-          ErrorUtils.translate(context, e),
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
+          }
+
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final availableWidth = constraints.maxWidth;
+              final isPhone = availableWidth < 650;
+
+              return Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1100),
+                  child: ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
+                      isPhone ? 12 : 20,
+                      12,
+                      isPhone ? 12 : 20,
+                      24,
+                    ),
+                    itemCount: drivers.length,
+                    itemBuilder: (context, index) {
+                      final driver = drivers[index];
+                      return _DriverCard(
+                        driver: driver,
+                        rank: index,
+                        isDark: isDark,
+                        isPhone: isPhone,
+                        l10n: l10n,
+                        onTap: onDriverTap != null
+                            ? () => onDriverTap!(driver.id)
+                            : null,
+                      );
+                    },
+                  ),
+                ),
+              );
+            },
+          );
+        },
+        loading: () => const PullToRefreshStateBox(
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        error: (e, s) => PullToRefreshStateBox(
+          child: Center(
+            child: Text(
+              ErrorUtils.translate(context, e),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
         ),
       ),
     );

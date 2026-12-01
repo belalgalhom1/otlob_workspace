@@ -249,6 +249,331 @@ class DataExportService {
     );
   }
 
+  static final RegExp _arabicCharsRegex = RegExp(
+    r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]',
+  );
+
+  /// Returns true when [text] contains any Arabic script characters.
+  static bool containsArabic(String text) => _arabicCharsRegex.hasMatch(text);
+
+  /// Resolves per-string [pw.TextDirection] so Arabic text is always shaped
+  /// (even inside English reports), while pure Latin/numeric/date/phone tokens
+  /// stay strictly LTR (so signs, dates, and phone prefixes never flip in RTL).
+  static pw.TextDirection resolveTextDirection(
+    String text, {
+    required bool isRtl,
+  }) {
+    if (containsArabic(text)) {
+      return pw.TextDirection.rtl;
+    }
+    return pw.TextDirection.ltr;
+  }
+
+  /// Orders logical columns for `pw.Table`, which always renders left-to-right:
+  /// - Arabic (`isRtl == true`): reverses columns so logical column 0 sits on
+  ///   the far right and columns read right-to-left.
+  /// - English (`isRtl == false`): preserves left-to-right order so logical
+  ///   column 0 sits on the far left.
+  static List<T> orderTableColumnsForDirection<T>(
+    List<T> columns, {
+    required bool isRtl,
+  }) {
+    return isRtl ? columns.reversed.toList() : List<T>.from(columns);
+  }
+
+  /// Remaps logical column index keys to match [orderTableColumnsForDirection].
+  static Map<int, V> remapColumnMapForDirection<V>(
+    Map<int, V> source,
+    int columnCount, {
+    required bool isRtl,
+  }) {
+    if (!isRtl) return Map<int, V>.from(source);
+    return {
+      for (final entry in source.entries)
+        (columnCount - 1 - entry.key): entry.value,
+    };
+  }
+
+  static bool _resolveIsRtl(BuildContext context, bool? isRtl) {
+    return isRtl ?? (Localizations.maybeLocaleOf(context)?.languageCode == 'ar');
+  }
+
+  static Future<({pw.Font base, pw.Font bold})> _loadPdfFonts({
+    pw.Font? baseFont,
+    pw.Font? boldFontOverride,
+  }) async {
+    if (baseFont != null && boldFontOverride != null) {
+      return (base: baseFont, bold: boldFontOverride);
+    }
+    try {
+      final regular = await PdfGoogleFonts.cairoRegular();
+      final bold = await PdfGoogleFonts.cairoBold();
+      return (base: regular, bold: bold);
+    } catch (_) {
+      return (base: pw.Font.helvetica(), bold: pw.Font.helveticaBold());
+    }
+  }
+
+  static pw.TextAlign _textAlignForAlignment(pw.Alignment alignment) {
+    if (alignment.x < 0) return pw.TextAlign.left;
+    if (alignment.x > 0) return pw.TextAlign.right;
+    return pw.TextAlign.center;
+  }
+
+  static Map<int, pw.Alignment> _defaultCellAlignments(
+    List<String> logicalHeaders, {
+    required bool isRtl,
+  }) {
+    final startAlign =
+        isRtl ? pw.Alignment.centerRight : pw.Alignment.centerLeft;
+    final map = <int, pw.Alignment>{};
+    for (var i = 0; i < logicalHeaders.length; i++) {
+      final h = logicalHeaders[i].toLowerCase();
+      final isTextColumn = h.contains('الاسم') ||
+          h.contains('name') ||
+          h.contains('متجر') ||
+          h.contains('store') ||
+          h.contains('vendor') ||
+          h.contains('سائق') ||
+          h.contains('driver') ||
+          h.contains('منتج') ||
+          h.contains('product') ||
+          h.contains('وصف') ||
+          h.contains('description') ||
+          h.contains('مؤشر') ||
+          h.contains('metric') ||
+          h.contains('نوع') ||
+          h.contains('type') ||
+          h.contains('رقم الطلب') ||
+          h.contains('order #');
+      map[i] = isTextColumn ? startAlign : pw.Alignment.center;
+    }
+    return map;
+  }
+
+  static pw.Widget _buildBrandMark({
+    required PdfColor brandAccent,
+    required bool supportsArabic,
+  }) {
+    return pw.Directionality(
+      textDirection: pw.TextDirection.ltr,
+      child: pw.Row(
+        mainAxisSize: pw.MainAxisSize.min,
+        children: [
+          pw.Text(
+            'OTLOB',
+            textDirection: pw.TextDirection.ltr,
+            style: pw.TextStyle(
+              fontSize: 13,
+              fontWeight: pw.FontWeight.bold,
+              color: brandAccent,
+            ),
+          ),
+          if (supportsArabic) ...[
+            pw.Text(
+              '  |  ',
+              textDirection: pw.TextDirection.ltr,
+              style: const pw.TextStyle(fontSize: 11, color: PdfColors.white),
+            ),
+            pw.Text(
+              'اطلب',
+              textDirection: pw.TextDirection.rtl,
+              style: pw.TextStyle(
+                fontSize: 13,
+                fontWeight: pw.FontWeight.bold,
+                color: brandAccent,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  static pw.Widget _buildLabelValueRow({
+    required String label,
+    required String value,
+    required bool isRtl,
+    required pw.TextStyle labelStyle,
+    pw.TextStyle? valueStyle,
+  }) {
+    final labelDir = isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr;
+    return pw.Row(
+      mainAxisSize: pw.MainAxisSize.min,
+      children: [
+        pw.Text(
+          '$label:',
+          textDirection: labelDir,
+          style: labelStyle,
+        ),
+        pw.SizedBox(width: 4),
+        pw.Text(
+          value,
+          textDirection: resolveTextDirection(value, isRtl: isRtl),
+          style: valueStyle ?? labelStyle,
+        ),
+      ],
+    );
+  }
+
+  static pw.Widget _buildPageFooter({
+    required pw.Context ctx,
+    required String caption,
+    required bool isRtl,
+    required PdfColor borderColor,
+  }) {
+    final dir = isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr;
+    final style = pw.TextStyle(fontSize: 8.5, color: PdfColors.grey600);
+    return pw.Container(
+      padding: const pw.EdgeInsets.only(top: 8),
+      decoration: pw.BoxDecoration(
+        border: pw.Border(top: pw.BorderSide(color: borderColor, width: 0.5)),
+      ),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Text(
+            caption,
+            textDirection: dir,
+            style: style,
+          ),
+          pw.Row(
+            mainAxisSize: pw.MainAxisSize.min,
+            children: [
+              pw.Text(
+                isRtl ? 'صفحة' : 'Page',
+                textDirection: dir,
+                style: style,
+              ),
+              pw.SizedBox(width: 4),
+              pw.Text(
+                '${ctx.pageNumber} / ${ctx.pagesCount}',
+                textDirection: pw.TextDirection.ltr,
+                style: style,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  static pw.Table _buildDirectionalTable({
+    required pw.Context context,
+    required List<String> headers,
+    required List<List<String>> rows,
+    required bool isRtl,
+    required PdfColor brandPrimary,
+    required PdfColor borderColor,
+    required PdfColor bgZebra,
+    Map<int, pw.TableColumnWidth>? columnWidths,
+    Map<int, pw.Alignment>? cellAlignments,
+    double headerFontSize = 8.5,
+    double cellFontSize = 8.5,
+    double headerHeight = 26,
+    double cellHeight = 22,
+    pw.EdgeInsets cellPadding =
+        const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+    bool highlightLastRowAsTotal = false,
+    PdfColor? totalRowBg,
+  }) {
+    final direction = isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr;
+    final normalizedRows = _toPdfRows(rows, headers.length);
+
+    final logicalAlignments =
+        cellAlignments ?? _defaultCellAlignments(headers, isRtl: isRtl);
+    final visualHeaders =
+        orderTableColumnsForDirection(headers, isRtl: isRtl);
+    final visualRows = normalizedRows
+        .map((r) => orderTableColumnsForDirection(r, isRtl: isRtl))
+        .toList();
+    final visualWidths = columnWidths != null
+        ? remapColumnMapForDirection(
+            columnWidths,
+            headers.length,
+            isRtl: isRtl,
+          )
+        : null;
+    final visualAlignments = remapColumnMapForDirection(
+      logicalAlignments,
+      headers.length,
+      isRtl: isRtl,
+    );
+
+    final headerStyle = pw.TextStyle(
+      fontWeight: pw.FontWeight.bold,
+      color: PdfColors.white,
+      fontSize: headerFontSize,
+    );
+    final baseCellStyle = pw.TextStyle(
+      fontSize: cellFontSize,
+      color: PdfColors.grey900,
+    );
+    final totalCellStyle = pw.TextStyle(
+      fontSize: cellFontSize,
+      fontWeight: pw.FontWeight.bold,
+      color: brandPrimary,
+    );
+
+    final headerWidgets = <pw.Widget>[
+      for (var i = 0; i < visualHeaders.length; i++)
+        pw.Text(
+          visualHeaders[i],
+          style: headerStyle,
+          textAlign: _textAlignForAlignment(
+            visualAlignments[i] ?? pw.Alignment.center,
+          ),
+          textDirection: resolveTextDirection(
+            visualHeaders[i],
+            isRtl: isRtl,
+          ),
+        ),
+    ];
+
+    final lastRowNum = normalizedRows.length;
+
+    return pw.TableHelper.fromTextArray(
+      context: context,
+      headers: headerWidgets,
+      data: visualRows,
+      headerDirection: direction,
+      tableDirection: direction,
+      border: pw.TableBorder.all(color: borderColor, width: 0.5),
+      headerStyle: headerStyle,
+      headerDecoration: pw.BoxDecoration(color: brandPrimary),
+      headerHeight: headerHeight,
+      cellHeight: cellHeight,
+      cellPadding: cellPadding,
+      cellStyle: baseCellStyle,
+      rowDecoration: const pw.BoxDecoration(color: PdfColors.white),
+      oddRowDecoration: pw.BoxDecoration(color: bgZebra),
+      columnWidths: visualWidths,
+      headerAlignments: visualAlignments,
+      cellAlignments: visualAlignments,
+      cellDecoration: highlightLastRowAsTotal
+          ? (index, data, rowNum) {
+              if (rowNum == lastRowNum) {
+                return pw.BoxDecoration(
+                  color: totalRowBg ?? PdfColor.fromInt(0xFFE2E8F0),
+                );
+              }
+              return const pw.BoxDecoration();
+            }
+          : null,
+      cellBuilder: (colIndex, cellData, rowNum) {
+        final text = cellData?.toString() ?? '';
+        final align = visualAlignments[colIndex] ?? pw.Alignment.center;
+        final isTotalRow = highlightLastRowAsTotal && rowNum == lastRowNum;
+        return pw.Text(
+          text,
+          style: isTotalRow ? totalCellStyle : baseCellStyle,
+          textAlign: _textAlignForAlignment(align),
+          textDirection: resolveTextDirection(text, isRtl: isRtl),
+        );
+      },
+    );
+  }
+
   static Future<void> exportPdf({
     required BuildContext context,
     required String title,
@@ -257,10 +582,12 @@ class DataExportService {
     required List<String> headers,
     required List<List<String>> rows,
     required String filename,
-    bool isRtl = true,
+    bool? isRtl,
   }) async {
+    final resolvedRtl = _resolveIsRtl(context, isRtl);
     // If table has more than 10 columns, split cleanly into 2 readable pages
     if (headers.length > 10) {
+      final paddedRows = _toPdfRows(rows, headers.length);
       final fixedCount = headers.length >= 3 ? 3 : 1;
       final fixedHeaders = headers.sublist(0, fixedCount);
       final dynamicHeaders = headers.sublist(fixedCount);
@@ -269,15 +596,19 @@ class DataExportService {
       final s1Headers = [...fixedHeaders, ...dynamicHeaders.sublist(0, half)];
       final s2Headers = [...fixedHeaders, ...dynamicHeaders.sublist(half)];
 
-      final s1Rows = rows.map((r) => [
-        ...r.sublist(0, fixedCount),
-        ...r.sublist(fixedCount, fixedCount + half),
-      ]).toList();
+      final s1Rows = paddedRows
+          .map((r) => [
+                ...r.sublist(0, fixedCount),
+                ...r.sublist(fixedCount, fixedCount + half),
+              ])
+          .toList();
 
-      final s2Rows = rows.map((r) => [
-        ...r.sublist(0, fixedCount),
-        ...r.sublist(fixedCount + half),
-      ]).toList();
+      final s2Rows = paddedRows
+          .map((r) => [
+                ...r.sublist(0, fixedCount),
+                ...r.sublist(fixedCount + half),
+              ])
+          .toList();
 
       await exportSectionsPdf(
         context: context,
@@ -286,18 +617,22 @@ class DataExportService {
         entityName: entityName,
         sections: [
           ExportSection(
-            title: isRtl ? 'القسم الأول - البيانات الأساسية والمالية' : 'Section 1 - Financial Overview',
+            title: resolvedRtl
+                ? 'القسم الأول - البيانات الأساسية والمالية'
+                : 'Section 1 - Financial Overview',
             headers: s1Headers,
             rows: s1Rows,
           ),
           ExportSection(
-            title: isRtl ? 'القسم الثاني - مؤشرات الأداء والتشغيل' : 'Section 2 - Operational Breakdown',
+            title: resolvedRtl
+                ? 'القسم الثاني - مؤشرات الأداء والتشغيل'
+                : 'Section 2 - Operational Breakdown',
             headers: s2Headers,
             rows: s2Rows,
           ),
         ],
         filename: filename,
-        isRtl: isRtl,
+        isRtl: resolvedRtl,
       );
     } else {
       await exportSectionsPdf(
@@ -307,12 +642,14 @@ class DataExportService {
         entityName: entityName,
         sections: [ExportSection(title: title, headers: headers, rows: rows)],
         filename: filename,
-        isRtl: isRtl,
+        isRtl: resolvedRtl,
       );
     }
   }
 
-  static Map<int, pw.TableColumnWidth> _buildTableColumnWidths(List<String> headers) {
+  static Map<int, pw.TableColumnWidth> _buildTableColumnWidths(
+    List<String> headers,
+  ) {
     final widths = <int, pw.TableColumnWidth>{};
     for (var i = 0; i < headers.length; i++) {
       final h = headers[i].toLowerCase();
@@ -326,13 +663,29 @@ class DataExportService {
         widths[i] = const pw.FlexColumnWidth(1.5);
       } else if (h == 'أفضل منتج' || h == 'top product') {
         widths[i] = const pw.FlexColumnWidth(1.4);
-      } else if (h.contains('يبدأ') || h.contains('ينتهي') || h.contains('start') || h.contains('end') || h.contains('تاريخ') || h.contains('date')) {
+      } else if (h.contains('يبدأ') ||
+          h.contains('ينتهي') ||
+          h.contains('start') ||
+          h.contains('end') ||
+          h.contains('تاريخ') ||
+          h.contains('date')) {
         widths[i] = const pw.FixedColumnWidth(66);
       } else if (h.contains('فترة') || h.contains('period')) {
         widths[i] = const pw.FixedColumnWidth(50);
-      } else if (h.contains('أرباح') || h.contains('رسوم') || h.contains('مسؤول') || h.contains('earnings') || h.contains('fee') || h.contains('cut') || h.contains('profit')) {
+      } else if (h.contains('أرباح') ||
+          h.contains('رسوم') ||
+          h.contains('مسؤول') ||
+          h.contains('earnings') ||
+          h.contains('fee') ||
+          h.contains('cut') ||
+          h.contains('profit')) {
         widths[i] = const pw.FlexColumnWidth(1.6);
-      } else if (h.contains('عمولة') || h.contains('commission') || h.contains('إيرادات') || h.contains('revenue') || h.contains('محفظة') || h.contains('wallet')) {
+      } else if (h.contains('عمولة') ||
+          h.contains('commission') ||
+          h.contains('إيرادات') ||
+          h.contains('revenue') ||
+          h.contains('محفظة') ||
+          h.contains('wallet')) {
         widths[i] = const pw.FlexColumnWidth(1.1);
       } else {
         widths[i] = const pw.FlexColumnWidth(1.0);
@@ -350,15 +703,16 @@ class DataExportService {
     String? entityName,
     required List<ExportSection> sections,
     required String filename,
-    bool isRtl = true,
+    bool? isRtl,
   }) async {
+    final resolvedRtl = _resolveIsRtl(context, isRtl);
     final shareOrigin = _resolveShareOrigin(context);
     final bytes = await buildSectionsPdfBytes(
       title: title,
       subtitle: subtitle,
       entityName: entityName,
       sections: sections,
-      isRtl: isRtl,
+      isRtl: resolvedRtl,
     );
     final stamp = DateFormat('yyyyMMdd').format(DateTime.now());
     await Printing.sharePdf(
@@ -379,40 +733,36 @@ class DataExportService {
   }) async {
     // Resolve entity/driver name if not explicitly passed
     String? resolvedEntity = entityName?.trim();
-    if ((resolvedEntity == null || resolvedEntity.isEmpty) && title.contains(':')) {
+    if ((resolvedEntity == null || resolvedEntity.isEmpty) &&
+        title.contains(':')) {
       resolvedEntity = title.split(':').sublist(1).join(':').trim();
     }
     final doc = pw.Document();
 
-    pw.Font font;
-    pw.Font boldFont;
-    if (baseFont != null && boldFontOverride != null) {
-      font = baseFont;
-      boldFont = boldFontOverride;
-    } else {
-      try {
-        font = await PdfGoogleFonts.cairoRegular();
-        boldFont = await PdfGoogleFonts.cairoBold();
-      } catch (_) {
-        font = pw.Font.helvetica();
-        boldFont = pw.Font.helveticaBold();
-      }
-    }
+    final fonts = await _loadPdfFonts(
+      baseFont: baseFont,
+      boldFontOverride: boldFontOverride,
+    );
+    final font = fonts.base;
+    final boldFont = fonts.bold;
+    final supportsArabic = font is pw.TtfFont;
 
     final direction = isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr;
+    final startTextAlign = isRtl ? pw.TextAlign.right : pw.TextAlign.left;
     final dateStr = DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
 
     final brandPrimary = PdfColor.fromInt(0xFF0F172A); // Slate 900
-    final brandAccent = PdfColor.fromInt(0xFFE5A93C);  // Otlob Gold
-    final bgZebra = PdfColor.fromInt(0xFFF8FAFC);      // Slate 50
-    final borderColor = PdfColor.fromInt(0xFFE2E8F0);  // Slate 200
-    final cardBg = PdfColor.fromInt(0xFFF1F5F9);       // Slate 100
+    final brandAccent = PdfColor.fromInt(0xFFE5A93C); // Otlob Gold
+    final bgZebra = PdfColor.fromInt(0xFFF8FAFC); // Slate 50
+    final borderColor = PdfColor.fromInt(0xFFE2E8F0); // Slate 200
+    final cardBg = PdfColor.fromInt(0xFFF1F5F9); // Slate 100
 
-    // Prevent crushed/broken text: if any section has > 7 columns, split into parts
+    // Prevent crushed/broken text: if any section has > 10 columns, split into parts
     final normalizedSections = <ExportSection>[];
     for (final sec in sections) {
       // In A4 landscape, up to 9-10 columns fit with ample room without line breaks.
       if (sec.headers.length > 10) {
+        final paddedRows = _toPdfRows(sec.rows, sec.headers.length);
         final fixedCount = sec.headers.length >= 3 ? 3 : 1;
         final fixedHeaders = sec.headers.sublist(0, fixedCount);
         final dynamicHeaders = sec.headers.sublist(fixedCount);
@@ -421,15 +771,19 @@ class DataExportService {
         final s1Headers = [...fixedHeaders, ...dynamicHeaders.sublist(0, half)];
         final s2Headers = [...fixedHeaders, ...dynamicHeaders.sublist(half)];
 
-        final s1Rows = sec.rows.map((r) => [
-          ...r.sublist(0, fixedCount),
-          ...r.sublist(fixedCount, fixedCount + half),
-        ]).toList();
+        final s1Rows = paddedRows
+            .map((r) => [
+                  ...r.sublist(0, fixedCount),
+                  ...r.sublist(fixedCount, fixedCount + half),
+                ])
+            .toList();
 
-        final s2Rows = sec.rows.map((r) => [
-          ...r.sublist(0, fixedCount),
-          ...r.sublist(fixedCount + half),
-        ]).toList();
+        final s2Rows = paddedRows
+            .map((r) => [
+                  ...r.sublist(0, fixedCount),
+                  ...r.sublist(fixedCount + half),
+                ])
+            .toList();
 
         normalizedSections.add(ExportSection(
           title: '${sec.title} (${isRtl ? 'الجزء 1' : 'Part 1'})',
@@ -448,7 +802,8 @@ class DataExportService {
 
     for (var s = 0; s < normalizedSections.length; s++) {
       final section = normalizedSections[s];
-      final sectionSubtitle = normalizedSections.length > 1 ? section.title : subtitle;
+      final sectionSubtitle =
+          normalizedSections.length > 1 ? section.title : subtitle;
 
       doc.addPage(
         pw.MultiPage(
@@ -458,101 +813,117 @@ class DataExportService {
             textDirection: direction,
             margin: const pw.EdgeInsets.symmetric(horizontal: 24, vertical: 20),
           ),
-          footer: (pw.Context ctx) => pw.Container(
-            padding: const pw.EdgeInsets.only(top: 8),
-            decoration: pw.BoxDecoration(
-              border: pw.Border(top: pw.BorderSide(color: borderColor, width: 0.5)),
-            ),
-            child: pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text(
-                  isRtl ? 'منصة اطلب - تقرير بيانات إحصائية رسمي معتمد' : 'Otlob Platform - Official Operations & Analytics Report',
-                  style: pw.TextStyle(fontSize: 8.5, color: PdfColors.grey600),
-                ),
-                pw.Text(
-                  '${isRtl ? 'صفحة' : 'Page'} ${ctx.pageNumber} / ${ctx.pagesCount}',
-                  style: pw.TextStyle(fontSize: 8.5, color: PdfColors.grey600),
-                ),
-              ],
-            ),
+          footer: (pw.Context ctx) => _buildPageFooter(
+            ctx: ctx,
+            caption: isRtl
+                ? 'منصة اطلب - تقرير بيانات إحصائية رسمي معتمد'
+                : 'Otlob Platform - Official Operations & Analytics Report',
+            isRtl: isRtl,
+            borderColor: borderColor,
           ),
           build: (pw.Context context) {
             return [
               // 1. Executive Top Banner with Otlob Branding
+              // Note: pw.Row and pw.Column automatically mirror on pageTheme.textDirection
+              // (CrossAxisAlignment.start = right in RTL, left in LTR).
               pw.Container(
                 decoration: pw.BoxDecoration(
                   color: brandPrimary,
                   borderRadius: pw.BorderRadius.circular(8),
                 ),
-                padding: const pw.EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding:
+                    const pw.EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 child: pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
-                    pw.Column(
-                      crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Text(
-                          title,
-                          style: pw.TextStyle(
-                            fontSize: 16,
-                            fontWeight: pw.FontWeight.bold,
-                            color: PdfColors.white,
-                          ),
-                        ),
-                        if (sectionSubtitle != null && sectionSubtitle.isNotEmpty) ...[
-                          pw.SizedBox(height: 2),
+                    pw.Expanded(
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
                           pw.Text(
-                            sectionSubtitle,
+                            title,
+                            textAlign: startTextAlign,
+                            textDirection:
+                                resolveTextDirection(title, isRtl: isRtl),
                             style: pw.TextStyle(
-                              fontSize: 11,
+                              fontSize: 16,
                               fontWeight: pw.FontWeight.bold,
-                              color: brandAccent,
+                              color: PdfColors.white,
                             ),
                           ),
-                        ],
-                        pw.SizedBox(height: 2),
-                        if (resolvedEntity != null && resolvedEntity.isNotEmpty) ...[
-                          pw.SizedBox(height: 3),
-                          pw.Container(
-                            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            decoration: pw.BoxDecoration(
-                              color: brandAccent,
-                              borderRadius: pw.BorderRadius.circular(4),
-                            ),
-                            child: pw.Text(
-                              '${isRtl ? 'السائق' : 'Driver'}: $resolvedEntity',
+                          if (sectionSubtitle != null &&
+                              sectionSubtitle.isNotEmpty) ...[
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              sectionSubtitle,
+                              textAlign: startTextAlign,
+                              textDirection: resolveTextDirection(
+                                sectionSubtitle,
+                                isRtl: isRtl,
+                              ),
                               style: pw.TextStyle(
-                                fontSize: 9.5,
+                                fontSize: 11,
                                 fontWeight: pw.FontWeight.bold,
-                                color: brandPrimary,
+                                color: brandAccent,
                               ),
                             ),
+                          ],
+                          if (resolvedEntity != null &&
+                              resolvedEntity.isNotEmpty) ...[
+                            pw.SizedBox(height: 4),
+                            pw.Container(
+                              padding: const pw.EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: pw.BoxDecoration(
+                                color: brandAccent,
+                                borderRadius: pw.BorderRadius.circular(4),
+                              ),
+                              child: _buildLabelValueRow(
+                                label: isRtl ? 'السائق' : 'Driver',
+                                value: resolvedEntity,
+                                isRtl: isRtl,
+                                labelStyle: pw.TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: pw.FontWeight.bold,
+                                  color: brandPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                          pw.SizedBox(height: 3),
+                          pw.Text(
+                            isRtl
+                                ? 'تقرير إحصائي معتمد من لوحة تحكم منصة اطلب'
+                                : 'Official certified operational export from Otlob Platform',
+                            textAlign: startTextAlign,
+                            textDirection: direction,
+                            style: pw.TextStyle(
+                              fontSize: 8.5,
+                              color: PdfColors.grey400,
+                            ),
                           ),
                         ],
+                      ),
+                    ),
+                    pw.SizedBox(width: 12),
+                    pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.end,
+                      children: [
+                        _buildBrandMark(
+                          brandAccent: brandAccent,
+                          supportsArabic: supportsArabic,
+                        ),
                         pw.SizedBox(height: 2),
                         pw.Text(
-                          isRtl
-                              ? 'تقرير إحصائي معتمد من لوحة تحكم منصة اطلب'
-                              : 'Official certified operational export from Otlob Platform',
-                          style: pw.TextStyle(fontSize: 8.5, color: PdfColors.grey400),
-                        ),
-                      ],
-                    ),
-                    pw.Column(
-                      crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.start : pw.CrossAxisAlignment.end,
-                      children: [
-                        pw.Row(
-                          mainAxisSize: pw.MainAxisSize.min,
-                          children: [
-                            pw.Text('OTLOB', style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: brandAccent)),
-                            pw.Text('  |  ', style: pw.TextStyle(fontSize: 11, color: PdfColors.white)),
-                            pw.Text('اطلب', style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: brandAccent)),
-                          ],
-                        ),
-                        pw.Text(
                           dateStr,
-                          style: pw.TextStyle(fontSize: 8.5, color: PdfColors.grey300),
+                          textDirection: pw.TextDirection.ltr,
+                          style: pw.TextStyle(
+                            fontSize: 8.5,
+                            color: PdfColors.grey300,
+                          ),
                         ),
                       ],
                     ),
@@ -563,7 +934,8 @@ class DataExportService {
 
               // 2. Summary KPI bar
               pw.Container(
-                padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding:
+                    const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: pw.BoxDecoration(
                   color: cardBg,
                   borderRadius: pw.BorderRadius.circular(6),
@@ -574,43 +946,64 @@ class DataExportService {
                   children: [
                     if (resolvedEntity != null && resolvedEntity.isNotEmpty)
                       pw.Container(
-                        padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const pw.EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: pw.BoxDecoration(
                           color: brandPrimary,
                           borderRadius: pw.BorderRadius.circular(4),
                         ),
-                        child: pw.Row(
-                          mainAxisSize: pw.MainAxisSize.min,
-                          children: [
-                            pw.Text(
-                              '${isRtl ? 'اسم السائق' : 'Driver'}: ',
-                              style: pw.TextStyle(fontSize: 9.0, color: PdfColors.grey400),
-                            ),
-                            pw.Text(
-                              resolvedEntity,
-                              style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: brandAccent),
-                            ),
-                          ],
+                        child: _buildLabelValueRow(
+                          label: isRtl ? 'اسم السائق' : 'Driver',
+                          value: resolvedEntity,
+                          isRtl: isRtl,
+                          labelStyle: pw.TextStyle(
+                            fontSize: 9.0,
+                            color: PdfColors.grey400,
+                          ),
+                          valueStyle: pw.TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: pw.FontWeight.bold,
+                            color: brandAccent,
+                          ),
                         ),
                       ),
-                    pw.Text(
-                      '${isRtl ? 'إجمالي السجلات' : 'Total Records'}: ${section.rows.length}',
-                      style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: brandPrimary),
+                    _buildLabelValueRow(
+                      label: isRtl ? 'إجمالي السجلات' : 'Total Records',
+                      value: '${section.rows.length}',
+                      isRtl: isRtl,
+                      labelStyle: pw.TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: pw.FontWeight.bold,
+                        color: brandPrimary,
+                      ),
                     ),
-                    pw.Text(
-                      '${isRtl ? 'عدد الأعمدة' : 'Columns'}: ${section.headers.length}',
-                      style: pw.TextStyle(fontSize: 9.5, color: PdfColors.grey700),
+                    _buildLabelValueRow(
+                      label: isRtl ? 'عدد الأعمدة' : 'Columns',
+                      value: '${section.headers.length}',
+                      isRtl: isRtl,
+                      labelStyle: pw.TextStyle(
+                        fontSize: 9.5,
+                        color: PdfColors.grey700,
+                      ),
                     ),
-                    pw.Text(
-                      '${isRtl ? 'حالة التقرير' : 'Status'}: ${isRtl ? 'مكتمل ومعتمد' : 'Certified Complete'}',
-                      style: pw.TextStyle(fontSize: 9.5, color: PdfColors.green800, fontWeight: pw.FontWeight.bold),
+                    _buildLabelValueRow(
+                      label: isRtl ? 'حالة التقرير' : 'Status',
+                      value: isRtl ? 'مكتمل ومعتمد' : 'Certified Complete',
+                      isRtl: isRtl,
+                      labelStyle: pw.TextStyle(
+                        fontSize: 9.5,
+                        color: PdfColors.green800,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
                     ),
                   ],
                 ),
               ),
               pw.SizedBox(height: 14),
 
-              // 3. High-Quality Data Table
+              // 3. High-Quality Directional Data Table
               if (section.rows.isEmpty)
                 pw.Container(
                   padding: const pw.EdgeInsets.all(24),
@@ -621,32 +1014,27 @@ class DataExportService {
                     border: pw.Border.all(color: borderColor, width: 0.5),
                   ),
                   child: pw.Text(
-                    isRtl ? 'لا توجد بيانات متاحة في هذا القسم' : 'No data records available in this section',
+                    isRtl
+                        ? 'لا توجد بيانات متاحة في هذا القسم'
+                        : 'No data records available in this section',
+                    textDirection: direction,
                     style: pw.TextStyle(fontSize: 11, color: PdfColors.grey600),
                   ),
                 )
               else
-                pw.TableHelper.fromTextArray(
+                _buildDirectionalTable(
+                  context: context,
                   headers: section.headers,
-                  data: _toPdfRows(section.rows, section.headers.length),
-                  border: pw.TableBorder.all(color: borderColor, width: 0.5),
-                  headerStyle: pw.TextStyle(
-                    fontWeight: pw.FontWeight.bold,
-                    color: PdfColors.white,
-                    fontSize: section.headers.length > 8 ? 7.8 : 8.5,
-                  ),
-                  headerDecoration: pw.BoxDecoration(color: brandPrimary),
-                  headerHeight: 26,
-                  cellHeight: 22,
-                  cellPadding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-                  cellStyle: pw.TextStyle(fontSize: section.headers.length > 8 ? 7.8 : 8.5),
-                  rowDecoration: const pw.BoxDecoration(color: PdfColors.white),
-                  oddRowDecoration: pw.BoxDecoration(color: bgZebra),
+                  rows: section.rows,
+                  isRtl: isRtl,
+                  brandPrimary: brandPrimary,
+                  borderColor: borderColor,
+                  bgZebra: bgZebra,
                   columnWidths: _buildTableColumnWidths(section.headers),
-                  cellAlignments: {
-                    for (var i = 0; i < section.headers.length; i++)
-                      i: pw.Alignment.center,
-                  },
+                  headerFontSize: section.headers.length > 8 ? 7.8 : 8.5,
+                  cellFontSize: section.headers.length > 8 ? 7.8 : 8.5,
+                  cellPadding:
+                      const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 5),
                 ),
             ];
           },
@@ -657,8 +1045,6 @@ class DataExportService {
     return doc.save();
   }
 
-  /// Combined single-file CSV for multiple sections (blank line + titled
-  /// header row per section) so "everything" also ships as one file.
   /// Specialized Executive PDF report for a Driver Shift with all individual
   /// orders, driver manager commission, delivery fee, platform profit,
   /// pickup/delivery times, and executive KPI summary cards.
@@ -672,39 +1058,113 @@ class DataExportService {
     DateTime? startTime,
     DateTime? endTime,
     required List<DriverShiftOrderExportData> orders,
-    bool isRtl = true,
+    bool? isRtl,
   }) async {
+    final resolvedRtl = _resolveIsRtl(context, isRtl);
     final shareOrigin = _resolveShareOrigin(context);
+    final bytes = await buildDriverShiftPdfBytes(
+      driverName: driverName,
+      driverPhone: driverPhone,
+      zoneName: zoneName,
+      shiftTitle: shiftTitle,
+      shiftDate: shiftDate,
+      startTime: startTime,
+      endTime: endTime,
+      orders: orders,
+      isRtl: resolvedRtl,
+    );
+
+    final safeDriver = driverName.replaceAll(RegExp(r'[^\w]+'), '_');
+    final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+    await Printing.sharePdf(
+      bytes: bytes,
+      filename: 'shift_report_${safeDriver}_$stamp.pdf',
+      bounds: shareOrigin,
+    );
+  }
+
+  static Future<Uint8List> buildDriverShiftPdfBytes({
+    required String driverName,
+    String? driverPhone,
+    String? zoneName,
+    required String shiftTitle,
+    required DateTime shiftDate,
+    DateTime? startTime,
+    DateTime? endTime,
+    required List<DriverShiftOrderExportData> orders,
+    bool isRtl = true,
+    pw.Font? baseFont,
+    pw.Font? boldFontOverride,
+  }) async {
     final doc = pw.Document();
 
-    pw.Font font;
-    pw.Font boldFont;
-    try {
-      font = await PdfGoogleFonts.cairoRegular();
-      boldFont = await PdfGoogleFonts.cairoBold();
-    } catch (_) {
-      font = pw.Font.helvetica();
-      boldFont = pw.Font.helveticaBold();
-    }
+    final fonts = await _loadPdfFonts(
+      baseFont: baseFont,
+      boldFontOverride: boldFontOverride,
+    );
+    final font = fonts.base;
+    final boldFont = fonts.bold;
+    final supportsArabic = font is pw.TtfFont;
+
     final direction = isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr;
+    final startTextAlign = isRtl ? pw.TextAlign.right : pw.TextAlign.left;
     final dateStr = DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
     final shiftDateStr = DateFormat('yyyy-MM-dd').format(shiftDate);
     final timeFormat = DateFormat('hh:mm a');
 
     // Totals calculations
-    final totalDeliveryFees = orders.fold<double>(0.0, (s, o) => s + o.deliveryFee);
-    final totalManagerCommission = orders.fold<double>(0.0, (s, o) => s + o.driverManagerCommission);
-    final totalPlatformProfit = orders.fold<double>(0.0, (s, o) => s + o.platformProfit);
-    final totalDriverEarnings = orders.fold<double>(0.0, (s, o) => s + o.driverEarnings);
+    final totalDeliveryFees =
+        orders.fold<double>(0.0, (s, o) => s + o.deliveryFee);
+    final totalManagerCommission =
+        orders.fold<double>(0.0, (s, o) => s + o.driverManagerCommission);
+    final totalPlatformProfit =
+        orders.fold<double>(0.0, (s, o) => s + o.platformProfit);
+    final totalDriverEarnings =
+        orders.fold<double>(0.0, (s, o) => s + o.driverEarnings);
     final orderCount = orders.length;
 
     final brandPrimary = PdfColor.fromInt(0xFF0F172A); // Dark Slate
-    final brandAccent = PdfColor.fromInt(0xFFE5A93C);  // Otlob Gold
+    final brandAccent = PdfColor.fromInt(0xFFE5A93C); // Otlob Gold
     final bgZebra = PdfColor.fromInt(0xFFF8FAFC);
     final borderColor = PdfColor.fromInt(0xFFE2E8F0);
     final cardBg = PdfColor.fromInt(0xFFF1F5F9);
 
     final currency = isRtl ? 'ج.م' : 'EGP';
+
+    final headers = <String>[
+      isRtl ? 'رقم الطلب' : 'Order #',
+      isRtl ? 'الاستلام' : 'Pickup',
+      isRtl ? 'التسليم' : 'Delivered',
+      isRtl ? 'رسوم التوصيل' : 'Delivery Fee',
+      isRtl ? 'مسؤول السائقين' : 'Manager Share',
+      isRtl ? 'أرباح المنصة' : 'Platform',
+      isRtl ? 'أرباح السائق' : 'Driver',
+    ];
+
+    final tableRows = <List<String>>[
+      for (final o in orders)
+        [
+          o.orderNumber,
+          o.pickedUpAt != null ? timeFormat.format(o.pickedUpAt!) : '-',
+          o.actualDeliveryTime != null
+              ? timeFormat.format(o.actualDeliveryTime!)
+              : '-',
+          '${o.deliveryFee.toStringAsFixed(1)} $currency',
+          '${o.driverManagerCommission.toStringAsFixed(1)} $currency',
+          '${o.platformProfit.toStringAsFixed(1)} $currency',
+          '${o.driverEarnings.toStringAsFixed(1)} $currency',
+        ],
+      // Totals Row
+      [
+        isRtl ? 'الإجمالي العام' : 'Total',
+        '-',
+        '-',
+        '${totalDeliveryFees.toStringAsFixed(1)} $currency',
+        '${totalManagerCommission.toStringAsFixed(1)} $currency',
+        '${totalPlatformProfit.toStringAsFixed(1)} $currency',
+        '${totalDriverEarnings.toStringAsFixed(1)} $currency',
+      ],
+    ];
 
     doc.addPage(
       pw.MultiPage(
@@ -713,24 +1173,13 @@ class DataExportService {
           textDirection: direction,
           margin: const pw.EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         ),
-        footer: (pw.Context ctx) => pw.Container(
-          padding: const pw.EdgeInsets.only(top: 8),
-          decoration: pw.BoxDecoration(
-            border: pw.Border(top: pw.BorderSide(color: borderColor, width: 0.5)),
-          ),
-          child: pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Text(
-                isRtl ? 'منصة اطلب - تقرير أداء الوردية وإحصائيات العمليات' : 'Otlob Platform - Driver Shift Performance Report',
-                style: pw.TextStyle(fontSize: 8.5, color: PdfColors.grey600),
-              ),
-              pw.Text(
-                '${isRtl ? 'صفحة' : 'Page'} ${ctx.pageNumber} / ${ctx.pagesCount}',
-                style: pw.TextStyle(fontSize: 8.5, color: PdfColors.grey600),
-              ),
-            ],
-          ),
+        footer: (pw.Context ctx) => _buildPageFooter(
+          ctx: ctx,
+          caption: isRtl
+              ? 'منصة اطلب - تقرير أداء الوردية وإحصائيات العمليات'
+              : 'Otlob Platform - Driver Shift Performance Report',
+          isRtl: isRtl,
+          borderColor: borderColor,
         ),
         build: (pw.Context context) {
           return [
@@ -740,42 +1189,59 @@ class DataExportService {
                 color: brandPrimary,
                 borderRadius: pw.BorderRadius.circular(8),
               ),
-              padding: const pw.EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding:
+                  const pw.EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Column(
-                    crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        isRtl ? 'تقرير أداء الوردية وحسابات التوصيل' : 'Shift Performance & Delivery Report',
-                        style: pw.TextStyle(
-                          fontSize: 16,
-                          fontWeight: pw.FontWeight.bold,
-                          color: PdfColors.white,
+                  pw.Expanded(
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          isRtl
+                              ? 'تقرير أداء الوردية وحسابات التوصيل'
+                              : 'Shift Performance & Delivery Report',
+                          textAlign: startTextAlign,
+                          textDirection: direction,
+                          style: pw.TextStyle(
+                            fontSize: 16,
+                            fontWeight: pw.FontWeight.bold,
+                            color: PdfColors.white,
+                          ),
                         ),
+                        pw.SizedBox(height: 2),
+                        pw.Text(
+                          isRtl
+                              ? 'تفاصيل الطلبات، العمولات، وأرباح المنصة ومسؤول السائقين'
+                              : 'Order details, commissions, platform profits & driver earnings',
+                          textAlign: startTextAlign,
+                          textDirection: direction,
+                          style: pw.TextStyle(
+                            fontSize: 9.5,
+                            color: PdfColors.grey400,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  pw.SizedBox(width: 12),
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+                    children: [
+                      _buildBrandMark(
+                        brandAccent: brandAccent,
+                        supportsArabic: supportsArabic,
                       ),
                       pw.SizedBox(height: 2),
                       pw.Text(
-                        isRtl ? 'تفاصيل الطلبات، العمولات، وأرباح المنصة ومسؤول السائقين' : 'Order details, commissions, platform profits & driver earnings',
-                        style: pw.TextStyle(fontSize: 9.5, color: PdfColors.grey400),
-                      ),
-                    ],
-                  ),
-                  pw.Column(
-                    crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.start : pw.CrossAxisAlignment.end,
-                    children: [
-                      pw.Text(
-                        'OTLOB | اطلب',
-                        style: pw.TextStyle(
-                          fontSize: 14,
-                          fontWeight: pw.FontWeight.bold,
-                          color: brandAccent,
-                        ),
-                      ),
-                      pw.Text(
                         dateStr,
-                        style: pw.TextStyle(fontSize: 8.5, color: PdfColors.grey300),
+                        textDirection: pw.TextDirection.ltr,
+                        style: pw.TextStyle(
+                          fontSize: 8.5,
+                          color: PdfColors.grey300,
+                        ),
                       ),
                     ],
                   ),
@@ -794,44 +1260,85 @@ class DataExportService {
               ),
               child: pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  // Driver Info
+                  // Driver Info (Start side: Right in RTL, Left in LTR)
                   pw.Column(
-                    crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
-                      pw.Text(
-                        '${isRtl ? 'السائق' : 'Driver'}: $driverName',
-                        style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: brandPrimary),
+                      _buildLabelValueRow(
+                        label: isRtl ? 'السائق' : 'Driver',
+                        value: driverName,
+                        isRtl: isRtl,
+                        labelStyle: pw.TextStyle(
+                          fontSize: 11,
+                          fontWeight: pw.FontWeight.bold,
+                          color: brandPrimary,
+                        ),
                       ),
-                      if (driverPhone != null && driverPhone.isNotEmpty)
-                        pw.Text(
-                          '${isRtl ? 'الهاتف' : 'Phone'}: $driverPhone',
-                          style: pw.TextStyle(fontSize: 9.5, color: PdfColors.grey700),
+                      if (driverPhone != null && driverPhone.isNotEmpty) ...[
+                        pw.SizedBox(height: 2),
+                        _buildLabelValueRow(
+                          label: isRtl ? 'الهاتف' : 'Phone',
+                          value: driverPhone,
+                          isRtl: isRtl,
+                          labelStyle: pw.TextStyle(
+                            fontSize: 9.5,
+                            color: PdfColors.grey700,
+                          ),
                         ),
-                      if (zoneName != null && zoneName.isNotEmpty)
-                        pw.Text(
-                          '${isRtl ? 'النطاق / المنطقة' : 'Zone'}: $zoneName',
-                          style: pw.TextStyle(fontSize: 9.5, color: PdfColors.grey700),
+                      ],
+                      if (zoneName != null && zoneName.isNotEmpty) ...[
+                        pw.SizedBox(height: 2),
+                        _buildLabelValueRow(
+                          label: isRtl ? 'النطاق / المنطقة' : 'Zone',
+                          value: zoneName,
+                          isRtl: isRtl,
+                          labelStyle: pw.TextStyle(
+                            fontSize: 9.5,
+                            color: PdfColors.grey700,
+                          ),
                         ),
+                      ],
                     ],
                   ),
-                  // Shift Info
+                  // Shift Info (End side: Left in RTL, Right in LTR)
                   pw.Column(
-                    crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.start : pw.CrossAxisAlignment.end,
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [
-                      pw.Text(
-                        '${isRtl ? 'الوردية' : 'Shift'}: $shiftTitle',
-                        style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: brandPrimary),
-                      ),
-                      pw.Text(
-                        '${isRtl ? 'التاريخ' : 'Date'}: $shiftDateStr',
-                        style: pw.TextStyle(fontSize: 9.5, color: PdfColors.grey700),
-                      ),
-                      if (startTime != null && endTime != null)
-                        pw.Text(
-                          '${isRtl ? 'الفترة' : 'Hours'}: ${timeFormat.format(startTime)} - ${timeFormat.format(endTime)}',
-                          style: pw.TextStyle(fontSize: 9.5, color: PdfColors.grey700),
+                      _buildLabelValueRow(
+                        label: isRtl ? 'الوردية' : 'Shift',
+                        value: shiftTitle,
+                        isRtl: isRtl,
+                        labelStyle: pw.TextStyle(
+                          fontSize: 11,
+                          fontWeight: pw.FontWeight.bold,
+                          color: brandPrimary,
                         ),
+                      ),
+                      pw.SizedBox(height: 2),
+                      _buildLabelValueRow(
+                        label: isRtl ? 'التاريخ' : 'Date',
+                        value: shiftDateStr,
+                        isRtl: isRtl,
+                        labelStyle: pw.TextStyle(
+                          fontSize: 9.5,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                      if (startTime != null && endTime != null) ...[
+                        pw.SizedBox(height: 2),
+                        _buildLabelValueRow(
+                          label: isRtl ? 'الفترة' : 'Hours',
+                          value:
+                              '${timeFormat.format(startTime)} - ${timeFormat.format(endTime)}',
+                          isRtl: isRtl,
+                          labelStyle: pw.TextStyle(
+                            fontSize: 9.5,
+                            color: PdfColors.grey700,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ],
@@ -848,6 +1355,7 @@ class DataExportService {
                   accentColor: PdfColors.blue800,
                   bgColor: cardBg,
                   borderColor: borderColor,
+                  isRtl: isRtl,
                 ),
                 pw.SizedBox(width: 6),
                 _buildKpiCard(
@@ -856,14 +1364,17 @@ class DataExportService {
                   accentColor: brandPrimary,
                   bgColor: cardBg,
                   borderColor: borderColor,
+                  isRtl: isRtl,
                 ),
                 pw.SizedBox(width: 6),
                 _buildKpiCard(
                   title: isRtl ? 'مسؤول السائقين' : 'Manager Cut',
-                  value: '${totalManagerCommission.toStringAsFixed(1)} $currency',
+                  value:
+                      '${totalManagerCommission.toStringAsFixed(1)} $currency',
                   accentColor: PdfColors.purple800,
                   bgColor: cardBg,
                   borderColor: borderColor,
+                  isRtl: isRtl,
                 ),
                 pw.SizedBox(width: 6),
                 _buildKpiCard(
@@ -872,6 +1383,7 @@ class DataExportService {
                   accentColor: PdfColors.green800,
                   bgColor: cardBg,
                   borderColor: borderColor,
+                  isRtl: isRtl,
                 ),
                 pw.SizedBox(width: 6),
                 _buildKpiCard(
@@ -880,6 +1392,7 @@ class DataExportService {
                   accentColor: brandAccent,
                   bgColor: cardBg,
                   borderColor: borderColor,
+                  isRtl: isRtl,
                 ),
               ],
             ),
@@ -890,11 +1403,19 @@ class DataExportService {
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               children: [
                 pw.Text(
-                  isRtl ? 'بيان الطلبات المكتملة أثناء الوردية' : 'Completed Shift Orders Breakdown',
-                  style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: brandPrimary),
+                  isRtl
+                      ? 'بيان الطلبات المكتملة أثناء الوردية'
+                      : 'Completed Shift Orders Breakdown',
+                  textDirection: direction,
+                  style: pw.TextStyle(
+                    fontSize: 12,
+                    fontWeight: pw.FontWeight.bold,
+                    color: brandPrimary,
+                  ),
                 ),
                 pw.Text(
                   '${orders.length} ${isRtl ? 'طلب مسلّم' : 'Delivered Orders'}',
+                  textDirection: direction,
                   style: pw.TextStyle(fontSize: 10, color: PdfColors.grey600),
                 ),
               ],
@@ -912,55 +1433,26 @@ class DataExportService {
                   border: pw.Border.all(color: borderColor, width: 0.5),
                 ),
                 child: pw.Text(
-                  isRtl ? 'لم يتم تسليم أي طلبات خلال هذه الوردية' : 'No delivered orders recorded in this shift',
+                  isRtl
+                      ? 'لم يتم تسليم أي طلبات خلال هذه الوردية'
+                      : 'No delivered orders recorded in this shift',
+                  textDirection: direction,
                   style: pw.TextStyle(fontSize: 11, color: PdfColors.grey600),
                 ),
               )
             else
-              pw.TableHelper.fromTextArray(
-                headers: [
-                  isRtl ? 'رقم الطلب' : 'Order #',
-                  isRtl ? 'الاستلام' : 'Pickup',
-                  isRtl ? 'التسليم' : 'Delivered',
-                  isRtl ? 'رسوم التوصيل' : 'Delivery Fee',
-                  isRtl ? 'مسؤول السائقين' : 'Manager Share',
-                  isRtl ? 'أرباح المنصة' : 'Platform',
-                  isRtl ? 'أرباح السائق' : 'Driver',
-                ],
-                data: [
-                  for (final o in orders)
-                    [
-                      o.orderNumber,
-                      o.pickedUpAt != null ? timeFormat.format(o.pickedUpAt!) : '-',
-                      o.actualDeliveryTime != null ? timeFormat.format(o.actualDeliveryTime!) : '-',
-                      '${o.deliveryFee.toStringAsFixed(1)} $currency',
-                      '${o.driverManagerCommission.toStringAsFixed(1)} $currency',
-                      '${o.platformProfit.toStringAsFixed(1)} $currency',
-                      '${o.driverEarnings.toStringAsFixed(1)} $currency',
-                    ],
-                  // Totals Row
-                  [
-                    isRtl ? 'الإجمالي العام' : 'Total',
-                    '-',
-                    '-',
-                    '${totalDeliveryFees.toStringAsFixed(1)} $currency',
-                    '${totalManagerCommission.toStringAsFixed(1)} $currency',
-                    '${totalPlatformProfit.toStringAsFixed(1)} $currency',
-                    '${totalDriverEarnings.toStringAsFixed(1)} $currency',
-                  ],
-                ],
-                border: pw.TableBorder.all(color: borderColor, width: 0.5),
-                headerStyle: pw.TextStyle(
-                  fontWeight: pw.FontWeight.bold,
-                  color: PdfColors.white,
-                  fontSize: 9,
-                ),
-                headerDecoration: pw.BoxDecoration(color: brandPrimary),
-                headerHeight: 26,
-                cellHeight: 22,
-                cellStyle: const pw.TextStyle(fontSize: 8.5),
-                rowDecoration: const pw.BoxDecoration(color: PdfColors.white),
-                oddRowDecoration: pw.BoxDecoration(color: bgZebra),
+              _buildDirectionalTable(
+                context: context,
+                headers: headers,
+                rows: tableRows,
+                isRtl: isRtl,
+                brandPrimary: brandPrimary,
+                borderColor: borderColor,
+                bgZebra: bgZebra,
+                headerFontSize: 9,
+                cellFontSize: 8.5,
+                highlightLastRowAsTotal: true,
+                totalRowBg: cardBg,
                 cellAlignments: {
                   0: isRtl ? pw.Alignment.centerRight : pw.Alignment.centerLeft,
                   1: pw.Alignment.center,
@@ -976,13 +1468,7 @@ class DataExportService {
       ),
     );
 
-    final safeDriver = driverName.replaceAll(RegExp(r'[^\w]+'), '_');
-    final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
-    await Printing.sharePdf(
-      bytes: await doc.save(),
-      filename: 'shift_report_${safeDriver}_$stamp.pdf',
-      bounds: shareOrigin,
-    );
+    return doc.save();
   }
 
   static pw.Widget _buildKpiCard({
@@ -991,6 +1477,7 @@ class DataExportService {
     required PdfColor accentColor,
     required PdfColor bgColor,
     required PdfColor borderColor,
+    required bool isRtl,
   }) {
     return pw.Expanded(
       child: pw.Container(
@@ -1005,12 +1492,16 @@ class DataExportService {
           children: [
             pw.Text(
               title,
+              textAlign: pw.TextAlign.center,
+              textDirection: resolveTextDirection(title, isRtl: isRtl),
               style: pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700),
               maxLines: 1,
             ),
             pw.SizedBox(height: 3),
             pw.Text(
               value,
+              textAlign: pw.TextAlign.center,
+              textDirection: resolveTextDirection(value, isRtl: isRtl),
               style: pw.TextStyle(
                 fontSize: 10.5,
                 fontWeight: pw.FontWeight.bold,
@@ -1094,21 +1585,60 @@ class DataExportService {
     required double totalDeliveryFees,
     required double netBalance,
     required List<DriverSettlementOrderExportData> orders,
-    bool isRtl = true,
+    bool? isRtl,
   }) async {
+    final resolvedRtl = _resolveIsRtl(context, isRtl);
     final shareOrigin = _resolveShareOrigin(context);
+    final bytes = await buildDriverSettlementPdfBytes(
+      driverName: driverName,
+      driverPhone: driverPhone,
+      zoneName: zoneName,
+      periodStart: periodStart,
+      periodEnd: periodEnd,
+      totalCollectedCash: totalCollectedCash,
+      totalReimbursed: totalReimbursed,
+      totalDeliveryFees: totalDeliveryFees,
+      netBalance: netBalance,
+      orders: orders,
+      isRtl: resolvedRtl,
+    );
+
+    final safeDriver = driverName.replaceAll(RegExp(r'[^\w]+'), '_');
+    final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+    await Printing.sharePdf(
+      bytes: bytes,
+      filename: 'driver_settlement_${safeDriver}_$stamp.pdf',
+      bounds: shareOrigin,
+    );
+  }
+
+  static Future<Uint8List> buildDriverSettlementPdfBytes({
+    required String driverName,
+    String? driverPhone,
+    String? zoneName,
+    required DateTime periodStart,
+    required DateTime periodEnd,
+    required double totalCollectedCash,
+    required double totalReimbursed,
+    required double totalDeliveryFees,
+    required double netBalance,
+    required List<DriverSettlementOrderExportData> orders,
+    bool isRtl = true,
+    pw.Font? baseFont,
+    pw.Font? boldFontOverride,
+  }) async {
     final doc = pw.Document();
 
-    pw.Font font;
-    pw.Font boldFont;
-    try {
-      font = await PdfGoogleFonts.cairoRegular();
-      boldFont = await PdfGoogleFonts.cairoBold();
-    } catch (_) {
-      font = pw.Font.helvetica();
-      boldFont = pw.Font.helveticaBold();
-    }
+    final fonts = await _loadPdfFonts(
+      baseFont: baseFont,
+      boldFontOverride: boldFontOverride,
+    );
+    final font = fonts.base;
+    final boldFont = fonts.bold;
+    final supportsArabic = font is pw.TtfFont;
+
     final direction = isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr;
+    final startTextAlign = isRtl ? pw.TextAlign.right : pw.TextAlign.left;
     final dateStr = DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
     final dateFormat = DateFormat('yyyy-MM-dd');
 
@@ -1119,6 +1649,38 @@ class DataExportService {
     final cardBg = PdfColor.fromInt(0xFFF1F5F9);
     final currency = isRtl ? 'ج.م' : 'EGP';
 
+    final headers = <String>[
+      isRtl ? 'رقم الطلب' : 'Order #',
+      isRtl ? 'تاريخ التسوية' : 'Date',
+      isRtl ? 'قيمة الطلب' : 'Subtotal',
+      isRtl ? 'مستردات الشراء (+)' : 'Reimbursed (+)',
+      isRtl ? 'نقدية محصلة (-)' : 'Collected (-)',
+      isRtl ? 'رسوم التوصيل (+)' : 'Delivery (+)',
+      isRtl ? 'الصافي' : 'Net',
+    ];
+
+    final tableRows = <List<String>>[
+      for (final o in orders)
+        [
+          o.orderNumber,
+          dateFormat.format(o.settledAt),
+          '${o.subtotal.toStringAsFixed(1)} $currency',
+          '${o.reimbursedAmount.toStringAsFixed(1)} $currency',
+          '${o.collectedCash.toStringAsFixed(1)} $currency',
+          '${o.deliveryFee.toStringAsFixed(1)} $currency',
+          '${o.netAmount.toStringAsFixed(1)} $currency',
+        ],
+      [
+        isRtl ? 'الإجمالي العام' : 'Total',
+        '-',
+        '-',
+        '${totalReimbursed.toStringAsFixed(1)} $currency',
+        '${totalCollectedCash.toStringAsFixed(1)} $currency',
+        '${totalDeliveryFees.toStringAsFixed(1)} $currency',
+        '${netBalance.toStringAsFixed(1)} $currency',
+      ],
+    ];
+
     doc.addPage(
       pw.MultiPage(
         pageTheme: pw.PageTheme(
@@ -1126,24 +1688,13 @@ class DataExportService {
           textDirection: direction,
           margin: const pw.EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         ),
-        footer: (pw.Context ctx) => pw.Container(
-          padding: const pw.EdgeInsets.only(top: 8),
-          decoration: pw.BoxDecoration(
-            border: pw.Border(top: pw.BorderSide(color: borderColor, width: 0.5)),
-          ),
-          child: pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Text(
-                isRtl ? 'منصة اطلب - كشف تسوية حساب السائق المعتمد' : 'Otlob Platform - Certified Driver Settlement Statement',
-                style: pw.TextStyle(fontSize: 8.5, color: PdfColors.grey600),
-              ),
-              pw.Text(
-                '${isRtl ? 'صفحة' : 'Page'} ${ctx.pageNumber} / ${ctx.pagesCount}',
-                style: pw.TextStyle(fontSize: 8.5, color: PdfColors.grey600),
-              ),
-            ],
-          ),
+        footer: (pw.Context ctx) => _buildPageFooter(
+          ctx: ctx,
+          caption: isRtl
+              ? 'منصة اطلب - كشف تسوية حساب السائق المعتمد'
+              : 'Otlob Platform - Certified Driver Settlement Statement',
+          isRtl: isRtl,
+          borderColor: borderColor,
         ),
         build: (pw.Context context) {
           return [
@@ -1152,42 +1703,59 @@ class DataExportService {
                 color: brandPrimary,
                 borderRadius: pw.BorderRadius.circular(8),
               ),
-              padding: const pw.EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding:
+                  const pw.EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Column(
-                    crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        isRtl ? 'كشف تسوية حساب السائق المالي' : 'Driver Financial Settlement Statement',
-                        style: pw.TextStyle(
-                          fontSize: 16,
-                          fontWeight: pw.FontWeight.bold,
-                          color: PdfColors.white,
+                  pw.Expanded(
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          isRtl
+                              ? 'كشف تسوية حساب السائق المالي'
+                              : 'Driver Financial Settlement Statement',
+                          textAlign: startTextAlign,
+                          textDirection: direction,
+                          style: pw.TextStyle(
+                            fontSize: 16,
+                            fontWeight: pw.FontWeight.bold,
+                            color: PdfColors.white,
+                          ),
                         ),
+                        pw.SizedBox(height: 2),
+                        pw.Text(
+                          isRtl
+                              ? 'بيان المبالغ المحصلة والمستردة وأجور التوصيل وصافي الحساب'
+                              : 'Summary of collections, reimbursements, delivery fees & balance',
+                          textAlign: startTextAlign,
+                          textDirection: direction,
+                          style: pw.TextStyle(
+                            fontSize: 9.5,
+                            color: PdfColors.grey400,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  pw.SizedBox(width: 12),
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+                    children: [
+                      _buildBrandMark(
+                        brandAccent: brandAccent,
+                        supportsArabic: supportsArabic,
                       ),
                       pw.SizedBox(height: 2),
                       pw.Text(
-                        isRtl ? 'بيان المبالغ المحصلة والمستردة وأجور التوصيل وصافي الحساب' : 'Summary of collections, reimbursements, delivery fees & balance',
-                        style: pw.TextStyle(fontSize: 9.5, color: PdfColors.grey400),
-                      ),
-                    ],
-                  ),
-                  pw.Column(
-                    crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.start : pw.CrossAxisAlignment.end,
-                    children: [
-                      pw.Text(
-                        'OTLOB | اطلب',
-                        style: pw.TextStyle(
-                          fontSize: 14,
-                          fontWeight: pw.FontWeight.bold,
-                          color: brandAccent,
-                        ),
-                      ),
-                      pw.Text(
                         dateStr,
-                        style: pw.TextStyle(fontSize: 8.5, color: PdfColors.grey300),
+                        textDirection: pw.TextDirection.ltr,
+                        style: pw.TextStyle(
+                          fontSize: 8.5,
+                          color: PdfColors.grey300,
+                        ),
                       ),
                     ],
                   ),
@@ -1205,36 +1773,67 @@ class DataExportService {
               ),
               child: pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
                   pw.Column(
-                    crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
-                      pw.Text(
-                        '${isRtl ? 'السائق' : 'Driver'}: $driverName',
-                        style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: brandPrimary),
+                      _buildLabelValueRow(
+                        label: isRtl ? 'السائق' : 'Driver',
+                        value: driverName,
+                        isRtl: isRtl,
+                        labelStyle: pw.TextStyle(
+                          fontSize: 11,
+                          fontWeight: pw.FontWeight.bold,
+                          color: brandPrimary,
+                        ),
                       ),
-                      if (driverPhone != null && driverPhone.isNotEmpty)
-                        pw.Text(
-                          '${isRtl ? 'الهاتف' : 'Phone'}: $driverPhone',
-                          style: pw.TextStyle(fontSize: 9.5, color: PdfColors.grey700),
+                      if (driverPhone != null && driverPhone.isNotEmpty) ...[
+                        pw.SizedBox(height: 2),
+                        _buildLabelValueRow(
+                          label: isRtl ? 'الهاتف' : 'Phone',
+                          value: driverPhone,
+                          isRtl: isRtl,
+                          labelStyle: pw.TextStyle(
+                            fontSize: 9.5,
+                            color: PdfColors.grey700,
+                          ),
                         ),
-                      if (zoneName != null && zoneName.isNotEmpty)
-                        pw.Text(
-                          '${isRtl ? 'المنطقة' : 'Zone'}: $zoneName',
-                          style: pw.TextStyle(fontSize: 9.5, color: PdfColors.grey700),
+                      ],
+                      if (zoneName != null && zoneName.isNotEmpty) ...[
+                        pw.SizedBox(height: 2),
+                        _buildLabelValueRow(
+                          label: isRtl ? 'المنطقة' : 'Zone',
+                          value: zoneName,
+                          isRtl: isRtl,
+                          labelStyle: pw.TextStyle(
+                            fontSize: 9.5,
+                            color: PdfColors.grey700,
+                          ),
                         ),
+                      ],
                     ],
                   ),
                   pw.Column(
-                    crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.start : pw.CrossAxisAlignment.end,
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [
                       pw.Text(
                         '${isRtl ? 'فترة التسوية' : 'Settlement Period'}:',
-                        style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: brandPrimary),
+                        textDirection: direction,
+                        style: pw.TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: brandPrimary,
+                        ),
                       ),
+                      pw.SizedBox(height: 2),
                       pw.Text(
                         '${dateFormat.format(periodStart)} - ${dateFormat.format(periodEnd)}',
-                        style: pw.TextStyle(fontSize: 9.5, color: PdfColors.grey700),
+                        textDirection: pw.TextDirection.ltr,
+                        style: pw.TextStyle(
+                          fontSize: 9.5,
+                          color: PdfColors.grey700,
+                        ),
                       ),
                     ],
                   ),
@@ -1251,46 +1850,72 @@ class DataExportService {
                   accentColor: PdfColors.blue800,
                   bgColor: cardBg,
                   borderColor: borderColor,
+                  isRtl: isRtl,
                 ),
                 pw.SizedBox(width: 6),
                 _buildKpiCard(
-                  title: isRtl ? 'نقدية مستردة للمتجر (+)' : 'Store Reimbursed (+)',
+                  title: isRtl
+                      ? 'نقدية مستردة للمتجر (+)'
+                      : 'Store Reimbursed (+)',
                   value: '${totalReimbursed.toStringAsFixed(1)} $currency',
                   accentColor: PdfColors.green800,
                   bgColor: cardBg,
                   borderColor: borderColor,
+                  isRtl: isRtl,
                 ),
                 pw.SizedBox(width: 6),
                 _buildKpiCard(
-                  title: isRtl ? 'رسوم التوصيل المستحقة (+)' : 'Delivery Fees (+)',
+                  title: isRtl
+                      ? 'رسوم التوصيل المستحقة (+)'
+                      : 'Delivery Fees (+)',
                   value: '${totalDeliveryFees.toStringAsFixed(1)} $currency',
                   accentColor: brandAccent,
                   bgColor: cardBg,
                   borderColor: borderColor,
+                  isRtl: isRtl,
                 ),
                 pw.SizedBox(width: 6),
                 _buildKpiCard(
-                  title: isRtl ? 'نقدية محصلة من العملاء (-)' : 'Cash Collected (-)',
+                  title: isRtl
+                      ? 'نقدية محصلة من العملاء (-)'
+                      : 'Cash Collected (-)',
                   value: '${totalCollectedCash.toStringAsFixed(1)} $currency',
                   accentColor: PdfColors.orange800,
                   bgColor: cardBg,
                   borderColor: borderColor,
+                  isRtl: isRtl,
                 ),
                 pw.SizedBox(width: 6),
                 _buildKpiCard(
-                  title: isRtl ? (netBalance <= 0 ? 'مستحق للمنصة' : 'مستحق للسائق') : 'Net Balance',
+                  title: isRtl
+                      ? (netBalance <= 0 ? 'مستحق للمنصة' : 'مستحق للسائق')
+                      : 'Net Balance',
                   value: '${netBalance.abs().toStringAsFixed(1)} $currency',
-                  accentColor: netBalance <= 0 ? PdfColors.red800 : PdfColors.green800,
+                  accentColor:
+                      netBalance <= 0 ? PdfColors.red800 : PdfColors.green800,
                   bgColor: cardBg,
                   borderColor: borderColor,
+                  isRtl: isRtl,
                 ),
               ],
             ),
             pw.SizedBox(height: 18),
 
-            pw.Text(
-              isRtl ? 'تفاصيل الطلبات المشمولة في دورة التسوية' : 'Settlement Orders Breakdown',
-              style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: brandPrimary),
+            pw.Align(
+              alignment:
+                  isRtl ? pw.Alignment.centerRight : pw.Alignment.centerLeft,
+              child: pw.Text(
+                isRtl
+                    ? 'تفاصيل الطلبات المشمولة في دورة التسوية'
+                    : 'Settlement Orders Breakdown',
+                textAlign: startTextAlign,
+                textDirection: direction,
+                style: pw.TextStyle(
+                  fontSize: 12,
+                  fontWeight: pw.FontWeight.bold,
+                  color: brandPrimary,
+                ),
+              ),
             ),
             pw.SizedBox(height: 8),
 
@@ -1304,54 +1929,26 @@ class DataExportService {
                   border: pw.Border.all(color: borderColor, width: 0.5),
                 ),
                 child: pw.Text(
-                  isRtl ? 'لا توجد طلبات في هذه الدورة' : 'No orders in this settlement cycle',
+                  isRtl
+                      ? 'لا توجد طلبات في هذه الدورة'
+                      : 'No orders in this settlement cycle',
+                  textDirection: direction,
                   style: pw.TextStyle(fontSize: 11, color: PdfColors.grey600),
                 ),
               )
             else
-              pw.TableHelper.fromTextArray(
-                headers: [
-                  isRtl ? 'رقم الطلب' : 'Order #',
-                  isRtl ? 'تاريخ التسوية' : 'Date',
-                  isRtl ? 'قيمة الطلب' : 'Subtotal',
-                  isRtl ? 'مستردات الشراء (+)' : 'Reimbursed (+)',
-                  isRtl ? 'نقدية محصلة (-)' : 'Collected (-)',
-                  isRtl ? 'رسوم التوصيل (+)' : 'Delivery (+)',
-                  isRtl ? 'الصافي' : 'Net',
-                ],
-                data: [
-                  for (final o in orders)
-                    [
-                      o.orderNumber,
-                      dateFormat.format(o.settledAt),
-                      '${o.subtotal.toStringAsFixed(1)} $currency',
-                      '${o.reimbursedAmount.toStringAsFixed(1)} $currency',
-                      '${o.collectedCash.toStringAsFixed(1)} $currency',
-                      '${o.deliveryFee.toStringAsFixed(1)} $currency',
-                      '${o.netAmount.toStringAsFixed(1)} $currency',
-                    ],
-                  [
-                    isRtl ? 'الإجمالي العام' : 'Total',
-                    '-',
-                    '-',
-                    '${totalReimbursed.toStringAsFixed(1)} $currency',
-                    '${totalCollectedCash.toStringAsFixed(1)} $currency',
-                    '${totalDeliveryFees.toStringAsFixed(1)} $currency',
-                    '${netBalance.toStringAsFixed(1)} $currency',
-                  ],
-                ],
-                border: pw.TableBorder.all(color: borderColor, width: 0.5),
-                headerStyle: pw.TextStyle(
-                  fontWeight: pw.FontWeight.bold,
-                  color: PdfColors.white,
-                  fontSize: 9,
-                ),
-                headerDecoration: pw.BoxDecoration(color: brandPrimary),
-                headerHeight: 26,
-                cellHeight: 22,
-                cellStyle: const pw.TextStyle(fontSize: 8.5),
-                rowDecoration: const pw.BoxDecoration(color: PdfColors.white),
-                oddRowDecoration: pw.BoxDecoration(color: bgZebra),
+              _buildDirectionalTable(
+                context: context,
+                headers: headers,
+                rows: tableRows,
+                isRtl: isRtl,
+                brandPrimary: brandPrimary,
+                borderColor: borderColor,
+                bgZebra: bgZebra,
+                headerFontSize: 9,
+                cellFontSize: 8.5,
+                highlightLastRowAsTotal: true,
+                totalRowBg: cardBg,
                 cellAlignments: {
                   0: isRtl ? pw.Alignment.centerRight : pw.Alignment.centerLeft,
                   1: pw.Alignment.center,
@@ -1367,13 +1964,7 @@ class DataExportService {
       ),
     );
 
-    final safeDriver = driverName.replaceAll(RegExp(r'[^\w]+'), '_');
-    final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
-    await Printing.sharePdf(
-      bytes: await doc.save(),
-      filename: 'driver_settlement_${safeDriver}_$stamp.pdf',
-      bounds: shareOrigin,
-    );
+    return doc.save();
   }
 }
 

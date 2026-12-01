@@ -6,6 +6,7 @@ import 'package:ui_kit/ui_kit.dart';
 import 'package:vendor/generated/l10n/app_localizations.dart';
 import 'package:data/data.dart';
 import '../orders_provider.dart';
+import '../../../drivers/data/driver_providers.dart';
 import 'package:vendor/core/utils/error_utils.dart';
 
 class AssignDriverSheet extends ConsumerStatefulWidget {
@@ -126,8 +127,9 @@ class _AssignDriverSheetState extends ConsumerState<AssignDriverSheet> {
       );
 
       if (mounted) {
-        // Refresh orders list
-        ref.read(ordersProvider.notifier).fetchOrders();
+        await ref.read(ordersProvider.notifier).fetchOrders();
+        ref.invalidate(driversProvider);
+        if (!mounted) return;
         Navigator.pop(context, true);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

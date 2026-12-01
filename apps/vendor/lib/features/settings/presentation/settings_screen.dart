@@ -141,7 +141,38 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     if (!state.hasValue) {
-      return const SizedBox();
+      return AppRefreshIndicator(
+        onRefresh: () => ref.read(settingsProvider.notifier).fetchSettings(),
+        child: PullToRefreshStateBox(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (state.hasError) ...[
+                  const Icon(
+                    LucideIcons.alertTriangle,
+                    size: 40,
+                    color: AppColors.error,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    ErrorUtils.translate(context, state.error),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: AppColors.error),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                ElevatedButton.icon(
+                  onPressed: () =>
+                      ref.read(settingsProvider.notifier).fetchSettings(),
+                  icon: const Icon(LucideIcons.refreshCw, size: 16),
+                  label: Text(l10n.refresh),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
     }
 
     final settings = state.value!;
@@ -273,153 +304,162 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
 
     if (results.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.xxl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.05),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  LucideIcons.searchX,
-                  size: 36,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              Text(
-                isAr
-                    ? 'لم يتم العثور على أي إعداد يطابق "$_searchQuery"'
-                    : 'No settings found matching "$_searchQuery"',
-                style: AppTypography.titleMedium.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                isAr
-                    ? 'جرب البحث باسم الإعداد، المفتاح البرمجي، أو القسم'
-                    : 'Try searching by setting name, technical key, or category',
-                style: AppTypography.bodyMedium.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              OutlinedButton.icon(
-                onPressed: () {
-                  _searchController.clear();
-                  setState(() => _searchQuery = '');
-                },
-                icon: const Icon(LucideIcons.x, size: 16),
-                label: Text(isAr ? 'مسح البحث' : 'Clear search'),
-                style: OutlinedButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+      return AppRefreshIndicator(
+        onRefresh: () => ref.read(settingsProvider.notifier).fetchSettings(),
+        child: PullToRefreshStateBox(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xxl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.05),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      LucideIcons.searchX,
+                      size: 36,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    isAr
+                        ? 'لم يتم العثور على أي إعداد يطابق "$_searchQuery"'
+                        : 'No settings found matching "$_searchQuery"',
+                    style: AppTypography.titleMedium.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    isAr
+                        ? 'جرب البحث باسم الإعداد، المفتاح البرمجي، أو القسم'
+                        : 'Try searching by setting name, technical key, or category',
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() => _searchQuery = '');
+                    },
+                    icon: const Icon(LucideIcons.x, size: 16),
+                    label: Text(isAr ? 'مسح البحث' : 'Clear search'),
+                    style: OutlinedButton.styleFrom(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       );
     }
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm,
-            ),
-            margin: const EdgeInsets.only(bottom: AppSpacing.md),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: AppColors.primary.withValues(alpha: 0.2),
-              ),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  LucideIcons.sparkles,
-                  size: 18,
-                  color: AppColors.primary,
-                ),
-                AppSpacing.hsm,
-                Expanded(
-                  child: Text(
-                    isAr
-                        ? 'تم العثور على $totalMatchingFields إعداد في ${results.length} قسم'
-                        : 'Found $totalMatchingFields settings across ${results.length} sections',
-                    style: AppTypography.bodyMedium.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() => _searchQuery = '');
-                  },
-                  child: Text(
-                    isAr ? 'عرض الكل' : 'Show All',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          for (final entry in results.entries) ...[
+    return AppRefreshIndicator(
+      onRefresh: () => ref.read(settingsProvider.notifier).fetchSettings(),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Container(
-              margin: const EdgeInsets.only(bottom: AppSpacing.lg),
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: entry.key.color.withValues(alpha: 0.25),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: entry.key.color.withValues(alpha: 0.04),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              margin: const EdgeInsets.only(bottom: AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppColors.primary.withValues(alpha: 0.2),
+                ),
+              ),
+              child: Row(
                 children: [
-                  _buildSectionHeader(context, entry.key, isAr, l10n),
-                  const SizedBox(height: AppSpacing.sm),
-                  ...entry.value.map(
-                    (f) => SettingsFieldTile(
-                      field: f,
-                      isAr: isAr,
-                      value: displaySettings[f.key],
-                      onChanged: (v) => _onSettingChanged(f.key, v),
-                      onPickImage: _pickAndUploadImage,
+                  const Icon(
+                    LucideIcons.sparkles,
+                    size: 18,
+                    color: AppColors.primary,
+                  ),
+                  AppSpacing.hsm,
+                  Expanded(
+                    child: Text(
+                      isAr
+                          ? 'تم العثور على $totalMatchingFields إعداد في ${results.length} قسم'
+                          : 'Found $totalMatchingFields settings across ${results.length} sections',
+                      style: AppTypography.bodyMedium.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() => _searchQuery = '');
+                    },
+                    child: Text(
+                      isAr ? 'عرض الكل' : 'Show All',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ),
                 ],
               ),
             ),
+            for (final entry in results.entries) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: AppSpacing.lg),
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: entry.key.color.withValues(alpha: 0.25),
+                    width: 1.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: entry.key.color.withValues(alpha: 0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildSectionHeader(context, entry.key, isAr, l10n),
+                    const SizedBox(height: AppSpacing.sm),
+                    ...entry.value.map(
+                      (f) => SettingsFieldTile(
+                        field: f,
+                        isAr: isAr,
+                        value: displaySettings[f.key],
+                        onChanged: (v) => _onSettingChanged(f.key, v),
+                        onPickImage: _pickAndUploadImage,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -465,16 +505,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   ) {
     final theme = Theme.of(context);
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < sections.length; i++) ...[
-            if (i > 0) const Divider(height: 36),
-            _buildSectionBlock(sections[i], displaySettings, isAr, l10n, theme),
+    return AppRefreshIndicator(
+      onRefresh: () => ref.read(settingsProvider.notifier).fetchSettings(),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < sections.length; i++) ...[
+              if (i > 0) const Divider(height: 36),
+              _buildSectionBlock(sections[i], displaySettings, isAr, l10n, theme),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -660,73 +704,77 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
     }
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (section != null) _buildSectionHeader(context, section, isAr, l10n),
-          buildTile('homeCoverUrl'),
-          const Divider(height: 36),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: buildTile('bicycleIconUrl')),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(child: buildTile('motorcycleIconUrl')),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: buildTile('carIconUrl')),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(child: buildTile('minibusIconUrl')),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: buildTile('tukTukIconUrl')),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(child: buildTile('motorTricycleIconUrl')),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: buildTile('quarterTruckIconUrl')),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(child: buildTile('halfTruckIconUrl')),
-            ],
-          ),
-          const Divider(height: 36),
-          buildTile('deliveryBannerIconUrl'),
-          if (section != null)
-            ...section.fields
-                .where((f) => ![
-                      'homeCoverUrl',
-                      'bicycleIconUrl',
-                      'motorcycleIconUrl',
-                      'carIconUrl',
-                      'minibusIconUrl',
-                      'tukTukIconUrl',
-                      'motorTricycleIconUrl',
-                      'quarterTruckIconUrl',
-                      'halfTruckIconUrl',
-                      'deliveryBannerIconUrl',
-                    ].contains(f.key))
-                .map((f) => SettingsFieldTile(
-                      field: f,
-                      isAr: isAr,
-                      value: displaySettings[f.key],
-                      onChanged: (v) => _onSettingChanged(f.key, v),
-                      onPickImage: _pickAndUploadImage,
-                    )),
-        ],
+    return AppRefreshIndicator(
+      onRefresh: () => ref.read(settingsProvider.notifier).fetchSettings(),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (section != null) _buildSectionHeader(context, section, isAr, l10n),
+            buildTile('homeCoverUrl'),
+            const Divider(height: 36),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: buildTile('bicycleIconUrl')),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: buildTile('motorcycleIconUrl')),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: buildTile('carIconUrl')),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: buildTile('minibusIconUrl')),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: buildTile('tukTukIconUrl')),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: buildTile('motorTricycleIconUrl')),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: buildTile('quarterTruckIconUrl')),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: buildTile('halfTruckIconUrl')),
+              ],
+            ),
+            const Divider(height: 36),
+            buildTile('deliveryBannerIconUrl'),
+            if (section != null)
+              ...section.fields
+                  .where((f) => ![
+                        'homeCoverUrl',
+                        'bicycleIconUrl',
+                        'motorcycleIconUrl',
+                        'carIconUrl',
+                        'minibusIconUrl',
+                        'tukTukIconUrl',
+                        'motorTricycleIconUrl',
+                        'quarterTruckIconUrl',
+                        'halfTruckIconUrl',
+                        'deliveryBannerIconUrl',
+                      ].contains(f.key))
+                  .map((f) => SettingsFieldTile(
+                        field: f,
+                        isAr: isAr,
+                        value: displaySettings[f.key],
+                        onChanged: (v) => _onSettingChanged(f.key, v),
+                        onPickImage: _pickAndUploadImage,
+                      )),
+          ],
+        ),
       ),
     );
   }

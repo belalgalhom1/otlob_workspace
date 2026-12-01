@@ -25,70 +25,82 @@ class CustomerRankTable extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final state = ref.watch(topCustomersProvider);
 
-    return state.when(
-      data: (allCustomers) {
-        // ── Filter ──────────────────────────────────────────────────
-        var customers = allCustomers.where((c) {
-          if (searchQuery.isEmpty) return true;
-          return c.name.toLowerCase().contains(searchQuery) ||
-              (c.phone ?? '').contains(searchQuery);
-        }).toList();
+    Future<void> onRefresh() => ref.refresh(topCustomersProvider.future);
 
-        // ── Sort ────────────────────────────────────────────────────
-        switch (sortBy) {
-          case 'orders':
-            customers.sort((a, b) => b.totalOrders.compareTo(a.totalOrders));
-            break;
-          case 'spent':
-            customers.sort((a, b) => b.totalSpent.compareTo(a.totalSpent));
-            break;
-          case 'coins':
-            customers.sort((a, b) => b.coinBalance.compareTo(a.coinBalance));
-            break;
-        }
+    return AppRefreshIndicator(
+      onRefresh: onRefresh,
+      child: state.when(
+        data: (allCustomers) {
+          // ── Filter ──────────────────────────────────────────────────
+          var customers = allCustomers.where((c) {
+            if (searchQuery.isEmpty) return true;
+            return c.name.toLowerCase().contains(searchQuery) ||
+                (c.phone ?? '').contains(searchQuery);
+          }).toList();
 
-        if (customers.isEmpty) {
-          return _emptyState(context, isDark);
-        }
+          // ── Sort ────────────────────────────────────────────────────
+          switch (sortBy) {
+            case 'orders':
+              customers.sort((a, b) => b.totalOrders.compareTo(a.totalOrders));
+              break;
+            case 'spent':
+              customers.sort((a, b) => b.totalSpent.compareTo(a.totalSpent));
+              break;
+            case 'coins':
+              customers.sort((a, b) => b.coinBalance.compareTo(a.coinBalance));
+              break;
+          }
 
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final availableWidth = constraints.maxWidth;
-            final isPhone = availableWidth < 650;
-
-            return Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1100),
-                child: ListView.builder(
-                  padding: EdgeInsets.fromLTRB(
-                    isPhone ? 12 : 20,
-                    12,
-                    isPhone ? 12 : 20,
-                    24,
-                  ),
-                  itemCount: customers.length,
-                  itemBuilder: (context, index) {
-                    final customer = customers[index];
-                    return _CustomerCard(
-                      customer: customer,
-                      rank: index,
-                      isDark: isDark,
-                      isPhone: isPhone,
-                      l10n: l10n,
-                    );
-                  },
-                ),
-              ),
+          if (customers.isEmpty) {
+            return PullToRefreshStateBox(
+              child: _emptyState(context, isDark),
             );
-          },
-        );
-      },
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, s) => Center(
-        child: Text(
-          ErrorUtils.translate(context, e),
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
+          }
+
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final availableWidth = constraints.maxWidth;
+              final isPhone = availableWidth < 650;
+
+              return Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1100),
+                  child: ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
+                      isPhone ? 12 : 20,
+                      12,
+                      isPhone ? 12 : 20,
+                      24,
+                    ),
+                    itemCount: customers.length,
+                    itemBuilder: (context, index) {
+                      final customer = customers[index];
+                      return _CustomerCard(
+                        customer: customer,
+                        rank: index,
+                        isDark: isDark,
+                        isPhone: isPhone,
+                        l10n: l10n,
+                      );
+                    },
+                  ),
+                ),
+              );
+            },
+          );
+        },
+        loading: () => const PullToRefreshStateBox(
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        error: (e, s) => PullToRefreshStateBox(
+          child: Center(
+            child: Text(
+              ErrorUtils.translate(context, e),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
         ),
       ),
     );

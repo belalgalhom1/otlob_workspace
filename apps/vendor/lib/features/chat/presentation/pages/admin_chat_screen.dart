@@ -17,6 +17,8 @@ import 'package:vendor/core/utils/error_utils.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 import 'package:api/api.dart';
+import 'package:vendor/features/orders/presentation/orders_provider.dart';
+import 'package:vendor/features/vendors/presentation/vendor_provider.dart';
 import 'dart:ui' as ui;
 
 class AdminChatScreen extends ConsumerStatefulWidget {
@@ -321,6 +323,7 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
         }
       }
       try {
+        final createdNewProduct = result['productId'] == null;
         String? productId = result['productId'];
 
         if (productId == null) {
@@ -397,6 +400,14 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
         await ref
             .read(sharedChatRepositoryProvider)
             .sendMessage(widget.conversationId, text, type: 'PRODUCT', metadata: metadata);
+
+        if (createdNewProduct && ref.read(vendorProvider).hasValue) {
+          ref.read(vendorProvider.notifier).fetchVendors();
+        }
+        if (result['createPendingOrder'] == true &&
+            ref.read(ordersProvider).hasValue) {
+          ref.read(ordersProvider.notifier).fetchOrders();
+        }
 
         _loadMessages();
       } catch (e) {

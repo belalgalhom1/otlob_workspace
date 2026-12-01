@@ -134,15 +134,21 @@ class _DriverShiftsScreenState extends ConsumerState<DriverShiftsScreen> {
         _buildFiltersBar(l10n),
         const SizedBox(height: 16),
         Expanded(
-          child: poolsAsync.when(
-            loading: () => _buildLoading(),
-            error: (e, _) => _buildError(l10n, e),
-            data: (pools) {
-              final filtered = _applyLocalShiftFilters(pools);
-              return filtered.isEmpty
-                  ? _buildEmpty(l10n)
-                  : _buildPoolGrid(l10n, filtered);
-            },
+          child: AppRefreshIndicator(
+            onRefresh: () => Future.wait([
+              ref.read(shiftPoolsProvider.notifier).refresh(),
+              ref.read(zoneProvider.notifier).fetchZones(),
+            ]),
+            child: poolsAsync.when(
+              loading: () => _buildLoading(),
+              error: (e, _) => PullToRefreshStateBox(child: _buildError(l10n, e)),
+              data: (pools) {
+                final filtered = _applyLocalShiftFilters(pools);
+                return filtered.isEmpty
+                    ? PullToRefreshStateBox(child: _buildEmpty(l10n))
+                    : _buildPoolGrid(l10n, filtered);
+              },
+            ),
           ),
         ),
       ],
@@ -609,6 +615,7 @@ class _DriverShiftsScreenState extends ConsumerState<DriverShiftsScreen> {
   Widget _buildPoolGrid(AppLocalizations l10n, List<ShiftPool> pools) {
     final groups = _groupPools(pools)..sort(_compareGroups);
     return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 24),
       itemCount: groups.length,
       separatorBuilder: (_, _) => const SizedBox(height: 14),

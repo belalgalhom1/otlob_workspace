@@ -582,7 +582,7 @@ class _CustomDeliverySearchScreenState
             builder: (sheetCtx, scrollController) {
               return Container(
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF161616) : Colors.white,
+                  color: isDark ? AppColors.surfaceDark : Colors.white,
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(24),
                   ),

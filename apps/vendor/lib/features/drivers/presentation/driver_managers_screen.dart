@@ -10,6 +10,7 @@ import 'package:vendor/core/utils/error_utils.dart';
 import 'package:vendor/features/wallet/presentation/driver_manager_wallet_screen.dart';
 import 'package:vendor/features/wallet/presentation/widgets/driver_manager_payout_dialog.dart';
 import '../data/driver_models.dart';
+import '../data/driver_providers.dart';
 
 const Color _neutral500 = Color(0xFF6B7280);
 const Color _neutral400 = Color(0xFF9CA3AF);
@@ -56,11 +57,15 @@ class _DriverManagersScreenState extends ConsumerState<DriverManagersScreen> {
     } catch (_) {}
   }
 
-  Future<void> _loadManagers() async {
-    setState(() {
-      _isLoading = true;
+  Future<void> _loadManagers({bool silent = false}) async {
+    if (!silent || _managers.isEmpty) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    } else {
       _error = null;
-    });
+    }
 
     try {
       final repo = ref.read(adminDriversRepositoryProvider);
@@ -141,55 +146,61 @@ class _DriverManagersScreenState extends ConsumerState<DriverManagersScreen> {
 
         // Content Area
         Expanded(
-          child: _isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : _error != null
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(LucideIcons.alertTriangle, color: AppColors.error, size: 36),
-                          const SizedBox(height: 12),
-                          Text(ErrorUtils.translate(context, _error)),
-                          const SizedBox(height: 12),
-                          FilledButton.icon(
-                            onPressed: _loadManagers,
-                            icon: const Icon(LucideIcons.refreshCw, size: 16),
-                            label: Text(_isAr ? 'إعادة المحاولة' : 'Retry'),
-                          ),
-                        ],
-                      ),
-                    )
-                  : filteredManagers.isEmpty
-                      ? Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(LucideIcons.users, size: 48, color: _neutral400),
-                              const SizedBox(height: 12),
-                              Text(
-                                _isAr ? 'لا يوجد مسؤولو سائقين مسجلون' : 'No driver managers found',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                _isAr
-                                    ? 'يمكنك إضافة مسؤول سائقين جديد من قسم إدارة المستخدمين'
-                                    : 'You can create a driver manager account from Users management',
-                                style: const TextStyle(color: _neutral500),
-                              ),
-                            ],
-                          ),
-                        )
-                      : ListView.separated(
-                          padding: const EdgeInsets.only(bottom: 24),
-                          itemCount: filteredManagers.length,
-                          separatorBuilder: (_, index) => const SizedBox(height: 16),
-                          itemBuilder: (ctx, idx) {
-                            final m = filteredManagers[idx];
-                            return _buildManagerCard(m, theme, isDark);
-                          },
+          child: AppRefreshIndicator(
+            onRefresh: () => _loadManagers(silent: true),
+            child: _isLoading
+                ? const PullToRefreshStateBox(
+                    child: CircularProgressIndicator(),
+                  )
+                : _error != null
+                    ? PullToRefreshStateBox(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(LucideIcons.alertTriangle, color: AppColors.error, size: 36),
+                            const SizedBox(height: 12),
+                            Text(ErrorUtils.translate(context, _error)),
+                            const SizedBox(height: 12),
+                            FilledButton.icon(
+                              onPressed: _loadManagers,
+                              icon: const Icon(LucideIcons.refreshCw, size: 16),
+                              label: Text(_isAr ? 'إعادة المحاولة' : 'Retry'),
+                            ),
+                          ],
                         ),
+                      )
+                    : filteredManagers.isEmpty
+                        ? PullToRefreshStateBox(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(LucideIcons.users, size: 48, color: _neutral400),
+                                const SizedBox(height: 12),
+                                Text(
+                                  _isAr ? 'لا يوجد مسؤولو سائقين مسجلون' : 'No driver managers found',
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  _isAr
+                                      ? 'يمكنك إضافة مسؤول سائقين جديد من قسم إدارة المستخدمين'
+                                      : 'You can create a driver manager account from Users management',
+                                  style: const TextStyle(color: _neutral500),
+                                ),
+                              ],
+                            ),
+                          )
+                        : ListView.separated(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.only(bottom: 24),
+                            itemCount: filteredManagers.length,
+                            separatorBuilder: (_, index) => const SizedBox(height: 16),
+                            itemBuilder: (ctx, idx) {
+                              final m = filteredManagers[idx];
+                              return _buildManagerCard(m, theme, isDark);
+                            },
+                          ),
+          ),
         ),
       ],
     );
@@ -730,7 +741,8 @@ class _DriverManagersScreenState extends ConsumerState<DriverManagersScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(_isAr ? 'تم إلغاء تعيين السائق بنجاح' : 'Driver unassigned successfully')),
         );
-        _loadManagers();
+        ref.invalidate(driversProvider);
+        _loadManagers(silent: true);
       }
     } catch (e) {
       if (mounted) {
@@ -834,6 +846,7 @@ class _AssignDriversDialogState extends ConsumerState<_AssignDriversDialog> {
         driverIds: _manageAllDrivers ? null : _selectedDriverIds.toList(),
       );
       if (mounted) {
+        ref.invalidate(driversProvider);
         Navigator.pop(context);
         widget.onSaved();
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(

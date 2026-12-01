@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vendor/core/providers.dart';
 
-final adminDriverStatsProvider = FutureProvider.family<List<dynamic>,
+final adminDriverStatsProvider = FutureProvider.autoDispose.family<List<dynamic>,
     ({String driverId, String? period, DateTime? from, DateTime? to})>(
     (ref, args) async {
   final repo = ref.watch(adminStatisticsRepositoryProvider);
@@ -21,7 +21,7 @@ final adminDriverStatsProvider = FutureProvider.family<List<dynamic>,
 /// [limit] is the number of buckets to look back when no explicit range is
 /// supplied. Keep it small per period (e.g. 30 days / 12 weeks / 12 months):
 /// the backend multiplies it by the bucket length.
-final allManagedDriversStatsProvider = FutureProvider.family<Map<String, dynamic>,
+final allManagedDriversStatsProvider = FutureProvider.autoDispose.family<Map<String, dynamic>,
     ({String period, int limit, DateTime? from, DateTime? to})>(
   (ref, args) async {
     final repo = ref.watch(adminStatisticsRepositoryProvider);

@@ -14,6 +14,7 @@ import 'package:core/core.dart';
 import 'package:vendor/core/widgets/dashboard_search_bar.dart';
 import 'package:data/data.dart';
 import 'package:built_value/json_object.dart';
+import 'package:vendor/features/vendors/presentation/vendor_provider.dart';
 
 class ProductsScreen extends ConsumerStatefulWidget {
   final String vendorId;
@@ -22,6 +23,7 @@ class ProductsScreen extends ConsumerStatefulWidget {
   final bool isAdmin;
   final bool embedded;
   final ValueNotifier<int>? addTrigger;
+  final ValueNotifier<int>? categoriesVersion;
   final ValueChanged<int>? onCountChanged;
 
   const ProductsScreen({
@@ -32,6 +34,7 @@ class ProductsScreen extends ConsumerStatefulWidget {
     this.isAdmin = false,
     this.embedded = false,
     this.addTrigger,
+    this.categoriesVersion,
     this.onCountChanged,
   });
 
@@ -49,15 +52,33 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   final Set<String> _togglingProductIds = {};
   final TextEditingController _searchController = TextEditingController();
 
+  String? get _activeSearch {
+    final trimmed = _searchController.text.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
   void _onExternalAdd() {
     if (mounted) {
       _showAddProductDialog();
     }
   }
 
+  void _onCategoriesUpdated() {
+    if (mounted) {
+      _fetchCategories();
+    }
+  }
+
+  void _syncParentVendors() {
+    if (ref.read(vendorProvider).hasValue) {
+      ref.read(vendorProvider.notifier).fetchVendors();
+    }
+  }
+
   @override
   void dispose() {
     widget.addTrigger?.removeListener(_onExternalAdd);
+    widget.categoriesVersion?.removeListener(_onCategoriesUpdated);
     _searchController.dispose();
     super.dispose();
   }
@@ -66,6 +87,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   void initState() {
     super.initState();
     widget.addTrigger?.addListener(_onExternalAdd);
+    widget.categoriesVersion?.addListener(_onCategoriesUpdated);
     _fetchCategories();
     _fetchProducts();
   }
@@ -76,6 +98,10 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     if (oldWidget.addTrigger != widget.addTrigger) {
       oldWidget.addTrigger?.removeListener(_onExternalAdd);
       widget.addTrigger?.addListener(_onExternalAdd);
+    }
+    if (oldWidget.categoriesVersion != widget.categoriesVersion) {
+      oldWidget.categoriesVersion?.removeListener(_onCategoriesUpdated);
+      widget.categoriesVersion?.addListener(_onCategoriesUpdated);
     }
   }
 
@@ -90,26 +116,43 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               ? raw['data'] as List
               : const <dynamic>[]);
       if (mounted) {
-        setState(() => _categories = list);
+        final validIds = list
+            .whereType<Map>()
+            .map((c) => c['id']?.toString())
+            .whereType<String>()
+            .toSet();
+        setState(() {
+          _categories = list;
+          if (_selectedCategoryId != null &&
+              !validIds.contains(_selectedCategoryId)) {
+            _selectedCategoryId = null;
+          }
+        });
       }
     } catch (_) {}
   }
 
-  Future<void> _fetchProducts({String? search}) async {
-    setState(() => _isLoading = true);
-    final result = await ref
-        .read(adminVendorsRepositoryProvider)
-        .getProducts(widget.vendorId, search: search);
-    if (mounted) {
-      final list = result['products'] ?? result['items'] ?? [];
-      final total = (result['total'] as num?)?.toInt() ??
-          (list is List ? list.length : 0);
-      setState(() {
-        _products = list is List ? list : [];
-        _total = total;
-        _isLoading = false;
-      });
-      widget.onCountChanged?.call(_total);
+  Future<void> _fetchProducts({String? search, bool silent = false}) async {
+    if (!silent || _products.isEmpty) {
+      setState(() => _isLoading = true);
+    }
+    try {
+      final result = await ref
+          .read(adminVendorsRepositoryProvider)
+          .getProducts(widget.vendorId, search: search);
+      if (mounted) {
+        final list = result['products'] ?? result['items'] ?? [];
+        final total = (result['total'] as num?)?.toInt() ??
+            (list is List ? list.length : 0);
+        setState(() {
+          _products = list is List ? list : [];
+          _total = total;
+          _isLoading = false;
+        });
+        widget.onCountChanged?.call(_total);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -373,19 +416,28 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
 
           // Products List
           Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : visible.isEmpty
-                ? _buildEmptyState()
-                : ListView.separated(
-                    itemCount: visible.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final product = visible[index];
-                      return _buildProductCard(product);
-                    },
-                  ),
+            child: AppRefreshIndicator(
+              onRefresh: () => Future.wait([
+                _fetchCategories(),
+                _fetchProducts(search: _activeSearch, silent: true),
+              ]),
+              child: _isLoading
+                  ? const PullToRefreshStateBox(
+                      child: CircularProgressIndicator(),
+                    )
+                  : visible.isEmpty
+                      ? PullToRefreshStateBox(child: _buildEmptyState())
+                      : ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          itemCount: visible.length,
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(height: 12),
+                          itemBuilder: (context, index) {
+                            final product = visible[index];
+                            return _buildProductCard(product);
+                          },
+                        ),
+            ),
           ),
         ],
       ),
@@ -783,6 +835,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   }
 
   void _showAddProductDialog({dynamic product}) async {
+    bool subResourceMutated = false;
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (context) => AddProductDialog(
@@ -791,10 +844,19 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
         vendorType: widget.vendorType,
         product: product,
         isAdmin: widget.isAdmin,
+        onSubResourceMutated: () => subResourceMutated = true,
       ),
     );
 
-    if (result != null && mounted) {
+    if (result == null) {
+      if (subResourceMutated && mounted) {
+        await _fetchProducts(search: _activeSearch, silent: true);
+        _syncParentVendors();
+      }
+      return;
+    }
+
+    if (mounted) {
       bool success = false;
       String? productId;
 
@@ -955,24 +1017,21 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               .uploadProductImage(widget.vendorId, productId, multipartFile);
         }
 
-        if (success) {
-          _fetchProducts();
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  ErrorUtils.translate(
-                    context,
-                    product != null
-                        ? 'common.success.resource_updated'
-                        : 'common.success.resource_created',
-                  ),
+        if (success && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                ErrorUtils.translate(
+                  context,
+                  product != null
+                      ? 'common.success.resource_updated'
+                      : 'common.success.resource_created',
                 ),
-                backgroundColor: AppColors.success,
-                behavior: SnackBarBehavior.floating,
               ),
-            );
-          }
+              backgroundColor: AppColors.success,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
         }
       } catch (e) {
         if (mounted) {
@@ -983,6 +1042,11 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               behavior: SnackBarBehavior.floating,
             ),
           );
+        }
+      } finally {
+        if ((success || subResourceMutated) && mounted) {
+          await _fetchProducts(search: _activeSearch, silent: true);
+          _syncParentVendors();
         }
       }
     }
@@ -1074,7 +1138,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
             isAdmin: widget.isAdmin,
           );
       if (success != null && success != false && mounted) {
-        _fetchProducts();
+        await _fetchProducts(search: _activeSearch, silent: true);
+        _syncParentVendors();
         messenger.showSnackBar(
           SnackBar(
             content: Text(l10n.common_success_resource_deleted),

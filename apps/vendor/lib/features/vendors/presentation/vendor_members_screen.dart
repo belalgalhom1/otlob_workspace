@@ -968,24 +968,33 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
 
             // Members Content
             Expanded(
-              child: state.when(
-                data: (members) {
-                  if (members.isEmpty) {
-                    return EmptyStateWidget(
-                      icon: LucideIcons.users,
-                      title: isAr
-                          ? 'لا يوجد أعضاء في الفريق حالياً'
-                          : 'No Team Members Yet',
-                      subtitle: isAr
-                          ? 'قم بإضافة مدراء وموظفين للمساعدة في استلام وإدارة طلبات "${widget.vendorName}"'
-                          : 'Add managers and staff to help operate and manage orders for "${widget.vendorName}"',
-                      actionLabel: _canManageMembers
-                          ? (isAr ? 'إضافة عضو جديد' : 'Add First Member')
-                          : null,
-                      onActionPressed:
-                          _canManageMembers ? _showAddMemberDialog : null,
-                    );
-                  }
+              child: AppRefreshIndicator(
+                onRefresh: () => Future.wait([
+                  _loadBranches(),
+                  ref
+                      .read(vendorMembersProvider(widget.vendorId).notifier)
+                      .fetchMembers(),
+                ]),
+                child: state.when(
+                  data: (members) {
+                    if (members.isEmpty) {
+                      return PullToRefreshStateBox(
+                        child: EmptyStateWidget(
+                          icon: LucideIcons.users,
+                          title: isAr
+                              ? 'لا يوجد أعضاء في الفريق حالياً'
+                              : 'No Team Members Yet',
+                          subtitle: isAr
+                              ? 'قم بإضافة مدراء وموظفين للمساعدة في استلام وإدارة طلبات "${widget.vendorName}"'
+                              : 'Add managers and staff to help operate and manage orders for "${widget.vendorName}"',
+                          actionLabel: _canManageMembers
+                              ? (isAr ? 'إضافة عضو جديد' : 'Add First Member')
+                              : null,
+                          onActionPressed:
+                              _canManageMembers ? _showAddMemberDialog : null,
+                        ),
+                      );
+                    }
 
                   // Filter members if search query exists
                   final filteredMembers = members.where((m) {
@@ -1069,46 +1078,45 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
                       // Filter results
                       Expanded(
                         child: filteredMembers.isEmpty
-                            ? Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(AppSpacing.xl),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        LucideIcons.searchX,
-                                        size: 48,
-                                        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
+                            ? PullToRefreshStateBox(
+                                padding: const EdgeInsets.all(AppSpacing.xl),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      LucideIcons.searchX,
+                                      size: 48,
+                                      color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      isAr ? 'لم نجد أي عضو يطابق البحث' : 'No matching members found',
+                                      style: theme.textTheme.titleMedium?.copyWith(
+                                        fontWeight: FontWeight.bold,
                                       ),
-                                      const SizedBox(height: 12),
-                                      Text(
-                                        isAr ? 'لم نجد أي عضو يطابق البحث' : 'No matching members found',
-                                        style: theme.textTheme.titleMedium?.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                        ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      isAr
+                                          ? 'جرّب البحث بكلمات أخرى أو امسح البحث'
+                                          : 'Try searching with different keywords',
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: theme.colorScheme.onSurfaceVariant,
                                       ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        isAr
-                                            ? 'جرّب البحث بكلمات أخرى أو امسح البحث'
-                                            : 'Try searching with different keywords',
-                                        style: theme.textTheme.bodySmall?.copyWith(
-                                          color: theme.colorScheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 16),
-                                      OutlinedButton(
-                                        onPressed: () {
-                                          _searchController.clear();
-                                          setState(() => _searchQuery = '');
-                                        },
-                                        child: Text(isAr ? 'مسح البحث' : 'Clear search'),
-                                      ),
-                                    ],
-                                  ),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    OutlinedButton(
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        setState(() => _searchQuery = '');
+                                      },
+                                      child: Text(isAr ? 'مسح البحث' : 'Clear search'),
+                                    ),
+                                  ],
                                 ),
                               )
                             : ListView.builder(
+                                physics: const AlwaysScrollableScrollPhysics(),
                                 padding: EdgeInsets.all(isMobile ? 16 : 24),
                                 itemCount: filteredMembers.length,
                                 itemBuilder: (context, index) {
@@ -1438,34 +1446,35 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
                     ],
                   );
                 },
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, s) => Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.xl),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(LucideIcons.alertTriangle, size: 48, color: AppColors.error),
-                        const SizedBox(height: 12),
-                        Text(
-                          ErrorUtils.translate(context, e),
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton.icon(
-                          onPressed: () {
-                            ref
-                                .read(vendorMembersProvider(widget.vendorId).notifier)
-                                .fetchMembers();
-                          },
-                          icon: const Icon(LucideIcons.refreshCw, size: 16),
-                          label: Text(l10n.retry),
-                        ),
-                      ],
-                    ),
+                loading: () => const PullToRefreshStateBox(
+                  child: CircularProgressIndicator(),
+                ),
+                error: (e, s) => PullToRefreshStateBox(
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(LucideIcons.alertTriangle, size: 48, color: AppColors.error),
+                      const SizedBox(height: 12),
+                      Text(
+                        ErrorUtils.translate(context, e),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 16),
+                      ElevatedButton.icon(
+                        onPressed: () {
+                          ref
+                              .read(vendorMembersProvider(widget.vendorId).notifier)
+                              .fetchMembers();
+                        },
+                        icon: const Icon(LucideIcons.refreshCw, size: 16),
+                        label: Text(l10n.retry),
+                      ),
+                    ],
                   ),
                 ),
+              ),
               ),
             ),
           ],

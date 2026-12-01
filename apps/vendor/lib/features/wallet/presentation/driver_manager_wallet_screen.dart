@@ -271,55 +271,65 @@ class _DriverManagerWalletScreenState
     if (_isLoading && _transactions.isEmpty) {
       return _wrapIfAdminScaffold(
         theme,
-        const Center(child: CircularProgressIndicator()),
+        AppRefreshIndicator(
+          onRefresh: () => _loadData(page: 1),
+          child: const PullToRefreshStateBox(
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        ),
       );
     }
 
     if (_error != null && _transactions.isEmpty) {
       return _wrapIfAdminScaffold(
         theme,
-        Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  LucideIcons.circleAlert,
-                  color: AppColors.error,
-                  size: 48,
+        AppRefreshIndicator(
+          onRefresh: () => _loadData(page: 1),
+          child: PullToRefreshStateBox(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      LucideIcons.circleAlert,
+                      color: AppColors.error,
+                      size: 48,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      _isAr
+                          ? 'فشل تحميل بيانات المحفظة'
+                          : 'Failed to load wallet data',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      ErrorUtils.translate(context, _error),
+                      style: TextStyle(
+                        color: _negativeTextColor(theme),
+                        fontSize: 13,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton.icon(
+                      onPressed: () => _loadData(),
+                      icon: const Icon(LucideIcons.refreshCw, size: 16),
+                      label: Text(_isAr ? 'إعادة المحاولة' : 'Retry'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.onPrimary,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  _isAr
-                      ? 'فشل تحميل بيانات المحفظة'
-                      : 'Failed to load wallet data',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  ErrorUtils.translate(context, _error),
-                  style: TextStyle(
-                    color: _negativeTextColor(theme),
-                    fontSize: 13,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton.icon(
-                  onPressed: () => _loadData(),
-                  icon: const Icon(LucideIcons.refreshCw, size: 16),
-                  label: Text(_isAr ? 'إعادة المحاولة' : 'Retry'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.onPrimary,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -328,9 +338,10 @@ class _DriverManagerWalletScreenState
 
     final isNegativeBalance = _walletBalance < 0;
 
-    final content = RefreshIndicator(
+    final content = AppRefreshIndicator(
       onRefresh: () => _loadData(page: 1),
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(
           isMobile ? 16 : 24,
           isMobile ? 8 : 12,

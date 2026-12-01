@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:vendor/core/providers.dart';
 import 'package:vendor/features/orders/presentation/orders_provider.dart';
+import 'package:vendor/features/vendors/presentation/vertical_provider.dart';
 import 'package:api/api.dart';
 import 'package:core/core.dart';
 
@@ -17,15 +18,26 @@ class VendorStateData {
 
 @Riverpod(keepAlive: true)
 class VendorNotifier extends _$VendorNotifier {
+  String? _lastSearch;
+
   @override
   AsyncValue<VendorStateData> build() {
     return const AsyncValue.loading();
+  }
+
+  Future<void> _syncVerticalsIfLoaded() async {
+    if (ref.read(verticalProvider).hasValue) {
+      await ref.read(verticalProvider.notifier).fetchVerticals();
+    }
   }
 
   Future<void> fetchVendors({String? vendorId, String? search}) async {
     final isInitialLoad = !state.hasValue;
     if (isInitialLoad) {
       state = const AsyncValue.loading();
+    }
+    if (vendorId == null) {
+      _lastSearch = search;
     }
     try {
       final role = await ref.read(sharedAuthRepositoryProvider).getUserRole();
@@ -118,7 +130,10 @@ class VendorNotifier extends _$VendorNotifier {
         }
       }
     }
-    await fetchVendors();
+    await Future.wait([
+      fetchVendors(search: _lastSearch),
+      _syncVerticalsIfLoaded(),
+    ]);
   }
 
   Future<void> createProduct(Map<String, dynamic> data) async {
@@ -302,15 +317,15 @@ class VendorNotifier extends _$VendorNotifier {
       if (hasImageUpdate) {
         await _evictVendorImageCaches(id);
       }
-      await fetchVendors();
+      await fetchVendors(search: _lastSearch);
     }
 
-    if (hasImageUpdate) {
-      ref.invalidate(vendorMembershipsProvider);
-      if (ref.read(ordersProvider).hasValue) {
-        await ref.read(ordersProvider.notifier).fetchOrders();
-      }
-    }
+    ref.invalidate(vendorMembershipsProvider);
+    await Future.wait([
+      _syncVerticalsIfLoaded(),
+      if (hasImageUpdate && ref.read(ordersProvider).hasValue)
+        ref.read(ordersProvider.notifier).fetchOrders(),
+    ]);
   }
 
   Future<void> updateVendorStatus(String id, String status) async {
@@ -319,12 +334,18 @@ class VendorNotifier extends _$VendorNotifier {
       vendorId: id,
       updateVendorStatusDto: UpdateVendorStatusDto((b) => b..status = statusEnum),
     );
-    await fetchVendors();
+    await Future.wait([
+      fetchVendors(search: _lastSearch),
+      _syncVerticalsIfLoaded(),
+    ]);
   }
 
   Future<void> deleteVendor(String id) async {
     await ref.read(adminVendorsRepositoryProvider).vendorsRemove(vendorId: id);
-    await fetchVendors();
+    await Future.wait([
+      fetchVendors(search: _lastSearch),
+      _syncVerticalsIfLoaded(),
+    ]);
   }
 }
 

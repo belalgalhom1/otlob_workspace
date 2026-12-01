@@ -31,13 +31,13 @@ List<Map<String, dynamic>> _asList(dynamic raw) {
 }
 
 final pendingBreaksProvider =
-    FutureProvider<List<Map<String, dynamic>>>((ref) async {
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
   final repo = ref.read(driverBreaksRepositoryProvider);
   return _asList(await repo.getPendingBreaks());
 });
 
 final driverBreaksHistoryProvider =
-    FutureProvider.family<List<Map<String, dynamic>>, String>(
+    FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>(
         (ref, driverId) async {
   if (driverId.isEmpty) return [];
   final repo = ref.read(driverBreaksRepositoryProvider);
@@ -45,7 +45,7 @@ final driverBreaksHistoryProvider =
 });
 
 final driverBreakSearchProvider =
-    FutureProvider.family<List<DriverProfile>, String>((ref, query) async {
+    FutureProvider.autoDispose.family<List<DriverProfile>, String>((ref, query) async {
   final repo = ref.read(adminDriversRepositoryProvider);
   final trimmed = query.trim();
   final result = await repo.getDrivers(

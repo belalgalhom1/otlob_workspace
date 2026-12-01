@@ -2,6 +2,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:data/data.dart';
 import 'package:api/api.dart';
 import 'package:vendor/core/providers.dart';
+import 'package:vendor/features/users/presentation/user_provider.dart';
 import 'package:core/core.dart';
 
 part 'vendor_members_provider.g.dart';
@@ -14,9 +15,19 @@ class VendorMembersNotifier extends _$VendorMembersNotifier {
     return const AsyncValue.loading();
   }
 
+  Future<void> _syncLinkedProviders() async {
+    ref.invalidate(vendorMembershipsProvider);
+    if (ref.read(userProvider).hasValue) {
+      await ref.read(userProvider.notifier).refreshCurrent();
+    }
+  }
+
   Future<void> fetchMembers() async {
     if (!ref.mounted) return;
-    state = const AsyncValue.loading();
+    final isInitialLoad = !state.hasValue;
+    if (isInitialLoad) {
+      state = const AsyncValue.loading();
+    }
     try {
       final repository = ref.read(vendorMembersRepositoryProvider);
       final result = await repository.getMembers(vendorId);
@@ -24,7 +35,9 @@ class VendorMembersNotifier extends _$VendorMembersNotifier {
       state = AsyncValue.data(result is List ? result : []);
     } catch (e, st) {
       if (!ref.mounted) return;
-      state = AsyncValue.error(ApiErrorMapper.fromError(e), st);
+      if (isInitialLoad) {
+        state = AsyncValue.error(ApiErrorMapper.fromError(e), st);
+      }
     }
   }
 
@@ -61,7 +74,10 @@ class VendorMembersNotifier extends _$VendorMembersNotifier {
           }
         }),
       );
-      await fetchMembers();
+      await Future.wait([
+        fetchMembers(),
+        _syncLinkedProviders(),
+      ]);
     } catch (e) {
       throw ApiErrorMapper.fromError(e);
     }
@@ -111,7 +127,10 @@ class VendorMembersNotifier extends _$VendorMembersNotifier {
         );
       }
 
-      await fetchMembers();
+      await Future.wait([
+        fetchMembers(),
+        _syncLinkedProviders(),
+      ]);
     } catch (e) {
       throw ApiErrorMapper.fromError(e);
     }
@@ -121,7 +140,10 @@ class VendorMembersNotifier extends _$VendorMembersNotifier {
     try {
       final repository = ref.read(vendorMembersRepositoryProvider);
       await repository.removeMember(vendorId, memberId);
-      await fetchMembers();
+      await Future.wait([
+        fetchMembers(),
+        _syncLinkedProviders(),
+      ]);
     } catch (e) {
       throw ApiErrorMapper.fromError(e);
     }

@@ -286,10 +286,21 @@ class _AccessControlScreenState extends ConsumerState<AccessControlScreen> with 
               ),
             ),
             Expanded(
-              child: totalAdmins == 0
-                  ? Center(child: Text(isAr ? 'لا يوجد مديرين' : 'No administrators found.'))
-                  : allAdmins.isEmpty
-                      ? Center(
+              child: AppRefreshIndicator(
+                onRefresh: () => ref
+                    .read(accessControlProvider.notifier)
+                    .fetchAdministrativeUsers(),
+                child: totalAdmins == 0
+                    ? PullToRefreshStateBox(
+                        child: Center(
+                          child: Text(
+                            isAr ? 'لا يوجد مديرين' : 'No administrators found.',
+                          ),
+                        ),
+                      )
+                    : allAdmins.isEmpty
+                    ? PullToRefreshStateBox(
+                        child: Center(
                           child: Padding(
                             padding: const EdgeInsets.all(32.0),
                             child: Column(
@@ -326,12 +337,14 @@ class _AccessControlScreenState extends ConsumerState<AccessControlScreen> with 
                               ],
                             ),
                           ),
-                        )
-                      : ListView.separated(
-                          padding: const EdgeInsets.only(bottom: 24),
-                          itemCount: allAdmins.length,
-                          separatorBuilder: (context, index) => const SizedBox(height: 16),
-                          itemBuilder: (context, index) {
+                        ),
+                      )
+                    : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.only(bottom: 24),
+                        itemCount: allAdmins.length,
+                        separatorBuilder: (context, index) => const SizedBox(height: 16),
+                        itemBuilder: (context, index) {
             final user = allAdmins[index];
             final isSuperAdmin = user['role'] == 'SUPER_ADMIN';
             final userPerms = (user['permissions'] as List?)?.map((e) => e.toString()).toList() ?? [];
@@ -463,11 +476,22 @@ class _AccessControlScreenState extends ConsumerState<AccessControlScreen> with 
           },
         ),
       ),
+      ),
     ],
   );
 },
-loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, s) => Center(child: Text(ErrorUtils.translate(context, e))),
+loading: () => AppRefreshIndicator(
+  onRefresh: () => ref.read(accessControlProvider.notifier).fetchAdministrativeUsers(),
+  child: const PullToRefreshStateBox(
+    child: Center(child: CircularProgressIndicator()),
+  ),
+),
+error: (e, s) => AppRefreshIndicator(
+  onRefresh: () => ref.read(accessControlProvider.notifier).fetchAdministrativeUsers(),
+  child: PullToRefreshStateBox(
+    child: Center(child: Text(ErrorUtils.translate(context, e))),
+  ),
+),
     );
   }
 

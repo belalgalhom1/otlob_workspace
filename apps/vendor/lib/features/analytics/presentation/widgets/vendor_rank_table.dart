@@ -28,81 +28,93 @@ class VendorRankTable extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final state = ref.watch(topVendorsProvider);
 
-    return state.when(
-      data: (allVendors) {
-        // ── Filter ──────────────────────────────────────────────────
-        var vendors = allVendors.where((v) {
-          if (searchQuery.isEmpty) return true;
-          final name = isArabic
-              ? (v.storeNameAr ?? v.storeName)
-              : v.storeName;
-          return name.toLowerCase().contains(searchQuery);
-        }).toList();
+    Future<void> onRefresh() => ref.refresh(topVendorsProvider.future);
 
-        // ── Sort ────────────────────────────────────────────────────
-        switch (sortBy) {
-          case 'orders':
-            vendors.sort((a, b) => b.totalOrders.compareTo(a.totalOrders));
-            break;
-          case 'revenue':
-            vendors.sort((a, b) => b.totalRevenue.compareTo(a.totalRevenue));
-            break;
-          case 'commission':
-            vendors.sort(
-              (a, b) => b.totalCommission.compareTo(a.totalCommission),
+    return AppRefreshIndicator(
+      onRefresh: onRefresh,
+      child: state.when(
+        data: (allVendors) {
+          // ── Filter ──────────────────────────────────────────────────
+          var vendors = allVendors.where((v) {
+            if (searchQuery.isEmpty) return true;
+            final name = isArabic
+                ? (v.storeNameAr ?? v.storeName)
+                : v.storeName;
+            return name.toLowerCase().contains(searchQuery);
+          }).toList();
+
+          // ── Sort ────────────────────────────────────────────────────
+          switch (sortBy) {
+            case 'orders':
+              vendors.sort((a, b) => b.totalOrders.compareTo(a.totalOrders));
+              break;
+            case 'revenue':
+              vendors.sort((a, b) => b.totalRevenue.compareTo(a.totalRevenue));
+              break;
+            case 'commission':
+              vendors.sort(
+                (a, b) => b.totalCommission.compareTo(a.totalCommission),
+              );
+              break;
+            case 'wallet':
+              vendors.sort((a, b) => b.walletBalance.compareTo(a.walletBalance));
+              break;
+          }
+
+          if (vendors.isEmpty) {
+            return PullToRefreshStateBox(
+              child: _emptyState(context, isDark),
             );
-            break;
-          case 'wallet':
-            vendors.sort((a, b) => b.walletBalance.compareTo(a.walletBalance));
-            break;
-        }
+          }
 
-        if (vendors.isEmpty) {
-          return _emptyState(context, isDark);
-        }
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final availableWidth = constraints.maxWidth;
+              final isPhone = availableWidth < 650;
 
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final availableWidth = constraints.maxWidth;
-            final isPhone = availableWidth < 650;
-
-            return Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1100),
-                child: ListView.builder(
-                  padding: EdgeInsets.fromLTRB(
-                    isPhone ? 12 : 20,
-                    12,
-                    isPhone ? 12 : 20,
-                    24,
+              return Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1100),
+                  child: ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
+                      isPhone ? 12 : 20,
+                      12,
+                      isPhone ? 12 : 20,
+                      24,
+                    ),
+                    itemCount: vendors.length,
+                    itemBuilder: (context, index) {
+                      final vendor = vendors[index];
+                      return _VendorCard(
+                        vendor: vendor,
+                        rank: index,
+                        isDark: isDark,
+                        isArabic: isArabic,
+                        isPhone: isPhone,
+                        l10n: l10n,
+                        onTap: onVendorTap != null
+                            ? () => onVendorTap!(vendor.id)
+                            : null,
+                      );
+                    },
                   ),
-                  itemCount: vendors.length,
-                  itemBuilder: (context, index) {
-                    final vendor = vendors[index];
-                    return _VendorCard(
-                      vendor: vendor,
-                      rank: index,
-                      isDark: isDark,
-                      isArabic: isArabic,
-                      isPhone: isPhone,
-                      l10n: l10n,
-                      onTap: onVendorTap != null
-                          ? () => onVendorTap!(vendor.id)
-                          : null,
-                    );
-                  },
                 ),
-              ),
-            );
-          },
-        );
-      },
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, s) => Center(
-        child: Text(
-          ErrorUtils.translate(context, e),
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
+              );
+            },
+          );
+        },
+        loading: () => const PullToRefreshStateBox(
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        error: (e, s) => PullToRefreshStateBox(
+          child: Center(
+            child: Text(
+              ErrorUtils.translate(context, e),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
         ),
       ),
     );

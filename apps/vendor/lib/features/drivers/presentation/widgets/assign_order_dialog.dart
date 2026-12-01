@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui_kit/ui_kit.dart';
 import '../../data/driver_models.dart';
+import '../../data/driver_providers.dart';
+import 'package:vendor/features/orders/presentation/orders_provider.dart';
 import 'package:vendor/generated/l10n/app_localizations.dart';
 import 'package:data/data.dart';
 import 'package:vendor/core/providers.dart';
@@ -36,6 +38,12 @@ class _AssignOrderDialogState extends ConsumerState<AssignOrderDialog> {
         orderId: orderId,
         driverId: widget.driver.id,
       );
+
+      await Future.wait([
+        ref.read(driversProvider.notifier).refresh(),
+        if (ref.read(ordersProvider).hasValue)
+          ref.read(ordersProvider.notifier).fetchOrders(),
+      ]);
 
       if (mounted) {
         final messenger = ScaffoldMessenger.maybeOf(context);

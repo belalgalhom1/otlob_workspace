@@ -22,6 +22,16 @@ class _ZonesScreenState extends ConsumerState<ZonesScreen> {
   String _searchQuery = '';
 
   @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted && !ref.read(zoneProvider).hasValue) {
+        ref.read(zoneProvider.notifier).fetchZones();
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -40,10 +50,17 @@ class _ZonesScreenState extends ConsumerState<ZonesScreen> {
       }
     });
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        bool isMobile = constraints.maxWidth < 600;
-        return Column(
+    return AppRefreshIndicator(
+      onRefresh: () => ref.read(zoneProvider.notifier).fetchZones(),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            bool isMobile = constraints.maxWidth < 600;
+            return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Stats Section
@@ -183,15 +200,17 @@ class _ZonesScreenState extends ConsumerState<ZonesScreen> {
                       } else if (state.hasValue) {
                         var zones = state.value!.zones;
                         if (_searchQuery.isNotEmpty) {
+                          final q = _searchQuery.toLowerCase();
                           zones = zones.where((zone) {
-                            final name = (zone.name ?? '').toString().toLowerCase();
-                            final nameAr = (zone.nameAr ?? '').toString().toLowerCase();
-                            final id = (zone.id ?? '').toString().toLowerCase();
-                            final fee = (zone.baseDeliveryFee ?? '').toString().toLowerCase();
-                            return name.contains(_searchQuery) ||
-                                nameAr.contains(_searchQuery) ||
-                                id.contains(_searchQuery) ||
-                                fee.contains(_searchQuery);
+                            final z = zone is Map ? zone : const {};
+                            final name = (z['name'] ?? '').toString().toLowerCase();
+                            final nameAr = (z['nameAr'] ?? '').toString().toLowerCase();
+                            final id = (z['id'] ?? '').toString().toLowerCase();
+                            final fee = (z['baseDeliveryFee'] ?? '').toString().toLowerCase();
+                            return name.contains(q) ||
+                                nameAr.contains(q) ||
+                                id.contains(q) ||
+                                fee.contains(q);
                           }).toList();
                         }
 
@@ -254,6 +273,8 @@ class _ZonesScreenState extends ConsumerState<ZonesScreen> {
           ],
         );
       },
+        ),
+      ),
     );
   }
 

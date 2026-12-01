@@ -30,189 +30,199 @@ class PlatformWalletsScreen extends ConsumerWidget {
           ),
         ),
       ),
-      body: state.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) => Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(LucideIcons.alertTriangle, size: 48, color: AppColors.error),
-              const SizedBox(height: 12),
-              Text(ErrorUtils.translate(context, err), style: const TextStyle(color: AppColors.error)),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: () => ref.invalidate(platformWalletsProvider),
-                icon: const Icon(LucideIcons.refreshCw, size: 16),
-                label: Text(l10n.refresh),
-              ),
-            ],
+      body: AppRefreshIndicator(
+        onRefresh: () => ref.refresh(platformWalletsProvider.future),
+        child: state.when(
+          loading: () => const PullToRefreshStateBox(
+            child: Center(child: CircularProgressIndicator()),
           ),
-        ),
-        data: (wallets) {
-          if (wallets.isEmpty) {
-            return Center(
+          error: (err, stack) => PullToRefreshStateBox(
+            child: Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    LucideIcons.wallet,
-                    size: 64,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.2),
-                  ),
+                  const Icon(LucideIcons.alertTriangle, size: 48, color: AppColors.error),
+                  const SizedBox(height: 12),
+                  Text(ErrorUtils.translate(context, err), style: const TextStyle(color: AppColors.error)),
                   const SizedBox(height: 16),
-                  Text(
-                    l10n.noPlatformWallets,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    l10n.platformWalletsSubtitle,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                    textAlign: TextAlign.center,
+                  ElevatedButton.icon(
+                    onPressed: () => ref.invalidate(platformWalletsProvider),
+                    icon: const Icon(LucideIcons.refreshCw, size: 16),
+                    label: Text(l10n.refresh),
                   ),
                 ],
               ),
-            );
-          }
-
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-            itemCount: wallets.length,
-            itemBuilder: (context, index) {
-              final wallet = wallets[index];
-              final isActive = wallet['isActive'] ?? false;
-              final activeColor = isActive ? AppColors.success : AppColors.error;
-
-              return Container(
-                margin: const EdgeInsets.only(bottom: 14),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isActive
-                        ? AppColors.success.withValues(alpha: 0.25)
-                        : theme.colorScheme.onSurface.withValues(alpha: 0.08),
-                    width: isActive ? 1.5 : 1,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: activeColor.withValues(alpha: 0.05),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
+            ),
+          ),
+          data: (wallets) {
+            if (wallets.isEmpty) {
+              return PullToRefreshStateBox(
+                child: Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: activeColor.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          LucideIcons.wallet,
-                          color: activeColor,
-                          size: 22,
+                      Icon(
+                        LucideIcons.wallet,
+                        size: 64,
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.2),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        l10n.noPlatformWallets,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: theme.colorScheme.onSurface,
                         ),
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    () {
-                                      final type = (wallet['type'] ?? '').toString().toUpperCase();
-                                      if (type.contains('VODAFONE') || type.contains('MOBILE')) {
-                                        return l10n.mobileWallet;
-                                      }
-                                      if (type.contains('INSTAPAY')) return l10n.instaPay;
-                                      return wallet['type']?.toString() ?? '';
-                                    }(),
-                                    softWrap: true,
-                                    style: theme.textTheme.titleMedium?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                  decoration: BoxDecoration(
-                                    color: activeColor.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    isActive ? l10n.walletActive : l10n.walletInactive,
-                                    style: TextStyle(
-                                      color: activeColor,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                Icon(
-                                  LucideIcons.hash,
-                                  size: 13,
-                                  color: theme.colorScheme.onSurface,
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    wallet['number'] ?? '',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: theme.colorScheme.onSurface,
-                                      letterSpacing: 0.5,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
+                      const SizedBox(height: 8),
+                      Text(
+                        l10n.platformWalletsSubtitle,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: theme.colorScheme.onSurface,
                         ),
-                      ),
-                      Switch(
-                        value: isActive,
-                        activeThumbColor: AppColors.primary,
-                        onChanged: (val) async {
-                          try {
-                            await ref
-                                .read(platformWalletsProvider.notifier)
-                                .toggleWallet(wallet['id'], val);
-                          } catch (e) {
-                            if (!context.mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('${l10n.walletFailed}: ${ErrorUtils.translate(context, e)}'),
-                                backgroundColor: AppColors.error,
-                              ),
-                            );
-                          }
-                        },
+                        textAlign: TextAlign.center,
                       ),
                     ],
                   ),
                 ),
               );
-            },
-          );
-        },
+            }
+
+            return ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+              itemCount: wallets.length,
+              itemBuilder: (context, index) {
+                final wallet = wallets[index];
+                final isActive = wallet['isActive'] ?? false;
+                final activeColor = isActive ? AppColors.success : AppColors.error;
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: isActive
+                          ? AppColors.success.withValues(alpha: 0.25)
+                          : theme.colorScheme.onSurface.withValues(alpha: 0.08),
+                      width: isActive ? 1.5 : 1,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: activeColor.withValues(alpha: 0.05),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: activeColor.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            LucideIcons.wallet,
+                            color: activeColor,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      () {
+                                        final type = (wallet['type'] ?? '').toString().toUpperCase();
+                                        if (type.contains('VODAFONE') || type.contains('MOBILE')) {
+                                          return l10n.mobileWallet;
+                                        }
+                                        if (type.contains('INSTAPAY')) return l10n.instaPay;
+                                        return wallet['type']?.toString() ?? '';
+                                      }(),
+                                      softWrap: true,
+                                      style: theme.textTheme.titleMedium?.copyWith(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: activeColor.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      isActive ? l10n.walletActive : l10n.walletInactive,
+                                      style: TextStyle(
+                                        color: activeColor,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  Icon(
+                                    LucideIcons.hash,
+                                    size: 13,
+                                    color: theme.colorScheme.onSurface,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      wallet['number'] ?? '',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: theme.colorScheme.onSurface,
+                                        letterSpacing: 0.5,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch(
+                          value: isActive,
+                          activeThumbColor: AppColors.primary,
+                          onChanged: (val) async {
+                            try {
+                              await ref
+                                  .read(platformWalletsProvider.notifier)
+                                  .toggleWallet(wallet['id'], val);
+                            } catch (e) {
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('${l10n.walletFailed}: ${ErrorUtils.translate(context, e)}'),
+                                  backgroundColor: AppColors.error,
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }

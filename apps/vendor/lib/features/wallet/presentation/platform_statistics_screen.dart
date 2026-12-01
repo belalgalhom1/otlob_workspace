@@ -28,7 +28,7 @@ class PlatformStatisticsScreen extends ConsumerWidget {
         chartTitleEn: 'Admin Revenue Trend',
         tooltipSuffix: cur(),
         filenamePrefix: 'platform_statistics',
-        fetch: (period, {from, to}) => ref.read(
+        fetch: (period, {from, to}) => ref.refresh(
             platformStatisticsProvider((
               period: period,
               from: from,

@@ -19,6 +19,7 @@ class AddProductDialog extends ConsumerStatefulWidget {
   final String? vendorType;
   final dynamic product; // Null for add, not null for edit
   final bool isAdmin;
+  final VoidCallback? onSubResourceMutated;
 
   const AddProductDialog({
     super.key,
@@ -27,6 +28,7 @@ class AddProductDialog extends ConsumerStatefulWidget {
     this.vendorType,
     this.product,
     this.isAdmin = false,
+    this.onSubResourceMutated,
   });
 
   @override
@@ -126,11 +128,14 @@ class _AddProductDialogState extends ConsumerState<AddProductDialog> {
     _fetchCategories();
     _fetchBranches();
     if (isEdit) {
-      _fetchProductDetails();
+      _fetchProductDetails(isInitial: true);
     }
   }
 
-  Future<void> _fetchProductDetails() async {
+  Future<void> _fetchProductDetails({bool isInitial = false}) async {
+    if (!isInitial) {
+      widget.onSubResourceMutated?.call();
+    }
     setState(() => _isLoadingDetails = true);
     try {
       final product = await ref

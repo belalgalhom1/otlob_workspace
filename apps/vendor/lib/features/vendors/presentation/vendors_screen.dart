@@ -300,56 +300,80 @@ class _VendorsScreenState extends ConsumerState<VendorsScreen> {
     final allVendors = vendorState.asData?.value.vendors ?? const <dynamic>[];
     final totalCount = vendorState.asData?.value.total ?? allVendors.length;
 
-    return Padding(
-      // Prevents top KPI cards / segmented tabs from ever clipping under sticky header
-      padding: const EdgeInsets.only(top: 10, bottom: 28),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          final isMobile = width < 640;
+    Future<void> onRefresh() async {
+      if (_selectedTab == 1 && _showBusinessTypesTab) {
+        await ref.read(verticalProvider.notifier).fetchVerticals();
+      } else {
+        await Future.wait([
+          ref.read(vendorProvider.notifier).fetchVendors(
+                search: _searchQuery.trim().isEmpty ? null : _searchQuery.trim(),
+              ),
+          if (_showBusinessTypesTab)
+            ref.read(verticalProvider.notifier).fetchVerticals(),
+        ]);
+      }
+    }
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // 1. Nested Segmented Tabs (التجار | أنواع العمل)
-              if (_showBusinessTypesTab) ...[
-                MerchantSegmentedTabs(
-                  key: const ValueKey('merchants_segmented_tabs'),
-                  selectedIndex: _selectedTab,
-                  onChanged: (idx) => setState(() => _selectedTab = idx),
-                  tabs: [
-                    MerchantSegmentedTabItem(
-                      label: l10n.vendors,
-                      icon: LucideIcons.store,
-                      count: totalCount,
+    return AppRefreshIndicator(
+      onRefresh: onRefresh,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: Padding(
+          // Prevents top KPI cards / segmented tabs from ever clipping under sticky header
+          padding: const EdgeInsets.only(top: 10, bottom: 28),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final isMobile = width < 640;
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 1. Nested Segmented Tabs (التجار | أنواع العمل)
+                  if (_showBusinessTypesTab) ...[
+                    MerchantSegmentedTabs(
+                      key: const ValueKey('merchants_segmented_tabs'),
+                      selectedIndex: _selectedTab,
+                      onChanged: (idx) => setState(() => _selectedTab = idx),
+                      tabs: [
+                        MerchantSegmentedTabItem(
+                          label: l10n.vendors,
+                          icon: LucideIcons.store,
+                          count: totalCount,
+                        ),
+                        MerchantSegmentedTabItem(
+                          label: l10n.businessTypes,
+                          icon: LucideIcons.layers,
+                          count:
+                              verticalsState.hasValue ? verticals.length : null,
+                        ),
+                      ],
                     ),
-                    MerchantSegmentedTabItem(
-                      label: l10n.businessTypes,
-                      icon: LucideIcons.layers,
-                      count: verticalsState.hasValue ? verticals.length : null,
-                    ),
+                    const SizedBox(height: 16),
                   ],
-                ),
-                const SizedBox(height: 16),
-              ],
 
-              // 2. Active Tab Body
-              if (_selectedTab == 1 && _showBusinessTypesTab)
-                const VerticalsScreen(embedded: true)
-              else
-                _buildMerchantsTab(
-                  context: context,
-                  vendorState: vendorState,
-                  allVendors: allVendors,
-                  totalCount: totalCount,
-                  verticals: verticals,
-                  width: width,
-                  isMobile: isMobile,
-                  isArabic: isArabic,
-                ),
-            ],
-          );
-        },
+                  // 2. Active Tab Body
+                  if (_selectedTab == 1 && _showBusinessTypesTab)
+                    const VerticalsScreen(embedded: true)
+                  else
+                    _buildMerchantsTab(
+                      context: context,
+                      vendorState: vendorState,
+                      allVendors: allVendors,
+                      totalCount: totalCount,
+                      verticals: verticals,
+                      width: width,
+                      isMobile: isMobile,
+                      isArabic: isArabic,
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }

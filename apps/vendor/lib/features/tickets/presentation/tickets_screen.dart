@@ -35,12 +35,12 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
     super.dispose();
   }
 
-  void _fetchTickets() {
+  Future<void> _fetchTickets() {
     final params = <String, dynamic>{'page': 1};
     if (_statusFilter != 'ALL') {
       params['status'] = _statusFilter;
     }
-    ref.read(ticketProvider.notifier).fetchTickets(params: params);
+    return ref.read(ticketProvider.notifier).fetchTickets(params: params);
   }
 
   @override
@@ -55,9 +55,12 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
           child: Consumer(
             builder: (context, ref, child) {
               final state = ref.watch(ticketProvider);
-              return ListView(
-                padding: EdgeInsets.zero,
-                children: [
+              return AppRefreshIndicator(
+                onRefresh: _fetchTickets,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.zero,
+                  children: [
                   _buildStatsGrid(l10n, isMobile, state),
                   _buildShowMoreToggle(l10n),
                   const SizedBox(height: 16),
@@ -171,6 +174,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen> {
                   else if (state.hasError)
                     Center(child: Text(ErrorUtils.translate(context, state.error))),
                 ],
+              ),
               );
             },
           ),
