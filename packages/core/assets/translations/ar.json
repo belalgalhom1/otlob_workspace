@@ -1850,6 +1850,8 @@
   "auth_error_google_not_configured": "تسجيل الدخول عبر Google غير مهيأ لهذا الإصدار حالياً.",
   "auth_error_google_sign_in_failed": "تعذر إتمام تسجيل الدخول عبر Google. يرجى المحاولة مرة أخرى.",
   "auth_error_secure_storage_unavailable": "التخزين الآمن على الجهاز غير متاح لهذا الإصدار. يرجى التحقق من إعدادات التوقيع أو إعادة تثبيت التطبيق والمحاولة مرة أخرى.",
+  "auth_error_vendor_invite_not_found": "لم تتم إضافة هذا البريد الإلكتروني إلى أي متجر بعد. يُرجى الطلب من مالك أو مدير المتجر إضافتك أولاً.",
+  "auth_error_vendor_account_already_active": "هذا الحساب مفعّل بالفعل. يُرجى تسجيل الدخول بكلمة المرور.",
   "app_error_missing_header": "بعض بيانات الطلب المطلوبة مفقودة. يرجى المحاولة مرة أخرى.",
   "app_error_unsupported_client": "إصدار التطبيق غير مدعوم. يرجى تحديث التطبيق.",
   "platform_settings_error_concurrent_creation_failed": "حدث تعارض أثناء إنشاء إعدادات المنصة. يرجى المحاولة مرة أخرى.",

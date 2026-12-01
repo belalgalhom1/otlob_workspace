@@ -168,3 +168,33 @@ export class SocialLoginDto {
   @IsNotEmpty({ message: AuthErrors.APP_REQUIRED })
   app!: string;
 }
+
+export class RequestVendorMemberActivationDto {
+  @ApiProperty({ example: 'staff@store.com' })
+  @IsEmail({}, { message: ValidationErrors.EMAIL_INVALID })
+  @IsNotEmpty({ message: ValidationErrors.EMAIL_REQUIRED })
+  email!: string;
+}
+
+export class CompleteVendorMemberActivationDto {
+  @ApiProperty({ example: 'staff@store.com' })
+  @IsEmail({}, { message: ValidationErrors.EMAIL_INVALID })
+  @IsNotEmpty({ message: ValidationErrors.EMAIL_REQUIRED })
+  email!: string;
+
+  @ApiProperty({ example: '123456' })
+  @IsString()
+  @IsNotEmpty({ message: ValidationErrors.CODE_REQUIRED })
+  code!: string;
+
+  @ApiProperty({ example: 'Ahmed Hassan' })
+  @IsString()
+  @IsNotEmpty({ message: ValidationErrors.NAME_REQUIRED })
+  name!: string;
+
+  @ApiProperty({ example: 'password123', minLength: 6 })
+  @IsString()
+  @IsNotEmpty({ message: ValidationErrors.PASSWORD_REQUIRED })
+  @MinLength(6, { message: ValidationErrors.PASSWORD_WEAK })
+  password!: string;
+}

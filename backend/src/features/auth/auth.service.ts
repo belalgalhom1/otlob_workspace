@@ -38,6 +38,8 @@ import {
   ResetPasswordDto,
   LogoutDto,
   SocialLoginDto,
+  RequestVendorMemberActivationDto,
+  CompleteVendorMemberActivationDto,
 } from './dto/auth.dto';
 import {
   JwtAccessPayload,
@@ -218,6 +220,12 @@ export class AuthService {
     }
 
     if (!user.password) {
+      if (!user.isEmailVerified) {
+        this.logger.warn(
+          `Login failed: Invited account not yet verified for ${dto.email}`,
+        );
+        throw new ForbiddenException(AuthErrors.UNVERIFIED);
+      }
       this.logger.warn(
         `Login failed: OAuth account without password for ${dto.email}`,
       );
@@ -390,6 +398,11 @@ export class AuthService {
       include: {
         user: {
           include: {
+            vendorMemberships: {
+              include: {
+                vendor: true,
+              },
+            },
             driver: {
               select: { isApproved: true, status: true, avatar: true },
             },
@@ -424,6 +437,11 @@ export class AuthService {
           email: { equals: normalizedVerifiedEmail, mode: 'insensitive' },
         },
         include: {
+          vendorMemberships: {
+            include: {
+              vendor: true,
+            },
+          },
           driver: {
             select: { isApproved: true, status: true, avatar: true },
           },
@@ -509,6 +527,11 @@ export class AuthService {
         return tx.user.findUniqueOrThrow({
           where: { id: u.id },
           include: {
+            vendorMemberships: {
+              include: {
+                vendor: true,
+              },
+            },
             driver: {
               select: { isApproved: true, status: true, avatar: true },
             },
@@ -712,6 +735,126 @@ export class AuthService {
     }
 
     return { message: CommonSuccess.OPERATION_SUCCESS };
+  }
+
+  async requestVendorMemberActivation(dto: RequestVendorMemberActivationDto) {
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const user = await this.prisma.user.findFirst({
+      where: {
+        email: { equals: normalizedEmail, mode: 'insensitive' },
+        deletedAt: null,
+      },
+      include: {
+        vendorMemberships: {
+          select: { id: true },
+        },
+      },
+    });
+
+    if (
+      !user ||
+      user.role !== Role.VENDOR_MEMBER ||
+      user.vendorMemberships.length === 0
+    ) {
+      throw new NotFoundException(AuthErrors.VENDOR_INVITE_NOT_FOUND);
+    }
+
+    if (user.isBanned) {
+      throw new UnauthorizedException(AuthErrors.BANNED);
+    }
+
+    if (user.isEmailVerified && user.password) {
+      throw new ConflictException(AuthErrors.VENDOR_ACCOUNT_ALREADY_ACTIVE);
+    }
+
+    await this.otpService.deleteOtp(normalizedEmail, 'VERIFICATION');
+    const code = await this.otpService.generateOtp(
+      normalizedEmail,
+      'VERIFICATION',
+    );
+
+    this.eventEmitter.emit(
+      EVENTS.AUTH_OTP_REQUESTED,
+      new OtpRequestedEvent(normalizedEmail, code, 'EMAIL', 'VERIFICATION'),
+    );
+
+    return { message: CommonSuccess.OPERATION_SUCCESS };
+  }
+
+  async completeVendorMemberActivation(
+    dto: CompleteVendorMemberActivationDto,
+    meta?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const user = await this.prisma.user.findFirst({
+      where: {
+        email: { equals: normalizedEmail, mode: 'insensitive' },
+        deletedAt: null,
+      },
+      include: {
+        vendorMemberships: {
+          include: {
+            vendor: true,
+          },
+        },
+      },
+    });
+
+    if (
+      !user ||
+      user.role !== Role.VENDOR_MEMBER ||
+      user.vendorMemberships.length === 0
+    ) {
+      throw new NotFoundException(AuthErrors.VENDOR_INVITE_NOT_FOUND);
+    }
+
+    if (user.isBanned) {
+      throw new UnauthorizedException(AuthErrors.BANNED);
+    }
+
+    if (user.isEmailVerified && user.password) {
+      throw new ConflictException(AuthErrors.VENDOR_ACCOUNT_ALREADY_ACTIVE);
+    }
+
+    const isValid = await this.otpService.validateOtp(
+      normalizedEmail,
+      dto.code.trim(),
+      'VERIFICATION',
+    );
+    if (!isValid) {
+      throw new BadRequestException(AuthErrors.OTP_INVALID);
+    }
+
+    const hashedPassword = await bcrypt.hash(dto.password, 10);
+    const updatedUser = await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        name: dto.name.trim(),
+        password: hashedPassword,
+        isEmailVerified: true,
+      },
+      include: {
+        vendorMemberships: {
+          include: {
+            vendor: true,
+          },
+        },
+      },
+    });
+
+    const tokens = await this.createSession(
+      updatedUser.id,
+      updatedUser.role,
+      true,
+      meta,
+    );
+    const { password: _, ...userWithoutPassword } = updatedUser as any;
+    this.logger.log(`Vendor member account activated: ${normalizedEmail}`);
+
+    return {
+      ...tokens,
+      user: userWithoutPassword,
+    };
   }
 
   async forgotPassword(dto: ForgotPasswordDto) {

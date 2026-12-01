@@ -47,7 +47,7 @@ final driverRankingRepositoryProvider = Provider<DriverRankingRepository>((ref) 
 final driverShiftsRepositoryProvider = Provider<DriverShiftsRepository>((ref) => DriverShiftsRepository(ref.watch(apiClientProvider).getDriverShiftsApi(), ref.watch(apiClientProvider).getDriversApi(), dio: ref.watch(dioProvider)));
 final driverStatisticsRepositoryProvider = Provider<DriverStatisticsRepository>((ref) => DriverStatisticsRepository(ref.watch(apiClientProvider).getStatisticsApi(), dio: ref.watch(dioProvider)));
 final driverWalletRepositoryProvider = Provider<DriverWalletRepository>((ref) => DriverWalletRepository(ref.watch(apiClientProvider).getWalletFinancialsApi(), ref.watch(apiClientProvider).getDriversApi()));
-final sharedAuthRepositoryProvider = Provider<SharedAuthRepository>((ref) => SharedAuthRepository(ref.watch(apiClientProvider).getAuthenticationApi(), ref.watch(tokenServiceProvider)));
+final sharedAuthRepositoryProvider = Provider<SharedAuthRepository>((ref) => SharedAuthRepository(ref.watch(apiClientProvider).getAuthenticationApi(), ref.watch(tokenServiceProvider), dio: ref.watch(apiClientProvider).dio));
 final sharedChatRepositoryProvider = Provider<SharedChatRepository>((ref) => SharedChatRepository(ref.watch(apiClientProvider).getChatConversationsApi(), ref.watch(apiClientProvider).getChatMessagesApi(), ref.watch(apiClientProvider).dio));
 final sharedDevicesRepositoryProvider = Provider<SharedDevicesRepository>((ref) => SharedDevicesRepository(ref.watch(apiClientProvider).getDevicesPushNotificationsApi()));
 final sharedHealthRepositoryProvider = Provider<SharedHealthRepository>((ref) => SharedHealthRepository(ref.watch(apiClientProvider).getHealthSystemApi()));

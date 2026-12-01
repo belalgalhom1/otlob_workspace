@@ -80,6 +80,8 @@ export const AuthErrors = {
   CANNOT_UNLINK_LAST_METHOD: 'auth.error.cannot_unlink_last_method',
   APP_REQUIRED: 'auth.error.app_required',
   APP_INVALID: 'auth.error.app_invalid',
+  VENDOR_INVITE_NOT_FOUND: 'auth.error.vendor_invite_not_found',
+  VENDOR_ACCOUNT_ALREADY_ACTIVE: 'auth.error.vendor_account_already_active',
 };
 
 export const UserErrors = {

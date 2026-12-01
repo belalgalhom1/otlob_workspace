@@ -1281,6 +1281,8 @@ class _VendorsScreenState extends ConsumerState<VendorsScreen> {
         builder: (context) => VendorMembersScreen(
           vendorId: v['id'].toString(),
           vendorName: v['storeName'] ?? v['name'] ?? AppLocalizations.of(context)!.staff,
+          userRole: widget.userRole,
+          vendorRole: widget.vendorRole,
         ),
       ),
     );

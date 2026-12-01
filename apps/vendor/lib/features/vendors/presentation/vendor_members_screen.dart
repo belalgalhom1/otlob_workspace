@@ -11,11 +11,15 @@ import 'package:vendor/core/utils/error_utils.dart';
 class VendorMembersScreen extends ConsumerStatefulWidget {
   final String vendorId;
   final String vendorName;
+  final String? userRole;
+  final String? vendorRole;
 
   const VendorMembersScreen({
     super.key,
     required this.vendorId,
     required this.vendorName,
+    this.userRole,
+    this.vendorRole,
   });
 
   @override
@@ -28,11 +32,63 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   final String _selectedRoleFilter = 'ALL';
+  String? _resolvedUserRole;
+  String? _resolvedVendorRole;
+
+  String? get _effectiveUserRole => widget.userRole ?? _resolvedUserRole;
+  String? get _effectiveVendorRole => widget.vendorRole ?? _resolvedVendorRole;
+
+  bool get _canManageMembers {
+    final userRole = _effectiveUserRole?.toUpperCase();
+    if (userRole != 'VENDOR_MEMBER') return true;
+    final vendorRole = _effectiveVendorRole?.toUpperCase();
+    return vendorRole == 'OWNER' || vendorRole == 'MANAGER';
+  }
+
+  bool get _canManageOwners {
+    final userRole = _effectiveUserRole?.toUpperCase();
+    if (userRole != 'VENDOR_MEMBER') return true;
+    return _effectiveVendorRole?.toUpperCase() == 'OWNER';
+  }
+
+  bool _canEditOrRemoveMember(String memberRole) {
+    if (!_canManageMembers) return false;
+    if (memberRole.toUpperCase() == 'OWNER' && !_canManageOwners) {
+      return false;
+    }
+    return true;
+  }
 
   @override
   void initState() {
     super.initState();
     _loadBranches();
+    if (widget.userRole == null || widget.vendorRole == null) {
+      _loadActorRoles();
+    }
+  }
+
+  Future<void> _loadActorRoles() async {
+    try {
+      final authRepo = ref.read(sharedAuthRepositoryProvider);
+      final role = await authRepo.getUserRole();
+      String? vendorRole;
+      if (role == 'VENDOR_MEMBER') {
+        final memberships = await authRepo.getVendorMemberships();
+        for (final m in memberships) {
+          if (m is Map && m['vendorId']?.toString() == widget.vendorId) {
+            vendorRole = m['role']?.toString();
+            break;
+          }
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _resolvedUserRole = role;
+          _resolvedVendorRole = vendorRole;
+        });
+      }
+    } catch (_) {}
   }
 
   @override
@@ -120,7 +176,10 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
   Future<void> _showAddMemberDialog() async {
     final l10n = AppLocalizations.of(context)!;
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
-    final identifierController = TextEditingController();
+    final emailController = TextEditingController();
+    final phoneController = TextEditingController();
+    final titleController = TextEditingController();
+    final titleArController = TextEditingController();
     String selectedRole = 'STAFF';
     String? selectedBranchId;
     String? errorMessage;
@@ -144,21 +203,70 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AppFieldLabel(
-                label: isAr
-                    ? 'البريد الإلكتروني أو رقم الهاتف'
-                    : 'Email or Phone Number',
+                label: l10n.emailAddress,
                 isRequired: true,
               ),
               TextField(
-                controller: identifierController,
+                key: const ValueKey('add_member_email'),
+                controller: emailController,
                 enabled: !isSubmitting,
                 autofocus: true,
+                textDirection: TextDirection.ltr,
+                keyboardType: TextInputType.emailAddress,
                 decoration: AppDialogStyles.inputDecoration(
                   ctx,
-                  hintText: isAr
-                      ? 'user@example.com / 010...'
-                      : 'user@example.com / +2010...',
-                  icon: LucideIcons.user,
+                  hintText: 'user@example.com',
+                  icon: LucideIcons.mail,
+                ),
+              ),
+              const SizedBox(height: 16),
+              AppFieldLabel(
+                label: l10n.phone,
+                isRequired: true,
+              ),
+              TextField(
+                key: const ValueKey('add_member_phone'),
+                controller: phoneController,
+                enabled: !isSubmitting,
+                textDirection: TextDirection.ltr,
+                keyboardType: TextInputType.phone,
+                decoration: AppDialogStyles.inputDecoration(
+                  ctx,
+                  hintText: '+201012345678',
+                  icon: LucideIcons.phone,
+                ),
+              ),
+              const SizedBox(height: 16),
+              AppFieldLabel(
+                label: isAr ? 'المسمى الوظيفي' : 'Job Title',
+                languageTag: 'EN',
+              ),
+              TextField(
+                key: const ValueKey('add_member_title_en'),
+                controller: titleController,
+                enabled: !isSubmitting,
+                textDirection: TextDirection.ltr,
+                decoration: AppDialogStyles.inputDecoration(
+                  ctx,
+                  hintText: 'e.g. Branch Supervisor',
+                  icon: LucideIcons.briefcase,
+                ),
+              ),
+              const SizedBox(height: 16),
+              AppFieldLabel(
+                label: isAr ? 'المسمى الوظيفي' : 'Job Title',
+                languageTag: 'عربي',
+                languageTagColor: AppColors.info,
+              ),
+              TextField(
+                key: const ValueKey('add_member_title_ar'),
+                controller: titleArController,
+                enabled: !isSubmitting,
+                textDirection: TextDirection.rtl,
+                decoration: AppDialogStyles.inputDecoration(
+                  ctx,
+                  hintText: 'مثال: مشرف فرع',
+                  icon: LucideIcons.briefcase,
                 ),
               ),
               const SizedBox(height: 16),
@@ -175,20 +283,21 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
                   icon: LucideIcons.shield,
                 ),
                 items: [
-                  DropdownMenuItem(
-                    value: 'OWNER',
-                    child: Row(
-                      children: [
-                        const Icon(
-                          LucideIcons.crown,
-                          size: 16,
-                          color: Color(0xFFD97706),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(isAr ? 'مالك المتجر' : l10n.owner),
-                      ],
+                  if (_canManageOwners)
+                    DropdownMenuItem(
+                      value: 'OWNER',
+                      child: Row(
+                        children: [
+                          const Icon(
+                            LucideIcons.crown,
+                            size: 16,
+                            color: Color(0xFFD97706),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(isAr ? 'مالك المتجر' : l10n.owner),
+                        ],
+                      ),
                     ),
-                  ),
                   DropdownMenuItem(
                     value: 'MANAGER',
                     child: Row(
@@ -277,10 +386,21 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
             confirmIcon: LucideIcons.userPlus,
             isLoading: isSubmitting,
             onConfirm: () async {
-              final identifier = identifierController.text.trim();
-              if (identifier.isEmpty) {
+              final email = emailController.text.trim();
+              final phone = phoneController.text.trim();
+              if (email.isEmpty || phone.isEmpty) {
                 setDialogState(() {
-                  errorMessage = l10n.requiredField;
+                  errorMessage = isAr
+                      ? 'يرجى إدخال البريد الإلكتروني ورقم الهاتف'
+                      : 'Please enter both email address and phone number';
+                });
+                return;
+              }
+              if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+                setDialogState(() {
+                  errorMessage = isAr
+                      ? 'يرجى إدخال بريد إلكتروني صحيح'
+                      : 'Please enter a valid email address';
                 });
                 return;
               }
@@ -292,9 +412,12 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
                 await ref
                     .read(vendorMembersProvider(widget.vendorId).notifier)
                     .addMember(
-                      identifier: identifier,
+                      email: email,
+                      phone: phone,
                       role: selectedRole,
                       branchId: selectedBranchId,
+                      title: titleController.text.trim(),
+                      titleAr: titleArController.text.trim(),
                     );
                 if (dialogCtx.mounted) {
                   Navigator.pop(dialogCtx);
@@ -320,10 +443,12 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
         ),
       ),
     ).whenComplete(() {
-      Future<void>.delayed(
-        const Duration(milliseconds: 350),
-        identifierController.dispose,
-      );
+      Future<void>.delayed(const Duration(milliseconds: 350), () {
+        emailController.dispose();
+        phoneController.dispose();
+        titleController.dispose();
+        titleArController.dispose();
+      });
     });
   }
 
@@ -334,6 +459,12 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
     final user = member['user'] ?? {};
     final userName = (user['name'] ?? l10n.unknown).toString();
     final userEmail = (user['email'] ?? '').toString();
+    final titleController = TextEditingController(
+      text: (user['title'] ?? '').toString(),
+    );
+    final titleArController = TextEditingController(
+      text: (user['titleAr'] ?? '').toString(),
+    );
     String selectedRole = (member['role'] ?? 'STAFF').toString();
     final initialBranchId =
         (member['branchId'] ??
@@ -398,6 +529,39 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
                   const SizedBox(height: 16),
                 ],
                 AppFieldLabel(
+                  label: isAr ? 'المسمى الوظيفي' : 'Job Title',
+                  languageTag: 'EN',
+                ),
+                TextField(
+                  key: const ValueKey('edit_member_title_en'),
+                  controller: titleController,
+                  enabled: !isSubmitting,
+                  textDirection: TextDirection.ltr,
+                  decoration: AppDialogStyles.inputDecoration(
+                    ctx,
+                    hintText: 'e.g. Branch Supervisor',
+                    icon: LucideIcons.briefcase,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                AppFieldLabel(
+                  label: isAr ? 'المسمى الوظيفي' : 'Job Title',
+                  languageTag: 'عربي',
+                  languageTagColor: AppColors.info,
+                ),
+                TextField(
+                  key: const ValueKey('edit_member_title_ar'),
+                  controller: titleArController,
+                  enabled: !isSubmitting,
+                  textDirection: TextDirection.rtl,
+                  decoration: AppDialogStyles.inputDecoration(
+                    ctx,
+                    hintText: 'مثال: مشرف فرع',
+                    icon: LucideIcons.briefcase,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                AppFieldLabel(
                   label: isAr ? 'الدور الوظيفي' : 'Role',
                   isRequired: true,
                 ),
@@ -410,20 +574,21 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
                     icon: LucideIcons.shield,
                   ),
                   items: [
-                    DropdownMenuItem(
-                      value: 'OWNER',
-                      child: Row(
-                        children: [
-                          const Icon(
-                            LucideIcons.crown,
-                            size: 16,
-                            color: Color(0xFFD97706),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(isAr ? 'مالك المتجر' : l10n.owner),
-                        ],
+                    if (_canManageOwners || selectedRole == 'OWNER')
+                      DropdownMenuItem(
+                        value: 'OWNER',
+                        child: Row(
+                          children: [
+                            const Icon(
+                              LucideIcons.crown,
+                              size: 16,
+                              color: Color(0xFFD97706),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(isAr ? 'مالك المتجر' : l10n.owner),
+                          ],
+                        ),
                       ),
-                    ),
                     DropdownMenuItem(
                       value: 'MANAGER',
                       child: Row(
@@ -522,6 +687,9 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
                         selectedRole,
                         branchId: selectedBranchId,
                         updateBranch: true,
+                        title: titleController.text.trim(),
+                        titleAr: titleArController.text.trim(),
+                        updateTitle: true,
                       );
                   if (dialogCtx.mounted) {
                     Navigator.pop(dialogCtx);
@@ -547,7 +715,12 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
           );
         },
       ),
-    );
+    ).whenComplete(() {
+      Future<void>.delayed(const Duration(milliseconds: 350), () {
+        titleController.dispose();
+        titleArController.dispose();
+      });
+    });
   }
 
   Future<void> _confirmRemoveMember(dynamic member) async {
@@ -670,7 +843,7 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
             },
             icon: const Icon(LucideIcons.refreshCw, size: 18),
           ),
-          if (!isMobile) ...[
+          if (!isMobile && _canManageMembers) ...[
             const SizedBox(width: 8),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -716,48 +889,57 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
               child: Row(
                 children: [
                   // Team members badge count
-                  state.maybeWhen(
-                    data: (members) => Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: theme.colorScheme.primary.withValues(alpha: 0.25),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            LucideIcons.users,
-                            size: 14,
-                            color: theme.colorScheme.primary,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            isAr
-                                ? (members.length == 1
-                                    ? 'عضو واحد في الفريق'
-                                    : (members.length == 2
-                                        ? 'عضوان في الفريق'
-                                        : '${members.length} ${members.length <= 10 ? "أعضاء في الفريق" : "عضو في الفريق"}'))
-                                : (members.length == 1
-                                    ? '1 member'
-                                    : '${members.length} members'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: theme.colorScheme.primary,
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: state.maybeWhen(
+                        data: (members) => Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: theme.colorScheme.primary.withValues(alpha: 0.25),
                             ),
                           ),
-                        ],
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                LucideIcons.users,
+                                size: 14,
+                                color: theme.colorScheme.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  isAr
+                                      ? (members.length == 1
+                                          ? 'عضو واحد في الفريق'
+                                          : (members.length == 2
+                                              ? 'عضوان في الفريق'
+                                              : '${members.length} ${members.length <= 10 ? "أعضاء في الفريق" : "عضو في الفريق"}'))
+                                      : (members.length == 1
+                                          ? '1 member'
+                                          : '${members.length} members'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        orElse: () => const SizedBox.shrink(),
                       ),
                     ),
-                    orElse: () => const SizedBox.shrink(),
                   ),
-                  const Spacer(),
-                  if (isMobile) ...[
+                  if (isMobile && _canManageMembers) ...[
+                    const SizedBox(width: 8),
                     ElevatedButton.icon(
                       onPressed: _showAddMemberDialog,
                       icon: const Icon(LucideIcons.userPlus, size: 16),
@@ -797,8 +979,11 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
                       subtitle: isAr
                           ? 'قم بإضافة مدراء وموظفين للمساعدة في استلام وإدارة طلبات "${widget.vendorName}"'
                           : 'Add managers and staff to help operate and manage orders for "${widget.vendorName}"',
-                      actionLabel: isAr ? 'إضافة عضو جديد' : 'Add First Member',
-                      onActionPressed: _showAddMemberDialog,
+                      actionLabel: _canManageMembers
+                          ? (isAr ? 'إضافة عضو جديد' : 'Add First Member')
+                          : null,
+                      onActionPressed:
+                          _canManageMembers ? _showAddMemberDialog : null,
                     );
                   }
 
@@ -815,10 +1000,14 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
                     final name = (user?['name'] ?? '').toString().toLowerCase();
                     final email = (user?['email'] ?? '').toString().toLowerCase();
                     final phone = (user?['phone'] ?? '').toString().toLowerCase();
+                    final title = (user?['title'] ?? '').toString().toLowerCase();
+                    final titleAr = (user?['titleAr'] ?? '').toString().toLowerCase();
                     final branchName = (_resolveBranchName(m, isAr) ?? '').toLowerCase();
                     return name.contains(q) ||
                         email.contains(q) ||
                         phone.contains(q) ||
+                        title.contains(q) ||
+                        titleAr.contains(q) ||
                         branchName.contains(q);
                   }).toList();
 
@@ -1038,27 +1227,28 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
                                                 ),
                                               ),
                                               // Edit & Delete actions
-                                              Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  IconButton(
-                                                    tooltip: l10n.edit,
-                                                    icon: const Icon(LucideIcons.pencil, size: 17),
-                                                    onPressed: () => _showEditMemberDialog(member),
-                                                    visualDensity: VisualDensity.compact,
-                                                  ),
-                                                  IconButton(
-                                                    tooltip: l10n.delete,
-                                                    icon: const Icon(
-                                                      LucideIcons.trash2,
-                                                      size: 17,
-                                                      color: AppColors.error,
+                                              if (_canEditOrRemoveMember(currentRole))
+                                                Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    IconButton(
+                                                      tooltip: l10n.edit,
+                                                      icon: const Icon(LucideIcons.pencil, size: 17),
+                                                      onPressed: () => _showEditMemberDialog(member),
+                                                      visualDensity: VisualDensity.compact,
                                                     ),
-                                                    onPressed: () => _confirmRemoveMember(member),
-                                                    visualDensity: VisualDensity.compact,
-                                                  ),
-                                                ],
-                                              ),
+                                                    IconButton(
+                                                      tooltip: l10n.delete,
+                                                      icon: const Icon(
+                                                        LucideIcons.trash2,
+                                                        size: 17,
+                                                        color: AppColors.error,
+                                                      ),
+                                                      onPressed: () => _confirmRemoveMember(member),
+                                                      visualDensity: VisualDensity.compact,
+                                                    ),
+                                                  ],
+                                                ),
                                             ],
                                           ),
                                           const SizedBox(height: 12),
@@ -1067,7 +1257,7 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
                                             color: theme.dividerColor.withValues(alpha: 0.08),
                                           ),
                                           const SizedBox(height: 10),
-                                          // Bottom chips: Role & Branch
+                                          // Bottom chips: Role, Activation Status, Job Title & Branch
                                           Wrap(
                                             spacing: 8,
                                             runSpacing: 6,
@@ -1102,6 +1292,88 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
                                                   ],
                                                 ),
                                               ),
+                                              if (user['isEmailVerified'] == false)
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 4,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: AppColors.warning.withValues(alpha: 0.12),
+                                                    borderRadius: BorderRadius.circular(8),
+                                                    border: Border.all(
+                                                      color: AppColors.warning.withValues(alpha: 0.3),
+                                                    ),
+                                                  ),
+                                                  child: Row(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    children: [
+                                                      const Icon(
+                                                        LucideIcons.clock,
+                                                        size: 13,
+                                                        color: AppColors.warning,
+                                                      ),
+                                                      const SizedBox(width: 5),
+                                                      Text(
+                                                        isAr
+                                                            ? 'بانتظار التفعيل'
+                                                            : 'Pending Activation',
+                                                        style: const TextStyle(
+                                                          fontSize: 12,
+                                                          fontWeight: FontWeight.w600,
+                                                          color: AppColors.warning,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              // Job Title Badge (when assigned)
+                                              ...(() {
+                                                final titleEn = (user['title'] ?? '').toString().trim();
+                                                final titleAr = (user['titleAr'] ?? '').toString().trim();
+                                                final jobTitle = isAr
+                                                    ? (titleAr.isNotEmpty ? titleAr : titleEn)
+                                                    : (titleEn.isNotEmpty ? titleEn : titleAr);
+                                                if (jobTitle.isEmpty) return const <Widget>[];
+                                                return <Widget>[
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 4,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: AppColors.primary.withValues(alpha: 0.1),
+                                                      borderRadius: BorderRadius.circular(8),
+                                                      border: Border.all(
+                                                        color: AppColors.primary.withValues(alpha: 0.25),
+                                                      ),
+                                                    ),
+                                                    child: Row(
+                                                      mainAxisSize: MainAxisSize.min,
+                                                      children: [
+                                                        const Icon(
+                                                          LucideIcons.briefcase,
+                                                          size: 13,
+                                                          color: AppColors.primary,
+                                                        ),
+                                                        const SizedBox(width: 5),
+                                                        Flexible(
+                                                          child: Text(
+                                                            jobTitle,
+                                                            maxLines: 1,
+                                                            overflow: TextOverflow.ellipsis,
+                                                            style: const TextStyle(
+                                                              fontSize: 12,
+                                                              fontWeight: FontWeight.w600,
+                                                              color: AppColors.primary,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ];
+                                              })(),
                                               // Branch Badge
                                               Container(
                                                 padding: const EdgeInsets.symmetric(

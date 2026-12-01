@@ -496,38 +496,7 @@ class _UserFormDialogState extends ConsumerState<UserFormDialog> {
           if (selectedRole == 'VENDOR_MEMBER') ...[
             const SizedBox(height: 16),
             AppFieldLabel(label: l10n.assignToVendor),
-            DropdownButtonFormField<String>(
-              initialValue: widget.vendors.any(
-                (v) => v['id']?.toString() == selectedVendorId,
-              )
-                  ? selectedVendorId
-                  : null,
-              isExpanded: true,
-              dropdownColor: AppDialogStyles.dropdownColor(context),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontSize: 14,
-                color: theme.colorScheme.onSurface,
-              ),
-              hint: Text(l10n.selectVendor),
-              decoration: AppDialogStyles.inputDecoration(
-                context,
-                icon: LucideIcons.store,
-              ),
-              items: widget.vendors
-                  .map(
-                    (v) => DropdownMenuItem<String>(
-                      value: v['id'].toString(),
-                      child: Text(
-                        v['storeName'] ?? v['name'] ?? l10n.unknown,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  )
-                  .toList(),
-              onChanged: _isSaving
-                  ? null
-                  : (v) => setState(() => selectedVendorId = v),
-            ),
+            _buildVendorSelector(l10n, isAr),
             const SizedBox(height: 16),
             AppFieldLabel(label: l10n.vendorRole),
             DropdownButtonFormField<String>(
@@ -571,6 +540,51 @@ class _UserFormDialogState extends ConsumerState<UserFormDialog> {
         isLoading: _isSaving,
         onConfirm: _submit,
       ),
+    );
+  }
+
+  Widget _buildVendorSelector(AppLocalizations l10n, bool isAr) {
+    final safeValue = widget.vendors.any(
+      (v) => v['id']?.toString() == selectedVendorId,
+    )
+        ? selectedVendorId
+        : null;
+
+    final items = widget.vendors.map((v) {
+      final id = v['id']?.toString();
+      final nameEn = (v['storeName'] ?? v['name'] ?? '').toString().trim();
+      final nameAr = (v['storeNameAr'] ?? v['nameAr'] ?? '').toString().trim();
+      final primary = isAr
+          ? (nameAr.isNotEmpty
+              ? nameAr
+              : (nameEn.isNotEmpty ? nameEn : l10n.unknown))
+          : (nameEn.isNotEmpty
+              ? nameEn
+              : (nameAr.isNotEmpty ? nameAr : l10n.unknown));
+      final secondary = isAr
+          ? (nameEn.isNotEmpty && nameEn != primary ? nameEn : null)
+          : (nameAr.isNotEmpty && nameAr != primary ? nameAr : null);
+      return AppSearchableSelectItem<String?>(
+        value: id,
+        label: primary,
+        subtitle: secondary,
+        icon: LucideIcons.store,
+        searchTerms: [nameEn, nameAr],
+      );
+    }).toList();
+
+    return AppSearchableSelectField<String?>(
+      key: const ValueKey('user_vendor_selector'),
+      value: safeValue,
+      items: items,
+      hintText: l10n.selectVendor,
+      dialogTitle: l10n.selectVendor,
+      searchHintText: isAr ? 'ابحث عن المتجر...' : 'Search store...',
+      emptyResultsText: isAr ? 'لا توجد متاجر مطابقة' : 'No matching stores',
+      icon: LucideIcons.store,
+      onChanged: _isSaving
+          ? null
+          : (v) => setState(() => selectedVendorId = v),
     );
   }
 }

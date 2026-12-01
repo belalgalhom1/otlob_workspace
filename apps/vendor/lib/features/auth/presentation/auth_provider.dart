@@ -152,6 +152,39 @@ class AuthNotifier extends _$AuthNotifier {
     }
   }
 
+  Future<void> requestVendorMemberActivation(String email) async {
+    try {
+      final repository = ref.read(sharedAuthRepositoryProvider);
+      await repository.requestVendorMemberActivation(email);
+    } catch (e) {
+      throw ApiErrorMapper.fromError(e);
+    }
+  }
+
+  Future<void> completeVendorMemberActivation({
+    required String email,
+    required String code,
+    required String name,
+    required String password,
+  }) async {
+    try {
+      final repository = ref.read(sharedAuthRepositoryProvider);
+      final response = await repository.completeVendorMemberActivation(
+        email: email,
+        code: code,
+        name: name,
+        password: password,
+      );
+      if (response != null && response['access_token'] != null) {
+        await _finishVendorLogin(repository);
+      } else {
+        throw 'auth.error.invalid_credentials';
+      }
+    } catch (e) {
+      throw ApiErrorMapper.fromError(e);
+    }
+  }
+
   Future<void> loginWithGoogle() async {
     state = const AsyncValue.loading();
     try {

@@ -73,6 +73,8 @@ class _TestAuthNotifier extends AuthNotifier {
   final AsyncValue<bool> initialState;
   int loginCalls = 0;
   int googleCalls = 0;
+  String? lastActivationRequestedEmail;
+  Map<String, String>? lastActivationCompleted;
 
   _TestAuthNotifier({this.initialState = const AsyncValue.data(false)});
 
@@ -87,6 +89,26 @@ class _TestAuthNotifier extends AuthNotifier {
   @override
   Future<void> loginWithGoogle() async {
     googleCalls++;
+  }
+
+  @override
+  Future<void> requestVendorMemberActivation(String email) async {
+    lastActivationRequestedEmail = email;
+  }
+
+  @override
+  Future<void> completeVendorMemberActivation({
+    required String email,
+    required String code,
+    required String name,
+    required String password,
+  }) async {
+    lastActivationCompleted = {
+      'email': email,
+      'code': code,
+      'name': name,
+      'password': password,
+    };
   }
 }
 
@@ -317,6 +339,65 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Vendor LoginScreen 2-step staff activation dialog sends OTP and completes activation in Arabic RTL at 360px',
+    (tester) async {
+      final testAuth = await _pumpVendorLoginScreen(
+        tester,
+        locale: const Locale('ar'),
+      );
+
+      final cta = find.byKey(const ValueKey('open_activate_staff_dialog'));
+      await tester.ensureVisible(cta);
+      await tester.tap(cta);
+      await tester.pumpAndSettle();
+
+      expect(find.text('تفعيل حساب موظف'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('activate_staff_email')),
+        'staff@alkheir.com',
+      );
+      final sendCodeBtn = find.text('إرسال رمز التحقق');
+      await tester.ensureVisible(sendCodeBtn);
+      await tester.tap(sendCodeBtn);
+      await tester.pumpAndSettle();
+
+      expect(testAuth.lastActivationRequestedEmail, 'staff@alkheir.com');
+      expect(find.byKey(const ValueKey('activate_staff_code')), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('activate_staff_code')),
+        '654321',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('activate_staff_name')),
+        'أحمد حسن',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('activate_staff_password')),
+        'secret123',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('activate_staff_confirm_password')),
+        'secret123',
+      );
+
+      final completeBtn = find.text('تفعيل وتسجيل الدخول');
+      await tester.ensureVisible(completeBtn);
+      await tester.tap(completeBtn);
+      await tester.pumpAndSettle();
+
+      expect(testAuth.lastActivationCompleted, {
+        'email': 'staff@alkheir.com',
+        'code': '654321',
+        'name': 'أحمد حسن',
+        'password': 'secret123',
+      });
       expect(tester.takeException(), isNull);
     },
   );

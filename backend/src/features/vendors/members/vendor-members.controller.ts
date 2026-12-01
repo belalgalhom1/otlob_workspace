@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Req,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
@@ -22,6 +23,10 @@ import type { JwtAccessPayload } from '../../../common/interfaces/jwt-payload.in
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ApiStandardResponse } from '../../../common/decorators/api-response.decorator';
 
+type VendorMemberRequest = {
+  vendorMemberRole?: VendorMemberRole;
+};
+
 @ApiTags('Vendors - Members (Team)')
 @ApiBearerAuth()
 @Controller('vendors/:vendorId/members')
@@ -37,44 +42,58 @@ export class VendorMembersController {
     return this.service.findAll(vendorId);
   }
 
-  // Only OWNER or admin with MANAGE_VENDORS can add a member.
+  // Only OWNER, MANAGER, or admin with MANAGE_VENDORS can add a member.
+  // MANAGER privilege restrictions (cannot add OWNER) are enforced in the service.
   @ApiStandardResponse()
   @Post()
-  @VendorMember({ roles: [VendorMemberRole.OWNER] })
+  @VendorMember({ roles: [VendorMemberRole.OWNER, VendorMemberRole.MANAGER] })
   @ApiOperation({ summary: 'Add a new member to the vendor' })
   addMember(
     @Param('vendorId') vendorId: string,
     @Body() dto: AddVendorMemberDto,
+    @Req() req: VendorMemberRequest,
   ) {
-    return this.service.addMember(vendorId, dto);
+    return this.service.addMember(vendorId, dto, req.vendorMemberRole);
   }
 
-  // Only OWNER or admin with MANAGE_VENDORS can update a member's role.
+  // Only OWNER, MANAGER, or admin with MANAGE_VENDORS can update a member's role.
   @ApiStandardResponse()
   @Patch(':memberId/role')
   @HttpCode(HttpStatus.OK)
-  @VendorMember({ roles: [VendorMemberRole.OWNER] })
+  @VendorMember({ roles: [VendorMemberRole.OWNER, VendorMemberRole.MANAGER] })
   @ApiOperation({ summary: "Update a member's role" })
   updateRole(
     @Param('vendorId') vendorId: string,
     @Param('memberId') memberId: string,
     @Body() dto: UpdateVendorMemberRoleDto,
+    @Req() req: VendorMemberRequest,
   ) {
-    return this.service.updateRole(vendorId, memberId, dto);
+    return this.service.updateRole(
+      vendorId,
+      memberId,
+      dto,
+      req.vendorMemberRole,
+    );
   }
 
-  // Only OWNER or admin with MANAGE_VENDORS can remove a member.
+  // Only OWNER, MANAGER, or admin with MANAGE_VENDORS can remove a member.
   @ApiStandardResponse()
   @Delete(':memberId')
   @HttpCode(HttpStatus.OK)
-  @VendorMember({ roles: [VendorMemberRole.OWNER] })
+  @VendorMember({ roles: [VendorMemberRole.OWNER, VendorMemberRole.MANAGER] })
   @ApiOperation({ summary: 'Remove a member from the vendor' })
   removeMember(
     @Param('vendorId') vendorId: string,
     @Param('memberId') memberId: string,
     @CurrentUser() actor: JwtAccessPayload,
+    @Req() req: VendorMemberRequest,
   ) {
-    return this.service.removeMember(vendorId, memberId, actor.sub);
+    return this.service.removeMember(
+      vendorId,
+      memberId,
+      actor.sub,
+      req.vendorMemberRole,
+    );
   }
 
   // ─── Admin override routes ────────────────────────────────────────────────

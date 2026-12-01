@@ -29,60 +29,28 @@ class VendorMembersNotifier extends _$VendorMembersNotifier {
   }
 
   Future<void> addMember({
-    required String identifier,
+    required String email,
+    required String phone,
     required String role,
     String? branchId,
+    String? title,
+    String? titleAr,
   }) async {
     try {
-      final trimmed = identifier.trim();
-      final isUuid = RegExp(
-        r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
-      ).hasMatch(trimmed);
-      final isEmail = trimmed.contains('@');
+      final normalizedEmail = email.trim().toLowerCase();
+      final trimmedPhone = phone.trim();
+      final normalizedPhone = PhoneUtils.normalize(trimmedPhone);
 
-      String? resolvedUserId = isUuid ? trimmed : null;
-      if (resolvedUserId == null) {
-        try {
-          final usersResult = await ref
-              .read(adminUsersRepositoryProvider)
-              .getUsers(search: trimmed, limit: 10);
-          final List<dynamic> usersList = usersResult is List
-              ? usersResult
-              : (usersResult is Map && usersResult['items'] is List
-                    ? usersResult['items'] as List
-                    : (usersResult is Map && usersResult['users'] is List
-                          ? usersResult['users'] as List
-                          : const []));
-          final normalizedPhone = !isEmail ? PhoneUtils.normalize(trimmed) : '';
-          for (final u in usersList) {
-            if (u is! Map) continue;
-            final uEmail = (u['email'] ?? '').toString().toLowerCase();
-            final uPhone = (u['phone'] ?? '').toString();
-            if (isEmail && uEmail == trimmed.toLowerCase()) {
-              resolvedUserId = u['id']?.toString();
-              break;
-            } else if (!isEmail &&
-                (uPhone == trimmed || uPhone == normalizedPhone)) {
-              resolvedUserId = u['id']?.toString();
-              break;
-            }
-          }
-          if (resolvedUserId == null && usersList.length == 1 && usersList.first is Map) {
-            resolvedUserId = (usersList.first as Map)['id']?.toString();
-          }
-        } catch (_) {
-          // Non-admin vendor owners may not have access to /users/admin; backend resolves email/phone directly.
-        }
-      }
-
+      final trimmedTitle = title?.trim() ?? '';
+      final trimmedTitleAr = titleAr?.trim() ?? '';
       final dio = ref.read(dioProvider);
       final body = <String, dynamic>{
         'role': role.toUpperCase(),
-        if (resolvedUserId != null && resolvedUserId.isNotEmpty)
-          'userId': resolvedUserId,
-        if (isEmail) 'email': trimmed,
-        if (!isEmail && !isUuid) 'phone': PhoneUtils.normalize(trimmed),
+        'email': normalizedEmail,
+        'phone': normalizedPhone,
         if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
+        if (trimmedTitle.isNotEmpty) 'title': trimmedTitle,
+        if (trimmedTitleAr.isNotEmpty) 'titleAr': trimmedTitleAr,
       };
 
       await dio.post('/vendors/$vendorId/members', data: body);
@@ -97,17 +65,27 @@ class VendorMembersNotifier extends _$VendorMembersNotifier {
     String role, {
     String? branchId,
     bool updateBranch = false,
+    String? title,
+    String? titleAr,
+    bool updateTitle = false,
   }) async {
     try {
-      if (updateBranch) {
+      if (updateBranch || updateTitle) {
         final dio = ref.read(dioProvider);
+        final trimmedTitle = title?.trim() ?? '';
+        final trimmedTitleAr = titleAr?.trim() ?? '';
         await dio.patch(
           '/vendors/$vendorId/members/$memberId/role',
           data: <String, dynamic>{
             'role': role.toUpperCase(),
-            'branchId': (branchId != null && branchId.isNotEmpty)
-                ? branchId
-                : null,
+            if (updateBranch)
+              'branchId': (branchId != null && branchId.isNotEmpty)
+                  ? branchId
+                  : null,
+            if (updateTitle)
+              'title': trimmedTitle.isNotEmpty ? trimmedTitle : null,
+            if (updateTitle)
+              'titleAr': trimmedTitleAr.isNotEmpty ? trimmedTitleAr : null,
           },
         );
       } else {

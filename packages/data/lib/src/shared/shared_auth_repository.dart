@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:api/api.dart';
 import 'package:core/core.dart';
-import 'package:dio/dio.dart' show CancelToken;
 import '../shared/response_parser.dart';
 
 /// Fallback error key used only when the server returned a 2xx response that
@@ -14,8 +13,9 @@ const _missingAuthPayloadKey = 'auth.error.invalid_credentials';
 class SharedAuthRepository {
   final AuthenticationApi _api;
   final TokenService _tokenService;
-  
-  SharedAuthRepository(this._api, this._tokenService);
+  final Dio? _dio;
+
+  SharedAuthRepository(this._api, this._tokenService, {Dio? dio}) : _dio = dio;
 
   Future<dynamic> register(RegisterDto registerDto) async {
     final response = await _api.authControllerRegister(
@@ -86,7 +86,13 @@ class SharedAuthRepository {
     }
 
     Map<String, dynamic> payload = {};
-    if (rawData.data != null && rawData.data!.value is Map) {
+    if (rawData is Map) {
+      if (rawData['data'] is Map) {
+        payload = Map<String, dynamic>.from(rawData['data'] as Map);
+      } else {
+        payload = Map<String, dynamic>.from(rawData);
+      }
+    } else if (rawData.data != null && rawData.data!.value is Map) {
       payload = Map<String, dynamic>.from(rawData.data!.value as Map);
     } else {
       final parsed = ResponseParser.parse(response);
@@ -147,6 +153,40 @@ class SharedAuthRepository {
           b.app = appType;
         }
       }),
+    );
+    return _persistAuthResponse(response);
+  }
+
+  Future<dynamic> requestVendorMemberActivation(String email) async {
+    final dio = _dio;
+    if (dio == null) {
+      throw StateError('Dio client is required for vendor member activation');
+    }
+    final response = await dio.post<dynamic>(
+      '/auth/vendor-member/activate/request',
+      data: {'email': email.trim().toLowerCase()},
+    );
+    return ResponseParser.parse(response);
+  }
+
+  Future<dynamic> completeVendorMemberActivation({
+    required String email,
+    required String code,
+    required String name,
+    required String password,
+  }) async {
+    final dio = _dio;
+    if (dio == null) {
+      throw StateError('Dio client is required for vendor member activation');
+    }
+    final response = await dio.post<dynamic>(
+      '/auth/vendor-member/activate/complete',
+      data: {
+        'email': email.trim().toLowerCase(),
+        'code': code.trim(),
+        'name': name.trim(),
+        'password': password,
+      },
     );
     return _persistAuthResponse(response);
   }

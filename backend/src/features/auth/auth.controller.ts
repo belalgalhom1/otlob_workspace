@@ -22,6 +22,8 @@ import {
   ResetPasswordDto,
   LogoutDto,
   SocialLoginDto,
+  RequestVendorMemberActivationDto,
+  CompleteVendorMemberActivationDto,
 } from './dto/auth.dto';
 import { Guest } from 'src/common/decorators/guest.decorator';
 import { Public } from 'src/common/decorators/public.decorator';
@@ -116,6 +118,45 @@ export class AuthController {
   @ApiStandardResponse()
   confirmVerification(@Body() dto: VerifyOtpDto) {
     return this.authService.verifyContact(dto);
+  }
+
+  @Guest()
+  @Throttle({
+    short: { limit: 3, ttl: 60000 },
+    medium: { limit: 10, ttl: 300000 },
+  })
+  @Post('vendor-member/activate/request')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Send email verification code to an invited store team member',
+  })
+  @ApiStandardResponse()
+  requestVendorMemberActivation(
+    @Body() dto: RequestVendorMemberActivationDto,
+  ) {
+    return this.authService.requestVendorMemberActivation(dto);
+  }
+
+  @Guest()
+  @Throttle({
+    short: { limit: 3, ttl: 60000 },
+    medium: { limit: 10, ttl: 300000 },
+  })
+  @Post('vendor-member/activate/complete')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Verify OTP and activate an invited store team member account with name & password',
+  })
+  @ApiStandardResponse()
+  completeVendorMemberActivation(
+    @Body() dto: CompleteVendorMemberActivationDto,
+    @Req() req: any,
+  ) {
+    return this.authService.completeVendorMemberActivation(dto, {
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'],
+    });
   }
 
   @Guest()
