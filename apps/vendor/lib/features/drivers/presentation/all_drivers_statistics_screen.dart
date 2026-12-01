@@ -1,7 +1,7 @@
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui_kit/ui_kit.dart';
 import 'package:vendor/core/utils/error_utils.dart';
@@ -37,39 +37,39 @@ class _AllDriversStatisticsScreenState
       case 'MONTHLY':
         return _isArabic ? 'شهري' : 'Monthly';
       default:
-        return _isArabic ? 'يومي' : 'Daily';
+        return _isArabic ? 'اليوم' : 'Today';
     }
   }
 
+  DateTimeRange get _activeRange =>
+      _customRange ?? StatisticsDateUtils.rangeForPresetPeriod(_period);
+
   Future<void> _pickRange() async {
     final now = DateTime.now();
-    final picked = await showDateRangePicker(
+    final picked = await AppDateRangePicker.show(
       context: context,
       firstDate: DateTime(now.year - 2),
       lastDate: now,
       helpText: _isArabic ? 'اختر الفترة الزمنية' : 'Select date range',
       saveText: _isArabic ? 'حفظ' : 'Save',
-      initialDateRange:
-          _customRange ?? DateTimeRange(start: DateTime(now.year), end: now),
-      builder: AppDialogStyles.adaptivePickerTheme,
+      initialDateRange: _activeRange,
     );
     if (picked != null) {
       setState(() => _customRange = picked);
     }
   }
 
-  /// Query for the selected period. The backend turns [limit] into a look-back
-  /// window, so keep it period-aware (30 days / 12 weeks / 12 months).
-  ({String period, int limit, DateTime? from, DateTime? to}) get _query => (
-    period: _period,
-    limit: switch (_period) {
-      'WEEKLY' => 12,
-      'MONTHLY' => 12,
-      _ => 30,
-    },
-    from: _customRange?.start,
-    to: _customRange?.end,
-  );
+  /// Query for the selected period or custom range. Always sends exact [from]
+  /// and [to] bounds so Today / Weekly / Monthly reflect their exact windows.
+  ({String period, int limit, DateTime? from, DateTime? to}) get _query {
+    final range = _activeRange;
+    return (
+      period: StatisticsDateUtils.periodForRange(range),
+      limit: range.end.difference(range.start).inDays + 1,
+      from: range.start,
+      to: range.end,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -160,35 +160,48 @@ class _AllDriversStatisticsScreenState
                     ),
                   ),
                 ),
-                if (_customRange != null) ...[
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _customRange != null
+                          ? AppColors.primary.withValues(alpha: 0.12)
+                          : textColor.withValues(alpha: isDark ? 0.08 : 0.05),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Directionality(
+                            textDirection: TextDirection.ltr,
                             child: Text(
-                              '${DateFormat('yyyy-MM-dd').format(_customRange!.start)}'
-                              ' - '
-                              '${DateFormat('yyyy-MM-dd').format(_customRange!.end)}',
+                              AppDateRangePicker.formatIso(_activeRange.start) ==
+                                      AppDateRangePicker.formatIso(_activeRange.end)
+                                  ? AppDateRangePicker.formatIso(_activeRange.start)
+                                  : '${AppDateRangePicker.formatIso(_activeRange.start)}'
+                                      ' - '
+                                      '${AppDateRangePicker.formatIso(_activeRange.end)}',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
-                                color: isDark
-                                    ? AppColors.primary
-                                    : const Color(0xFF92400E),
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: _customRange != null
+                                    ? (isDark
+                                        ? AppColors.primary
+                                        : const Color(0xFF92400E))
+                                    : textColor.withValues(alpha: 0.72),
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
+                        ),
+                        if (_customRange != null)
                           InkWell(
                             onTap: () => setState(() => _customRange = null),
                             child: Padding(
@@ -202,11 +215,10 @@ class _AllDriversStatisticsScreenState
                               ),
                             ),
                           ),
-                        ],
-                      ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ],
             ),
           ),

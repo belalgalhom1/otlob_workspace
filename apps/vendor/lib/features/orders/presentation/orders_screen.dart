@@ -96,12 +96,11 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
 
   Future<void> _pickCustomRange(BuildContext context) async {
     final now = DateTime.now();
-    final picked = await showDateRangePicker(
+    final picked = await AppDateRangePicker.show(
       context: context,
       firstDate: DateTime(now.year - 2),
       lastDate: DateTime(now.year, now.month, now.day, 23, 59),
       initialDateRange: _customRange,
-      builder: AppDialogStyles.adaptivePickerTheme,
     );
     if (picked != null && mounted) {
       // Custom range replaces the preset window and vice versa.

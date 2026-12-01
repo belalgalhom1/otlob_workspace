@@ -4,7 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/app_colors.dart';
 import '../common/pull_to_refresh_state_box.dart';
-import '../dialogs/app_dialog.dart';
+import '../dialogs/app_date_range_picker.dart';
 import '../trend_bar_chart.dart';
 import '../../services/data_export_service.dart';
 import 'statistics_config.dart';
@@ -60,14 +60,18 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   bool get _isArabic =>
       Localizations.localeOf(context).languageCode == 'ar';
 
+  DateTimeRange get _activeRange =>
+      _customRange ?? StatisticsDateUtils.rangeForPresetPeriod(_period);
+
   String get _effectiveFetchPeriod =>
-      _customRange == null ? _period : StatisticsDateUtils.periodForRange(_customRange!);
+      StatisticsDateUtils.periodForRange(_activeRange);
 
   Future<List<dynamic>> _startFetch() {
+    final range = _activeRange;
     return widget.config.fetch(
       _effectiveFetchPeriod,
-      from: _customRange?.start,
-      to: _customRange?.end,
+      from: range.start,
+      to: range.end,
     );
   }
 
@@ -106,8 +110,14 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       case 'MONTHLY':
         return _isArabic ? 'شهري' : 'Monthly';
       default:
-        return _isArabic ? 'يومي' : 'Daily';
+        return _isArabic ? 'اليوم' : 'Today';
     }
+  }
+
+  String _formatRangeLabel(DateTimeRange range) {
+    final startStr = AppDateRangePicker.formatIso(range.start);
+    final endStr = AppDateRangePicker.formatIso(range.end);
+    return startStr == endStr ? startStr : '$startStr - $endStr';
   }
 
   List<dynamic> _filterRows(List<dynamic> rows) {
@@ -116,15 +126,13 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
   Future<void> _pickRange() async {
     final now = DateTime.now();
-    final picked = await showDateRangePicker(
+    final picked = await AppDateRangePicker.show(
       context: context,
       firstDate: DateTime(now.year - 2),
       lastDate: now,
       helpText: _isArabic ? 'اختر الفترة الزمنية' : 'Select date range',
       saveText: _isArabic ? 'حفظ' : 'Save',
-      initialDateRange:
-          _customRange ?? DateTimeRange(start: DateTime(now.year), end: now),
-      builder: AppDialogStyles.adaptivePickerTheme,
+      initialDateRange: _activeRange,
     );
     if (picked != null) {
       setState(() => _customRange = picked);
@@ -220,42 +228,48 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                     ),
                   ),
-                  if (_customRange != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _customRange != null
+                          ? AppColors.primary.withValues(
+                              alpha: isDark ? 0.14 : 0.16,
+                            )
+                          : theme.colorScheme.onSurface.withValues(
+                              alpha: isDark ? 0.08 : 0.06,
+                            ),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: _customRange != null
+                            ? AppColors.primary.withValues(alpha: 0.35)
+                            : theme.dividerColor.withValues(alpha: 0.4),
                       ),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(
-                          alpha: isDark ? 0.14 : 0.16,
-                        ),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: AppColors.primary.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: Text(
-                                '${DateFormat('yyyy-MM-dd').format(_customRange!.start)}'
-                                ' - '
-                                '${DateFormat('yyyy-MM-dd').format(_customRange!.end)}',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: accentTextColor,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Text(
+                              _formatRangeLabel(_activeRange),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: _customRange != null
+                                    ? accentTextColor
+                                    : textColor.withValues(alpha: 0.72),
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
                           ),
+                        ),
+                        if (_customRange != null) ...[
                           const SizedBox(width: 6),
                           Material(
                             color: Colors.transparent,
@@ -276,8 +290,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                             ),
                           ),
                         ],
-                      ),
+                      ],
                     ),
+                  ),
                 ],
               ),
             ),
@@ -505,12 +520,12 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       }).toList();
     }
 
+    final rangeLabel = _formatRangeLabel(_activeRange);
     final subtitle = _customRange != null
-        ? '${DateFormat('yyyy-MM-dd').format(_customRange!.start)} - '
-            '${DateFormat('yyyy-MM-dd').format(_customRange!.end)}'
+        ? rangeLabel
         : isArabic
-            ? 'بيانات ${_labelFor(_period)}'
-            : '${_labelFor(_period)} report';
+            ? '${_labelFor(_period)} ($rangeLabel)'
+            : '${_labelFor(_period)} ($rangeLabel)';
 
     await DataExportService.showExportOptions(
       context,

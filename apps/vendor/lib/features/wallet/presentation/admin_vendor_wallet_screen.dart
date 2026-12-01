@@ -394,11 +394,10 @@ class _AdminVendorWalletScreenState
 
     final dateButton = OutlinedButton.icon(
       onPressed: () async {
-        final range = await showDateRangePicker(
+        final range = await AppDateRangePicker.show(
           context: context,
           firstDate: DateTime(2020),
           lastDate: DateTime.now(),
-          builder: AppDialogStyles.adaptivePickerTheme,
           initialDateRange: _from != null && _to != null
               ? DateTimeRange(start: _from!, end: _to!)
               : null,

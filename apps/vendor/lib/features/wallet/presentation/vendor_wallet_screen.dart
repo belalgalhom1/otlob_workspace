@@ -415,11 +415,10 @@ class _VendorWalletScreenState extends ConsumerState<VendorWalletScreen> {
     final dateButton = OutlinedButton.icon(
       onPressed: () async {
         final now = DateTime.now();
-        final range = await showDateRangePicker(
+        final range = await AppDateRangePicker.show(
           context: context,
           firstDate: DateTime(2020),
           lastDate: now,
-          builder: AppDialogStyles.adaptivePickerTheme,
           initialDateRange: from != null && to != null
               ? DateTimeRange(start: from, end: to)
               : null,

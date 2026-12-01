@@ -87,6 +87,30 @@ class StatisticsFormat {
 }
 
 class StatisticsDateUtils {
+  /// Returns the exact inclusive date range for a preset period tab:
+  /// - `DAILY`   -> Today only (`[today, today]`)
+  /// - `WEEKLY`  -> Last 7 days ending today (`[today - 6d, today]`)
+  /// - `MONTHLY` -> Last 30 days ending today (`[today - 29d, today]`)
+  static DateTimeRange rangeForPresetPeriod(String period, {DateTime? now}) {
+    final ref = now ?? DateTime.now();
+    final today = DateTime(ref.year, ref.month, ref.day);
+    switch (period.trim().toUpperCase()) {
+      case 'WEEKLY':
+        return DateTimeRange(
+          start: today.subtract(const Duration(days: 6)),
+          end: today,
+        );
+      case 'MONTHLY':
+        return DateTimeRange(
+          start: today.subtract(const Duration(days: 29)),
+          end: today,
+        );
+      case 'DAILY':
+      default:
+        return DateTimeRange(start: today, end: today);
+    }
+  }
+
   static String periodForRange(DateTimeRange range) {
     final days = range.end.difference(range.start).inDays + 1;
     if (days <= 31) return 'DAILY';

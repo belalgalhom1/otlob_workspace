@@ -679,12 +679,11 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
                                 : (isUiArabic ? 'مخصص' : 'Custom'),
                             rangeMode == 'custom',
                             () async {
-                              final picked = await showDateRangePicker(
+                              final picked = await AppDateRangePicker.show(
                                 context: ctx,
                                 firstDate: DateTime(DateTime.now().year - 2),
                                 lastDate: DateTime.now(),
                                 initialDateRange: customRange,
-                                builder: AppDialogStyles.adaptivePickerTheme,
                               );
                               if (picked != null) {
                                 setDialogState(() {
