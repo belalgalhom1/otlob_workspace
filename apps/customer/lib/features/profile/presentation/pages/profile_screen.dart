@@ -18,6 +18,7 @@ import '../../../../core/services/token_service.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
 import '../providers/profile_controller.dart';
 import '../providers/coin_history_provider.dart';
+import '../../../home/presentation/providers/favorites_provider.dart';
 import '../../../../core/widgets/floating_cart_overlay.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -240,6 +241,76 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             ref,
                             profileState,
                           ),
+                        ),
+                        _buildNavTile(
+                          key: const ValueKey('profile_favorites_tile'),
+                          context: context,
+                          icon: Icons.favorite_rounded,
+                          iconColor: const Color(0xFFEF4444),
+                          title: s.favorites,
+                          trailing: Consumer(
+                            builder: (context, ref, _) {
+                              final favCount = ref.watch(
+                                favoritesProvider.select((favs) => favs.length),
+                              );
+                              return Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (favCount > 0) ...[
+                                    Container(
+                                      key: const ValueKey(
+                                        'profile_favorites_count_badge',
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFEF4444)
+                                            .withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.favorite_rounded,
+                                            color: Color(0xFFEF4444),
+                                            size: 13,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            '$favCount',
+                                            style: const TextStyle(
+                                              color: Color(0xFFEF4444),
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 13,
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color: Colors.grey.withValues(alpha: 0.1),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const AppAdaptiveChevron(
+                                      color: Colors.grey,
+                                      size: 20,
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                          onTap: () => context.push(RoutePaths.favorites),
                         ),
                         _buildNavTile(
                           context: context,
@@ -646,21 +717,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Widget _buildNavTile({
+    Key? key,
     required BuildContext context,
     required IconData icon,
+    Color? iconColor,
     required String title,
     required VoidCallback onTap,
     Widget? trailing,
   }) {
+    final effectiveIconColor = iconColor ?? AppColors.primary;
     return ListTile(
+      key: key,
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
       leading: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: AppColors.primary.withValues(alpha: 0.06),
+          color: effectiveIconColor.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Icon(icon, color: AppColors.primary, size: 22),
+        child: Icon(icon, color: effectiveIconColor, size: 22),
       ),
       title: Text(
         title,

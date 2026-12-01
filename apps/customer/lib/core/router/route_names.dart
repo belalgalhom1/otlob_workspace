@@ -15,4 +15,5 @@ class RouteNames {
   static const String termsAcceptance = 'terms-acceptance';
   static const String legalViewer = 'legal-document';
   static const String orderSearch = 'order-search';
+  static const String favorites = 'favorites';
 }

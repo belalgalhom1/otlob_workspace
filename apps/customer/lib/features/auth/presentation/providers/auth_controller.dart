@@ -16,7 +16,6 @@ import '../../../profile/presentation/providers/coin_history_provider.dart';
 import '../../../chat/presentation/providers/inbox_counts_provider.dart';
 import '../../../chat/presentation/providers/support_ticket_provider.dart';
 import '../../../notifications/presentation/providers/notifications_provider.dart';
-import '../../../home/presentation/providers/favorites_provider.dart';
 
 part 'auth_controller.g.dart';
 
@@ -172,7 +171,9 @@ class AuthController extends _$AuthController {
     ref.invalidate(manualSelectedAddressIdProvider);
     ref.invalidate(inboxCountsProvider);
     ref.invalidate(notificationsProvider);
-    ref.invalidate(favoritesProvider);
+    // favoritesProvider and favoriteVendorsProvider clear themselves reactively
+    // when authControllerProvider flips to AuthStatus.unauthenticated; calling
+    // ref.invalidate(favoritesProvider) here causes a Riverpod 3 circular dependency.
     ref.invalidate(coinHistoryProvider);
     ref.invalidate(supportTicketProvider);
   }

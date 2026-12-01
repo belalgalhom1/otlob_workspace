@@ -15,4 +15,5 @@ class RoutePaths {
   static const String termsAcceptance = '/terms-acceptance';
   static const String legalViewer = '/legal-document';
   static const String orderSearch = '/order-search/:id';
+  static const String favorites = '/favorites';
 }

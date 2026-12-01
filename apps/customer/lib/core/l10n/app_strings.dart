@@ -65,6 +65,13 @@ class AppStrings {
   String get addedToFavorites => 'app.addedToFavorites'.tr(context: _context);
   String get removedFromFavorites => 'app.removedFromFavorites'.tr(context: _context);
   String get favoriteUpdateFailed => 'app.favoriteUpdateFailed'.tr(context: _context);
+  String get favorites => 'app.favorites'.tr(context: _context);
+  String get favoritesEmptyTitle => 'app.favoritesEmptyTitle'.tr(context: _context);
+  String get favoritesEmptySubtitle => 'app.favoritesEmptySubtitle'.tr(context: _context);
+  String get exploreStores => 'app.exploreStores'.tr(context: _context);
+  String get searchFavorites => 'app.searchFavorites'.tr(context: _context);
+  String get clearSearch => 'app.clearSearch'.tr(context: _context);
+  String get savedStores => 'app.savedStores'.tr(context: _context);
   String get cart => 'app.cart'.tr(context: _context);
   String get clearAll => 'app.clearAll'.tr(context: _context);
   String get emptyCart => 'app.emptyCart'.tr(context: _context);

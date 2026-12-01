@@ -223,13 +223,34 @@ export class CustomersService {
 
     const [vendors, products] = await Promise.all([
       this.prisma.favoriteVendor.findMany({
-        where: { customerId: customer.id },
+        where: {
+          customerId: customer.id,
+          vendor: { deletedAt: null },
+        },
+        orderBy: { createdAt: 'desc' },
         include: {
-          vendor: { select: { id: true, storeName: true, logo: true } },
+          vendor: {
+            select: {
+              id: true,
+              storeName: true,
+              storeNameAr: true,
+              description: true,
+              descriptionAr: true,
+              logo: true,
+              coverImage: true,
+              rating: true,
+              ratingCount: true,
+              status: true,
+              vertical: {
+                select: { id: true, name: true, nameAr: true, slug: true },
+              },
+            },
+          },
         },
       }),
       this.prisma.favoriteProduct.findMany({
         where: { customerId: customer.id },
+        orderBy: { createdAt: 'desc' },
         include: {
           product: {
             select: { id: true, name: true, imageUrl: true, basePrice: true },

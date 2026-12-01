@@ -1622,8 +1622,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final verticalPad = cardHeight >= 108
         ? 9.0
         : (cardHeight >= 96 ? 7.0 : 5.0);
-    final imageBoxHeight = (cardHeight - verticalPad * 2).clamp(68.0, 102.0);
-    final imageBoxWidth = cardHeight >= 100 ? 140.0 : 124.0;
+    final imageBoxHeight = (cardHeight - 8.0).clamp(78.0, 120.0);
 
     return Consumer(
       builder: (context, ref, child) {
@@ -1661,183 +1660,202 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             child: InkWell(
               onTap: openCustomDelivery,
               borderRadius: BorderRadius.circular(16),
-              child: Padding(
-                padding: EdgeInsetsDirectional.fromSTEB(
-                  15,
-                  verticalPad,
-                  9,
-                  verticalPad,
-                ),
-                child: Row(
+              child: LayoutBuilder(
+                builder: (context, bannerConstraints) {
+                  final availWidth = bannerConstraints.maxWidth;
+                  final imageBoxWidth = availWidth.isFinite
+                      ? (availWidth * 0.47).clamp(136.0, 184.0)
+                      : (cardHeight >= 100 ? 162.0 : 144.0);
+
+                  return Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       // Start Column (Right in RTL): Title + 24/7 pill, 2-line Description, CTA button
                       Expanded(
-                        child: MediaQuery.withClampedTextScaling(
-                          maxScaleFactor: 1.12,
-                          child: LayoutBuilder(
-                            builder: (context, colConstraints) {
-                              return Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.center,
-                                    children: [
-                                      Flexible(
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          alignment:
-                                              AlignmentDirectional.centerStart,
+                        child: Padding(
+                          padding: EdgeInsetsDirectional.fromSTEB(
+                            14,
+                            verticalPad,
+                            0,
+                            verticalPad,
+                          ),
+                          child: MediaQuery.withClampedTextScaling(
+                            maxScaleFactor: 1.12,
+                            child: LayoutBuilder(
+                              builder: (context, colConstraints) {
+                                return Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: [
+                                        Flexible(
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment:
+                                                AlignmentDirectional.centerStart,
+                                            child: Text(
+                                              s.customDeliveryBannerTitle,
+                                              maxLines: 1,
+                                              softWrap: false,
+                                              style: HomeDesignTokens.text(
+                                                size: 17.5,
+                                                weight: FontWeight.w900,
+                                                color: palette.courierTitleColor,
+                                                height: 1.12,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 7,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: palette.courierBadgeBg,
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                            border: Border.all(
+                                              color: palette.borderCourier,
+                                              width: 0.8,
+                                            ),
+                                          ),
                                           child: Text(
-                                            s.customDeliveryBannerTitle,
-                                            maxLines: 1,
-                                            softWrap: false,
-                                            style: HomeDesignTokens.text(
-                                              size: 17.5,
+                                            '24/7',
+                                            style: HomeDesignTokens.numeric(
+                                              size: 10.5,
                                               weight: FontWeight.w900,
-                                              color: palette.courierTitleColor,
-                                              height: 1.12,
+                                              color: palette.courierBadgeText,
+                                              height: 1.0,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Flexible(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment:
+                                            AlignmentDirectional.centerStart,
+                                        child: SizedBox(
+                                          width: colConstraints.maxWidth,
+                                          child: Text(
+                                            s.customDeliveryBannerSub,
+                                            maxLines: 2,
+                                            softWrap: true,
+                                            style: HomeDesignTokens.text(
+                                              size: 13.0,
+                                              weight: FontWeight.w600,
+                                              color:
+                                                  palette.courierSubtitleColor,
+                                              height: 1.2,
                                             ),
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(width: 6),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 7,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: palette.courierBadgeBg,
-                                          borderRadius:
-                                              BorderRadius.circular(6),
-                                          border: Border.all(
-                                            color: palette.borderCourier,
-                                            width: 0.8,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          '24/7',
-                                          style: HomeDesignTokens.numeric(
-                                            size: 10.5,
-                                            weight: FontWeight.w900,
-                                            color: palette.courierBadgeText,
-                                            height: 1.0,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Flexible(
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment:
-                                          AlignmentDirectional.centerStart,
-                                      child: SizedBox(
-                                        width: colConstraints.maxWidth,
-                                        child: Text(
-                                          s.customDeliveryBannerSub,
-                                          maxLines: 2,
-                                          softWrap: true,
-                                          style: HomeDesignTokens.text(
-                                            size: 13.0,
-                                            weight: FontWeight.w600,
-                                            color: palette.courierSubtitleColor,
-                                            height: 1.2,
-                                          ),
-                                        ),
-                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Material(
-                                    color: HomeDesignTokens.gold,
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: InkWell(
-                                      onTap: openCustomDelivery,
+                                    const SizedBox(height: 4),
+                                    Material(
+                                      color: HomeDesignTokens.gold,
                                       borderRadius: BorderRadius.circular(12),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 16,
-                                          vertical: 4.5,
-                                        ),
-                                        child: Text(
-                                          s.orderNow,
-                                          style: HomeDesignTokens.text(
-                                            size: 13.0,
-                                            weight: FontWeight.w900,
-                                            color: HomeDesignTokens.darkOnGold,
-                                            height: 1.15,
+                                      child: InkWell(
+                                        onTap: openCustomDelivery,
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 4.5,
+                                          ),
+                                          child: Text(
+                                            s.orderNow,
+                                            style: HomeDesignTokens.text(
+                                              size: 13.0,
+                                              weight: FontWeight.w900,
+                                              color: HomeDesignTokens.darkOnGold,
+                                              height: 1.15,
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              );
-                            },
+                                  ],
+                                );
+                              },
+                            ),
                           ),
                         ),
                       ),
 
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
 
                       // End Column (Left in RTL): Larger bright Image Box inside unchanged outer card
-                      Container(
-                        width: imageBoxWidth,
-                        height: imageBoxHeight,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: palette.borderCourierImage,
-                            width: 1,
-                          ),
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: palette.courierImageFallbackColors,
-                          ),
+                      Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          0,
+                          4,
+                          4,
+                          4,
                         ),
-                        clipBehavior: Clip.antiAlias,
-                        child: fullUrl.isNotEmpty
-                            ? CachedNetworkImage(
-                                imageUrl: fullUrl,
-                                fit: BoxFit.cover,
-                                filterQuality: FilterQuality.high,
-                                memCacheWidth: 420,
-                                placeholder: (_, _) => Center(
+                        child: Container(
+                          key: const ValueKey('custom_courier_banner_image'),
+                          width: imageBoxWidth,
+                          height: imageBoxHeight,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(
+                              color: palette.borderCourierImage,
+                              width: 1,
+                            ),
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: palette.courierImageFallbackColors,
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: fullUrl.isNotEmpty
+                              ? CachedNetworkImage(
+                                  imageUrl: fullUrl,
+                                  fit: BoxFit.cover,
+                                  filterQuality: FilterQuality.high,
+                                  memCacheWidth: 540,
+                                  placeholder: (_, _) => Center(
+                                    child: Icon(
+                                      Icons.delivery_dining_rounded,
+                                      color: palette.goldText,
+                                      size: 36,
+                                    ),
+                                  ),
+                                  errorWidget: (_, _, _) => Center(
+                                    child: Icon(
+                                      Icons.delivery_dining_rounded,
+                                      color: palette.goldText,
+                                      size: 36,
+                                    ),
+                                  ),
+                                )
+                              : Center(
                                   child: Icon(
                                     Icons.delivery_dining_rounded,
                                     color: palette.goldText,
-                                    size: 32,
+                                    size: 40,
                                   ),
                                 ),
-                                errorWidget: (_, _, _) => Center(
-                                  child: Icon(
-                                    Icons.delivery_dining_rounded,
-                                    color: palette.goldText,
-                                    size: 32,
-                                  ),
-                                ),
-                              )
-                            : Center(
-                                child: Icon(
-                                  Icons.delivery_dining_rounded,
-                                  color: palette.goldText,
-                                  size: 36,
-                                ),
-                              ),
+                        ),
                       ),
                     ],
-                  ),
-                ),
+                  );
+                },
               ),
             ),
-          );
+          ),
+        );
 
         return Container(
           decoration: BoxDecoration(
