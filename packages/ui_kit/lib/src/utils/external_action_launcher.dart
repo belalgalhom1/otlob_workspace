@@ -6,12 +6,38 @@ import 'package:url_launcher/url_launcher.dart';
 class ExternalActionLauncher {
   ExternalActionLauncher._();
 
+  /// Sanitizes a phone number into a valid dialable string (handling RTL-flipped
+  /// trailing `+`, spaces, dashes, `00` international prefix, and Egyptian mobile
+  /// numbers). Returns an empty string when no dialable number is present.
+  static String sanitizePhone(String? rawPhone) {
+    final raw = (rawPhone ?? '').trim();
+    if (raw.isEmpty) return '';
+
+    final hadPlus = raw.contains('+');
+    var digits = raw.replaceAll(RegExp(r'[^\d]'), '');
+    if (digits.length < 7) return '';
+
+    if (digits.startsWith('00') && digits.length > 9) {
+      return '+${digits.substring(2)}';
+    }
+    if (RegExp(r'^01[0125]\d{8}$').hasMatch(digits)) {
+      return '+20${digits.substring(1)}';
+    }
+    if (RegExp(r'^201[0125]\d{8}$').hasMatch(digits)) {
+      return '+$digits';
+    }
+    if (hadPlus) {
+      return '+$digits';
+    }
+    return digits;
+  }
+
   /// Normalizes a phone string and opens the system dialer.
   static Future<bool> callPhone(
     String? rawPhone, {
     BuildContext? context,
   }) async {
-    final cleaned = (rawPhone ?? '').trim().replaceAll(RegExp(r'[^\d+]'), '');
+    final cleaned = sanitizePhone(rawPhone);
     if (cleaned.isEmpty) {
       _showFailure(
         context,
@@ -107,9 +133,9 @@ class ExternalActionLauncher {
       if (await canLaunchUrl(uri)) {
         return await launchUrl(uri, mode: mode);
       }
-      // On iOS/Android, some universal links succeed even when canLaunchUrl
-      // returns false due to scheme query constraints; try direct launch once.
-      if (uri.scheme == 'http' || uri.scheme == 'https') {
+      // On iOS/Android 11+, some dialer & universal links succeed even when
+      // canLaunchUrl returns false due to scheme query constraints; try once.
+      if (uri.scheme == 'http' || uri.scheme == 'https' || uri.scheme == 'tel') {
         return await launchUrl(uri, mode: mode);
       }
     } catch (_) {}

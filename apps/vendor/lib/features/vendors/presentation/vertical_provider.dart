@@ -30,7 +30,7 @@ class VerticalNotifier extends _$VerticalNotifier {
     }
   }
 
-  Future<void> createVertical(Map<String, dynamic> data) async {
+  Future<String?> createVertical(Map<String, dynamic> data) async {
     final repository = ref.read(adminVerticalsRepositoryProvider);
     final dto = CreateVendorVerticalDto((b) {
       b.name = data['name'];
@@ -41,13 +41,15 @@ class VerticalNotifier extends _$VerticalNotifier {
     });
 
     final result = await repository.createVertical(dto);
-    
-    if (data['iconFile'] != null && result != null && result['id'] != null) {
+    final createdId = result is Map ? result['id']?.toString() : null;
+
+    if (data['iconFile'] != null && createdId != null && createdId.isNotEmpty) {
       final file = data['iconFile'];
       final multipartFile = await dio.MultipartFile.fromFile(file.path, filename: file.name);
-      await repository.uploadVerticalIcon(result['id'], multipartFile);
+      await repository.uploadVerticalIcon(createdId, multipartFile);
     }
     await fetchVerticals();
+    return createdId;
   }
 
   Future<void> updateVertical(String id, Map<String, dynamic> data) async {

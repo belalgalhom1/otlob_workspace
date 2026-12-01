@@ -11,8 +11,16 @@ import 'vendor_product_sales_provider.dart';
 class VendorProductSalesScreen extends ConsumerStatefulWidget {
   final String? vendorId;
   final String? vendorName;
+  final bool embedded;
+  final ValueNotifier<int>? exportTrigger;
 
-  const VendorProductSalesScreen({super.key, this.vendorId, this.vendorName});
+  const VendorProductSalesScreen({
+    super.key,
+    this.vendorId,
+    this.vendorName,
+    this.embedded = false,
+    this.exportTrigger,
+  });
 
   @override
   ConsumerState<VendorProductSalesScreen> createState() =>
@@ -41,6 +49,28 @@ class _VendorProductSalesScreenState
   String? _search;
   String _sortBy = 'revenue';
   String _sortOrder = 'desc';
+  Map<String, dynamic> _lastTotals = const <String, dynamic>{};
+
+  void _onExternalExport() {
+    if (mounted && !_exporting) {
+      _export(_lastTotals);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.exportTrigger?.addListener(_onExternalExport);
+  }
+
+  @override
+  void didUpdateWidget(covariant VendorProductSalesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.exportTrigger != widget.exportTrigger) {
+      oldWidget.exportTrigger?.removeListener(_onExternalExport);
+      widget.exportTrigger?.addListener(_onExternalExport);
+    }
+  }
 
   bool get _isArabic => Localizations.localeOf(context).languageCode == 'ar';
 
@@ -89,6 +119,7 @@ class _VendorProductSalesScreenState
 
   @override
   void dispose() {
+    widget.exportTrigger?.removeListener(_onExternalExport);
     _searchController.dispose();
     super.dispose();
   }
@@ -171,41 +202,11 @@ class _VendorProductSalesScreenState
     final async = ref.watch(vendorProductSalesProvider(args));
     final data = async.asData?.value;
 
-    return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
-      appBar: AppBar(
-        backgroundColor: theme.colorScheme.surface,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          '${_isArabic ? 'المنتجات المباعة' : 'Products Sold'}'
-          '${widget.vendorName != null ? ' - ${widget.vendorName}' : ''}',
-          softWrap: true,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-        ),
-        actions: [
-          if (data != null && data['products'] is List)
-            IconButton(
-              tooltip: _isArabic ? 'تصدير' : 'Export',
-              onPressed: _exporting
-                  ? null
-                  : () => _export(
-                      data['totals'] is Map
-                          ? data['totals'] as Map<String, dynamic>
-                          : const <String, dynamic>{},
-                    ),
-              icon: _exporting
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.download),
-            ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: async.when(
+    if (data != null && data['totals'] is Map) {
+      _lastTotals = Map<String, dynamic>.from(data['totals'] as Map);
+    }
+
+    final bodyContent = async.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (err, _) => Center(
             child: SingleChildScrollView(
@@ -274,7 +275,10 @@ class _VendorProductSalesScreenState
                 const SizedBox(height: 16),
                 _summary(theme, totals),
                 const SizedBox(height: 24),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       _isArabic ? 'المنتجات' : 'Products',
@@ -284,7 +288,6 @@ class _VendorProductSalesScreenState
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(width: 8),
                     Text(
                       _isArabic
                           ? '${_intFmt.format(_int(totals['productCount']))} منتج'
@@ -343,7 +346,43 @@ class _VendorProductSalesScreenState
             ),
           );
           },
+        );
+
+    if (widget.embedded) {
+      return bodyContent;
+    }
+
+    return Scaffold(
+      backgroundColor: theme.colorScheme.surface,
+      appBar: AppBar(
+        backgroundColor: theme.colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        title: Text(
+          '${_isArabic ? 'المنتجات المباعة' : 'Products Sold'}'
+          '${widget.vendorName != null ? ' - ${widget.vendorName}' : ''}',
+          softWrap: true,
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
         ),
+        actions: [
+          if (data != null && data['products'] is List)
+            IconButton(
+              tooltip: _isArabic ? 'تصدير' : 'Export',
+              onPressed: _exporting
+                  ? null
+                  : () => _export(_lastTotals),
+              icon: _exporting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.download),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: bodyContent,
       ),
     );
   }
@@ -594,21 +633,53 @@ class _VendorProductSalesScreenState
   }
 
   Widget _summary(ThemeData theme, Map<String, dynamic> totals) {
-    Widget card(
-      IconData icon,
-      String label,
-      String value,
-      Color accentColor,
-      Color valueColor,
-    ) {
+    Widget compactKpi(String label, String value, Color valueColor) {
+      final isDark = theme.brightness == Brightness.dark;
       return Expanded(
-        child: _statCard(
-          theme,
-          icon: icon,
-          label: label,
-          value: value,
-          accentColor: accentColor,
-          valueColor: valueColor,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          decoration: BoxDecoration(
+            color: isDark
+                ? const Color(0xFF101726)
+                : Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: _borderColor(theme)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    softWrap: true,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              SizedBox(
+                width: double.infinity,
+                child: _scaledFigure(
+                  value,
+                  TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: valueColor,
+                  ),
+                  alignment: AlignmentDirectional.center,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -619,130 +690,52 @@ class _VendorProductSalesScreenState
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              card(
-                LucideIcons.package,
+              compactKpi(
                 _isArabic ? 'المنتجات' : 'Products',
                 _intFmt.format(_int(totals['productCount'])),
-                AppColors.primary,
                 _amberTextColor(theme),
               ),
-              const SizedBox(width: 12),
-              card(
-                LucideIcons.shoppingBag,
+              const SizedBox(width: 8),
+              compactKpi(
                 _isArabic ? 'الوحدات المباعة' : 'Units sold',
                 _intFmt.format(_int(totals['quantitySold'])),
-                AppColors.info,
                 _infoTextColor(theme),
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              card(
-                LucideIcons.shoppingCart,
+              const SizedBox(width: 8),
+              compactKpi(
                 _isArabic ? 'الطلبات' : 'Orders',
                 _intFmt.format(_int(totals['ordersCount'])),
-                AppColors.warning,
                 _amberTextColor(theme),
-              ),
-              const SizedBox(width: 12),
-              card(
-                LucideIcons.dollarSign,
-                _isArabic ? 'إجمالي الإيرادات' : 'Gross revenue',
-                _money(totals['grossRevenue']),
-                AppColors.success,
-                _positiveTextColor(theme),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              card(
-                LucideIcons.percent,
+              compactKpi(
+                _isArabic ? 'إجمالي الإيرادات' : 'Gross revenue',
+                _money(totals['grossRevenue']),
+                _positiveTextColor(theme),
+              ),
+              const SizedBox(width: 8),
+              compactKpi(
                 _isArabic ? 'العمولة' : 'Commission',
                 _money(totals['commission']),
-                AppColors.error,
                 _negativeTextColor(theme),
               ),
-              const SizedBox(width: 12),
-              card(
-                LucideIcons.trendingUp,
+              const SizedBox(width: 8),
+              compactKpi(
                 _isArabic ? 'صافي الربح' : 'Net profit',
                 _money(totals['netRevenue']),
-                AppColors.success,
                 _positiveTextColor(theme),
               ),
             ],
           ),
         ),
       ],
-    );
-  }
-
-  Widget _statCard(
-    ThemeData theme, {
-    required IconData icon,
-    required String label,
-    required String value,
-    required Color accentColor,
-    required Color valueColor,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _borderColor(theme)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: accentColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, size: 17, color: valueColor),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
-                  fontWeight: FontWeight.w500,
-                ),
-                softWrap: true,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: _scaledFigure(
-              value,
-              TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-                color: valueColor,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 

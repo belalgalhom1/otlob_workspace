@@ -10,18 +10,21 @@ import 'package:vendor/core/widgets/dashboard_search_bar.dart';
 import 'package:vendor/core/widgets/location_picker_map.dart';
 import 'package:data/data.dart';
 import 'package:vendor/features/vendors/presentation/widgets/branch_working_hours_editor.dart';
+import 'package:vendor/features/vendors/presentation/widgets/merchant_design_system.dart';
 import 'package:vendor/features/zones/presentation/zone_provider.dart';
 import 'package:latlong2/latlong.dart';
 
 class BranchesScreen extends ConsumerStatefulWidget {
   final String vendorId;
   final String vendorName;
+  final String? vendorLogo;
   final String? userRole;
 
   const BranchesScreen({
     super.key,
     required this.vendorId,
     required this.vendorName,
+    this.vendorLogo,
     this.userRole,
   });
 
@@ -84,114 +87,53 @@ class _BranchesScreenState extends ConsumerState<BranchesScreen> {
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
     final isMobile = size.width < 600;
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment.topLeft,
-            radius: 1.5,
-            colors: [
-              AppColors.primary.withValues(alpha: 0.05),
-              Colors.transparent,
-            ],
-          ),
+      backgroundColor: MerchantColors.canvas(context),
+      appBar: MerchantSubScreenAppBar(
+        title: l10n.storeBranches,
+        subtitle: widget.vendorName,
+        vendorLogo: widget.vendorLogo,
+        trailing: MerchantPrimaryGradientButton(
+          fullWidth: false,
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          icon: LucideIcons.plus,
+          label: l10n.addBranch,
+          onPressed: () => _showAddBranchDialog(),
         ),
-        child: SafeArea(
-          child: Padding(
-            padding: EdgeInsets.all(isMobile ? 16 : 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      icon: Icon(
-                        Localizations.localeOf(context).languageCode == 'ar'
-                            ? LucideIcons.arrowRight
-                            : LucideIcons.arrowLeft,
-                        color: Theme.of(context).colorScheme.onSurface,
+      ),
+      body: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.all(isMobile ? 14 : 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Search Bar
+              DashboardSearchBar(
+                controller: _searchController,
+                onChanged: _filterBranches,
+                onClear: () => _filterBranches(''),
+              ),
+              const SizedBox(height: 16),
+              Expanded(
+                child: _isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _filteredBranches.isEmpty
+                    ? _buildEmptyState()
+                    : ListView.separated(
+                        itemCount: _filteredBranches.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(height: 12),
+                        itemBuilder: (context, index) {
+                          final branch = _filteredBranches[index];
+                          return _buildBranchCard(branch);
+                        },
                       ),
-                      style: IconButton.styleFrom(
-                        backgroundColor: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: 0.05),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            AppLocalizations.of(context)!.storeBranches,
-                            style: TextStyle(
-                              fontSize: isMobile ? 16 : 20,
-                              fontWeight: FontWeight.w800,
-                              color: Theme.of(context).colorScheme.onSurface,
-                              letterSpacing: -0.5,
-                            ),
-                          ),
-                          Text(
-                            widget.vendorName,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    ElevatedButton.icon(
-                      onPressed: () => _showAddBranchDialog(),
-                      icon: const Icon(LucideIcons.plus, size: 18),
-                      label: Text(AppLocalizations.of(context)!.addBranch),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(120, 48),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 12,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 32),
-
-                // Search Bar
-                DashboardSearchBar(
-                  controller: _searchController,
-                  onChanged: _filterBranches,
-                  onClear: () => _filterBranches(''),
-                ),
-                const SizedBox(height: 24),
-                Expanded(
-                  child: _isLoading
-                      ? const Center(child: CircularProgressIndicator())
-                      : _filteredBranches.isEmpty
-                      ? _buildEmptyState()
-                      : ListView.separated(
-                          itemCount: _filteredBranches.length,
-                          separatorBuilder: (context, index) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            final branch = _filteredBranches[index];
-                            return _buildBranchCard(branch);
-                          },
-                        ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -432,16 +374,40 @@ class _BranchesScreenState extends ConsumerState<BranchesScreen> {
             ),
             if ((branch['phone'] ?? branch['phoneNumber'] ?? '').toString().isNotEmpty)
               Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Row(
-                  children: [
-                    const Icon(LucideIcons.phone, size: 12),
-                    const SizedBox(width: 4),
-                    Text(
-                      (branch['phone'] ?? branch['phoneNumber'] ?? '').toString(),
-                      style: const TextStyle(fontSize: 12),
+                padding: const EdgeInsets.only(top: 6),
+                child: InkWell(
+                  onTap: () => ExternalActionLauncher.callPhone(
+                    (branch['phone'] ?? branch['phoneNumber'] ?? '').toString(),
+                    context: context,
+                  ),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          LucideIcons.phone,
+                          size: 13,
+                          color: AppColors.info,
+                        ),
+                        const SizedBox(width: 6),
+                        Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(
+                            (branch['phone'] ?? branch['phoneNumber'] ?? '')
+                                .toString(),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.info,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
           ],
@@ -778,9 +744,23 @@ class _BranchesScreenState extends ConsumerState<BranchesScreen> {
                               child: Text(l10n.autoDetectZone),
                             ),
                             ...data.zones.map((z) {
+                              final isAr =
+                                  Localizations.localeOf(ctx).languageCode ==
+                                      'ar';
+                              final nameAr =
+                                  (z['nameAr']?.toString() ?? '').trim();
+                              final nameEn =
+                                  (z['name']?.toString() ?? '').trim();
+                              final label = isAr && nameAr.isNotEmpty
+                                  ? nameAr
+                                  : (nameEn.isNotEmpty ? nameEn : nameAr);
                               return DropdownMenuItem<String?>(
                                 value: z['id']?.toString(),
-                                child: Text(z['name']?.toString() ?? ''),
+                                child: Text(
+                                  label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               );
                             }),
                           ],
@@ -818,11 +798,12 @@ class _BranchesScreenState extends ConsumerState<BranchesScreen> {
                 TextField(
                   controller: phoneController,
                   enabled: !isSubmitting,
+                  textDirection: TextDirection.ltr,
                   keyboardType: TextInputType.phone,
                   style: TextStyle(color: theme.colorScheme.onSurface),
                   decoration: AppDialogStyles.inputDecoration(
                     ctx,
-                    hintText: '+123...',
+                    hintText: '+201234567890',
                     icon: LucideIcons.phone,
                   ),
                 ),

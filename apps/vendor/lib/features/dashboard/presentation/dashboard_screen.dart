@@ -23,7 +23,7 @@ import 'package:vendor/features/users/presentation/users_screen.dart';
 import 'package:vendor/features/zones/presentation/zones_screen.dart';
 import 'package:vendor/features/vendors/presentation/vendor_provider.dart';
 import 'package:vendor/features/vendors/presentation/vertical_provider.dart';
-import 'package:vendor/features/vendors/presentation/verticals_screen.dart';
+import 'package:vendor/features/vendors/presentation/widgets/merchant_design_system.dart';
 import 'package:vendor/features/promotions/presentation/promotions_screen.dart';
 import 'package:vendor/features/wallet/data/wallet_providers.dart';
 import 'package:vendor/features/wallet/presentation/topup_details_screen.dart';
@@ -337,21 +337,40 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 if (!isMobile) _buildSidebar(isMobile: false),
                 Expanded(
                   child: Container(
-                    color: Theme.of(context).colorScheme.surface,
+                    color: (_selectedIndex == 2 || _selectedIndex == 9)
+                        ? MerchantColors.canvas(context)
+                        : Theme.of(context).colorScheme.surface,
                     child: Column(
                       children: [
-                        SafeArea(
-                          bottom: false,
-                          left: isMobile || Localizations.localeOf(context).languageCode == 'ar',
-                          right: isMobile || Localizations.localeOf(context).languageCode != 'ar',
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: isPhone
-                                  ? 12.0
-                                  : (isMobile ? 16.0 : 24.0),
-                              vertical: isPhone ? 12.0 : (isMobile ? 16.0 : 20.0),
-                            ),
-                            child: Row(
+                        Container(
+                          decoration: (_selectedIndex == 2 || _selectedIndex == 9)
+                              ? BoxDecoration(
+                                  color: Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? MerchantColors.navy950
+                                          .withValues(alpha: 0.92)
+                                      : Colors.white.withValues(alpha: 0.92),
+                                  border: Border(
+                                    bottom: BorderSide(
+                                      color: MerchantColors.hairlineBorder(
+                                        context,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : null,
+                          child: SafeArea(
+                            bottom: false,
+                            left: isMobile || Localizations.localeOf(context).languageCode == 'ar',
+                            right: isMobile || Localizations.localeOf(context).languageCode != 'ar',
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: isPhone
+                                    ? 12.0
+                                    : (isMobile ? 16.0 : 24.0),
+                                vertical: isPhone ? 12.0 : (isMobile ? 16.0 : 20.0),
+                              ),
+                              child: Row(
                               children: [
                                 if (isMobile)
                                   IconButton(
@@ -447,6 +466,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                   isCompactPhone: isCompactPhone,
                                 ),
                               ],
+                              ),
                             ),
                           ),
                         ),
@@ -775,20 +795,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         AppLocalizations.of(context)!.analytics,
                         isMobile,
                       ),
-                    if (_hasPermission('MANAGE_VENDORS')) ...[
+                    if (_hasPermission('MANAGE_VENDORS'))
                       _buildMenuItem(
                         2,
                         LucideIcons.store,
                         AppLocalizations.of(context)!.vendors,
                         isMobile,
                       ),
-                      _buildMenuItem(
-                        9,
-                        LucideIcons.layers,
-                        AppLocalizations.of(context)!.businessTypes,
-                        isMobile,
-                      ),
-                    ],
                     if (_hasPermission('MANAGE_DRIVERS')) ...[
                       _buildMenuItem(
                         3,
@@ -1269,7 +1282,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       case 8:
         return const ZonesScreen();
       case 9:
-        return const VerticalsScreen();
+        return VendorsScreen(
+          userRole: _userRole,
+          vendorRole: _vendorRole,
+          permissions: _userPermissions,
+          initialTab: 1,
+        );
       case 10:
         return const PromotionsScreen();
       case 11:

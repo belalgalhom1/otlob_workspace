@@ -3,13 +3,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui_kit/ui_kit.dart';
-import 'package:vendor/core/providers.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:vendor/core/utils/error_utils.dart';
+import 'package:vendor/features/vendors/presentation/vertical_provider.dart';
 import 'package:vendor/generated/l10n/app_localizations.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import 'package:core/core.dart';
-import 'package:data/data.dart';
 
 class AddVendorDialog extends ConsumerStatefulWidget {
   final dynamic vendor;
@@ -31,9 +32,14 @@ class _AddVendorDialogState extends ConsumerState<AddVendorDialog> {
   late TextEditingController _commissionController;
   late TextEditingController _phoneController;
 
+  final _quickBtEnController = TextEditingController();
+  final _quickBtArController = TextEditingController();
+  bool _showQuickAddBt = false;
+  bool _isSavingQuickBt = false;
+  String? _quickBtError;
+  PlatformFile? _quickBtIconFile;
+
   String? _selectedVerticalId;
-  List<dynamic> _verticals = [];
-  bool _isLoadingVerticals = true;
   XFile? _pickedImage;
   Uint8List? _pickedImageBytes;
   XFile? _pickedLogo;
@@ -71,9 +77,21 @@ class _AddVendorDialogState extends ConsumerState<AddVendorDialog> {
       text: widget.vendor?['phone'] ?? '',
     );
     _selectedVerticalId =
-        widget.vendor?['vertical']?['id'] ?? widget.vendor?['verticalId'];
+        (widget.vendor?['vertical']?['id'] ?? widget.vendor?['verticalId'])
+            ?.toString();
     _isContracted = widget.vendor?['isContracted'] ?? false;
-    _loadVerticals();
+
+    // Reuse cached verticals from verticalProvider; only fetch if empty/unloaded.
+    final cached = ref.read(verticalProvider);
+    if (!cached.hasValue || (cached.value?.isEmpty ?? true)) {
+      Future.microtask(() {
+        if (mounted) {
+          ref.read(verticalProvider.notifier).fetchVerticals();
+        }
+      });
+    } else if (_selectedVerticalId == null && cached.value!.isNotEmpty) {
+      _selectedVerticalId = cached.value!.first['id']?.toString();
+    }
   }
 
   @override
@@ -85,25 +103,81 @@ class _AddVendorDialogState extends ConsumerState<AddVendorDialog> {
     _taxIdController.dispose();
     _commissionController.dispose();
     _phoneController.dispose();
+    _quickBtEnController.dispose();
+    _quickBtArController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadVerticals() async {
+  Future<void> _pickQuickBtIcon() async {
+    final result = await FilePicker.pickFiles(
+      type: FileType.image,
+      withData: true,
+    );
+    if (result != null && result.files.isNotEmpty && mounted) {
+      setState(() => _quickBtIconFile = result.files.first);
+    }
+  }
+
+  Future<void> _saveQuickBusinessType() async {
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final nameEn = _quickBtEnController.text.trim();
+    final nameAr = _quickBtArController.text.trim();
+    if (nameEn.isEmpty || nameAr.isEmpty) {
+      setState(() {
+        _quickBtError = isAr
+            ? 'يرجى إدخال الاسم بالإنجليزية والعربية'
+            : 'Please enter both English and Arabic names';
+      });
+      return;
+    }
+
+    setState(() {
+      _isSavingQuickBt = true;
+      _quickBtError = null;
+    });
+
     try {
-      final verticals = await ref
-          .read(adminVerticalsRepositoryProvider)
-          .verticalsFindAll();
-      if (mounted) {
-        setState(() {
-          _verticals = verticals;
-          _isLoadingVerticals = false;
-          if (_selectedVerticalId == null && _verticals.isNotEmpty) {
-            _selectedVerticalId = _verticals.first['id'];
+      final currentList = ref.read(verticalProvider).value ?? const [];
+      final createdId =
+          await ref.read(verticalProvider.notifier).createVertical({
+        'name': nameEn,
+        'nameAr': nameAr,
+        'isActive': true,
+        'sortOrder': currentList.length + 1,
+        if (_quickBtIconFile != null) 'iconFile': _quickBtIconFile,
+      });
+
+      if (!mounted) return;
+      final refreshed = ref.read(verticalProvider).value ?? const [];
+      String? autoSelectId = createdId;
+      if (autoSelectId == null || autoSelectId.isEmpty) {
+        for (final v in refreshed) {
+          if (v is Map &&
+              v['name']?.toString().trim().toLowerCase() ==
+                  nameEn.toLowerCase()) {
+            autoSelectId = v['id']?.toString();
+            break;
           }
-        });
+        }
       }
+
+      setState(() {
+        _isSavingQuickBt = false;
+        _showQuickAddBt = false;
+        _quickBtEnController.clear();
+        _quickBtArController.clear();
+        _quickBtIconFile = null;
+        if (autoSelectId != null && autoSelectId.isNotEmpty) {
+          _selectedVerticalId = autoSelectId;
+          _errorMessage = null;
+        }
+      });
     } catch (e) {
-      if (mounted) setState(() => _isLoadingVerticals = false);
+      if (!mounted) return;
+      setState(() {
+        _isSavingQuickBt = false;
+        _quickBtError = ErrorUtils.translate(context, e);
+      });
     }
   }
 
@@ -340,36 +414,233 @@ class _AddVendorDialogState extends ConsumerState<AddVendorDialog> {
 
   Widget _buildVerticalDropdown() {
     final l10n = AppLocalizations.of(context)!;
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
     final isVendor = widget.userRole == 'VENDOR_MEMBER';
-    return _isLoadingVerticals
-        ? const Padding(
+    final verticalsState = ref.watch(verticalProvider);
+    final verticals = verticalsState.value ?? const [];
+    final isLoading = verticalsState.isLoading && !verticalsState.hasValue;
+
+    // Ensure selected value exists in loaded items to avoid dropdown assertions.
+    String? safeSelected = _selectedVerticalId;
+    if (verticals.isNotEmpty) {
+      final hasMatch = verticals.any(
+        (v) => v is Map && v['id']?.toString() == safeSelected,
+      );
+      if (!hasMatch) {
+        safeSelected = verticals.first['id']?.toString();
+        if (_selectedVerticalId != safeSelected) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _selectedVerticalId != safeSelected) {
+              setState(() => _selectedVerticalId = safeSelected);
+            }
+          });
+        }
+      }
+    } else {
+      safeSelected = null;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: AppFieldLabel(
+                label: l10n.businessType,
+                isRequired: true,
+              ),
+            ),
+            if (!isVendor)
+              TextButton.icon(
+                key: const ValueKey('toggle_quick_add_bt'),
+                onPressed: _isSavingQuickBt
+                    ? null
+                    : () {
+                        setState(() {
+                          _showQuickAddBt = !_showQuickAddBt;
+                          _quickBtError = null;
+                        });
+                      },
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                ),
+                icon: Icon(
+                  _showQuickAddBt ? LucideIcons.x : LucideIcons.plus,
+                  size: 14,
+                  color: AppColors.primary,
+                ),
+                label: Text(
+                  _showQuickAddBt
+                      ? (isAr ? 'إغلاق' : 'Close')
+                      : (isAr ? 'نوع عمل جديد' : 'New Business Type'),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (_showQuickAddBt && !isVendor) ...[
+          AppDialogSectionCard(
+            backgroundColor: AppColors.primary.withValues(alpha: 0.06),
+            borderColor: AppColors.primary.withValues(alpha: 0.28),
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  isAr
+                      ? 'إضافة نوع عمل جديد وتحديده تلقائياً'
+                      : 'Create & auto-select a new business type',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('quick_bt_name_en'),
+                        controller: _quickBtEnController,
+                        enabled: !_isSavingQuickBt,
+                        textDirection: TextDirection.ltr,
+                        decoration: AppDialogStyles.inputDecoration(
+                          context,
+                          hintText: 'Name (EN)',
+                          icon: LucideIcons.layers,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('quick_bt_name_ar'),
+                        controller: _quickBtArController,
+                        enabled: !_isSavingQuickBt,
+                        textDirection: TextDirection.rtl,
+                        decoration: AppDialogStyles.inputDecoration(
+                          context,
+                          hintText: 'الاسم (عربي)',
+                          icon: LucideIcons.languages,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _isSavingQuickBt ? null : _pickQuickBtIcon,
+                        icon: const Icon(LucideIcons.imagePlus, size: 15),
+                        label: Text(
+                          _quickBtIconFile != null
+                              ? _quickBtIconFile!.name
+                              : (isAr
+                                  ? 'رفع أيقونة (اختياري)'
+                                  : 'Upload icon (optional)'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton.icon(
+                      key: const ValueKey('quick_bt_save_btn'),
+                      onPressed:
+                          _isSavingQuickBt ? null : _saveQuickBusinessType,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: const Color(0xFF090D16),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                      ),
+                      icon: _isSavingQuickBt
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Color(0xFF090D16),
+                              ),
+                            )
+                          : const Icon(LucideIcons.check, size: 15),
+                      label: Text(
+                        isAr ? 'حفظ وتحديد' : 'Save & Select',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_quickBtError != null) ...[
+                  const SizedBox(height: 8),
+                  AppDialogErrorBanner(message: _quickBtError!),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (isLoading)
+          const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
           )
-        : _buildDropdownField(
-            label: l10n.businessType,
-            hint: l10n.selectCategory,
-            icon: LucideIcons.layoutGrid,
-            isRequired: true,
-            value: _selectedVerticalId,
-            items: _verticals
-                .map(
-                  (v) => DropdownMenuItem<String>(
-                    value: v['id'] as String?,
-                    child: Text(
-                      v['name'] ?? l10n.unknown,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                )
-                .toList(),
+        else
+          DropdownButtonFormField<String>(
+            key: ValueKey('vendor_vertical_${safeSelected ?? 'none'}_${verticals.length}'),
+            initialValue: safeSelected,
+            isExpanded: true,
+            dropdownColor: AppDialogStyles.dropdownColor(context),
+            decoration: AppDialogStyles.inputDecoration(
+              context,
+              hintText: l10n.selectCategory,
+              icon: LucideIcons.layoutGrid,
+            ),
+            items: verticals.whereType<Map>().map((v) {
+              final id = v['id']?.toString();
+              final nameEn = (v['name'] ?? '').toString().trim();
+              final nameAr = (v['nameAr'] ?? '').toString().trim();
+              final label = isAr
+                  ? (nameAr.isNotEmpty
+                      ? (nameEn.isNotEmpty ? '$nameAr ($nameEn)' : nameAr)
+                      : nameEn)
+                  : (nameEn.isNotEmpty ? nameEn : nameAr);
+              return DropdownMenuItem<String>(
+                value: id,
+                child: Text(
+                  label.isEmpty ? l10n.unknown : label,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              );
+            }).toList(),
             onChanged: isVendor
                 ? null
                 : (val) => setState(() {
                       _selectedVerticalId = val;
                       _errorMessage = null;
                     }),
-          );
+          ),
+      ],
+    );
   }
 
   Widget _buildSectionHeader(IconData icon, String title) {
@@ -435,45 +706,6 @@ class _AddVendorDialogState extends ConsumerState<AddVendorDialog> {
             hintText: hint,
             icon: icon,
             isMultiline: maxLines > 1,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDropdownField({
-    required String label,
-    required String hint,
-    required IconData icon,
-    required String? value,
-    required List<DropdownMenuItem<String>> items,
-    required void Function(String?)? onChanged,
-    bool isRequired = false,
-  }) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppFieldLabel(label: label, isRequired: isRequired),
-        DropdownButtonFormField<String>(
-          initialValue: value,
-          items: items,
-          onChanged: onChanged,
-          isExpanded: true,
-          dropdownColor: AppDialogStyles.dropdownColor(context),
-          icon: Icon(
-            LucideIcons.chevronDown,
-            size: 16,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontSize: 14,
-            color: theme.colorScheme.onSurface,
-          ),
-          decoration: AppDialogStyles.inputDecoration(
-            context,
-            hintText: hint,
-            icon: icon,
           ),
         ),
       ],
@@ -850,16 +1082,20 @@ class _AddVendorDialogState extends ConsumerState<AddVendorDialog> {
 
     setState(() => _errorMessage = null);
 
+    final rawPhone = _phoneController.text.trim();
+    final normalizedPhone =
+        rawPhone.isNotEmpty ? PhoneUtils.normalize(rawPhone) : rawPhone;
+
     final data = {
-      'storeName': _nameController.text,
-      'storeNameAr': _nameArController.text,
-      'description': _descriptionController.text,
-      'descriptionAr': _descriptionArController.text,
-      'taxId': _taxIdController.text,
+      'storeName': _nameController.text.trim(),
+      'storeNameAr': _nameArController.text.trim(),
+      'description': _descriptionController.text.trim(),
+      'descriptionAr': _descriptionArController.text.trim(),
+      'taxId': _taxIdController.text.trim(),
       if (_canEditCommission)
         'commissionRate': double.tryParse(_commissionController.text) ?? 10.0,
       'verticalId': _selectedVerticalId,
-      'phone': _phoneController.text,
+      'phone': normalizedPhone,
       'logo': _pickedLogo,
       'coverImage': _pickedImage,
       'isContracted': _isContracted,

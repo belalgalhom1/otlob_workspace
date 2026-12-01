@@ -6,12 +6,15 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui_kit/ui_kit.dart';
 import 'package:vendor/features/vendors/presentation/vertical_provider.dart';
 import 'package:vendor/features/vendors/presentation/widgets/add_vertical_dialog.dart';
+import 'package:vendor/features/vendors/presentation/widgets/merchant_design_system.dart';
 import 'package:vendor/generated/l10n/app_localizations.dart';
 import 'package:vendor/core/utils/error_utils.dart';
 import 'package:vendor/core/widgets/dashboard_search_bar.dart';
 
 class VerticalsScreen extends ConsumerStatefulWidget {
-  const VerticalsScreen({super.key});
+  final bool embedded;
+
+  const VerticalsScreen({super.key, this.embedded = false});
 
   @override
   ConsumerState<VerticalsScreen> createState() => _VerticalsScreenState();
@@ -22,6 +25,31 @@ class _VerticalsScreenState extends ConsumerState<VerticalsScreen> {
   final int _pageSize = 10;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  final Set<String> _togglingIds = {};
+
+  Future<void> _toggleVerticalActive(dynamic v, bool nextActive) async {
+    final id = v['id']?.toString() ?? '';
+    if (id.isEmpty || _togglingIds.contains(id)) return;
+    setState(() => _togglingIds.add(id));
+    try {
+      await ref.read(verticalProvider.notifier).updateVertical(id, {
+        'isActive': nextActive,
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ErrorUtils.translate(context, e)),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _togglingIds.remove(id));
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -99,48 +127,40 @@ class _VerticalsScreenState extends ConsumerState<VerticalsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 16,
-          runSpacing: 16,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  AppLocalizations.of(context)!.businessTypes,
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.onSurface,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    AppLocalizations.of(context)!.businessTypes,
+                    style: TextStyle(
+                      fontSize: widget.embedded ? 17 : 22,
+                      fontWeight: FontWeight.w800,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                   ),
-                ),
-                Text(
-                  AppLocalizations.of(context)!.manageVerticalsDescription,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  const SizedBox(height: 2),
+                  Text(
+                    AppLocalizations.of(context)!.manageVerticalsDescription,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: MerchantColors.mutedText(context),
+                    ),
                   ),
-                ),
-              ],
-            ),
-            ElevatedButton.icon(
-              onPressed: () => _showAddVerticalDialog(context),
-              icon: const Icon(LucideIcons.plus, size: 18),
-              label: Text(AppLocalizations.of(context)!.addBusinessType),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
-                ),
-                minimumSize: const Size(120, 48),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                ],
               ),
+            ),
+            const SizedBox(width: 12),
+            MerchantPrimaryGradientButton(
+              fullWidth: false,
+              height: 42,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              icon: LucideIcons.plus,
+              label: AppLocalizations.of(context)!.addBusinessType,
+              onPressed: () => _showAddVerticalDialog(context),
             ),
           ],
         ),
@@ -371,6 +391,17 @@ class _VerticalsScreenState extends ConsumerState<VerticalsScreen> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  Transform.scale(
+                    scale: 0.78,
+                    child: Switch(
+                      value: v['isActive'] ?? true,
+                      activeThumbColor: Colors.white,
+                      activeTrackColor: MerchantColors.emerald,
+                      onChanged: _togglingIds.contains(verticalId)
+                          ? null
+                          : (val) => _toggleVerticalActive(v, val),
+                    ),
+                  ),
                   _buildActionItem(
                     context: context,
                     icon: LucideIcons.edit3,
@@ -397,6 +428,24 @@ class _VerticalsScreenState extends ConsumerState<VerticalsScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _buildStatusBadge(v['isActive'] ?? true),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  isAr
+                      ? 'ترتيب #${v['sortOrder'] ?? 0}'
+                      : 'Order #${v['sortOrder'] ?? 0}',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: MerchantColors.tabularNums,
+                    color: MerchantColors.mutedText(context),
+                  ),
+                ),
+              ),
               Material(
                 color: Colors.transparent,
                 child: InkWell(
@@ -669,6 +718,23 @@ class _VerticalsScreenState extends ConsumerState<VerticalsScreen> {
 
   Future<void> _confirmDelete(BuildContext context, dynamic vertical) async {
     final l10n = AppLocalizations.of(context)!;
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final vendors = _extractVendors(vertical);
+    final vendorCount = _extractVendorCount(vertical, vendors);
+    if (vendorCount > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isAr
+                ? 'لا يمكن حذف نوع العمل لوجود $vendorCount تجار مرتبطين به.'
+                : 'Cannot delete this business type while $vendorCount merchants are linked to it.',
+          ),
+          backgroundColor: MerchantColors.rose,
+        ),
+      );
+      return;
+    }
+
     final confirmed = await AppConfirmDialog.show(
       context,
       title: l10n.deleteBusinessType,

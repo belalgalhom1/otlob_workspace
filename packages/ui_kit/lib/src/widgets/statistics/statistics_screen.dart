@@ -11,11 +11,17 @@ import 'statistics_config.dart';
 class StatisticsScreen extends StatefulWidget {
   final StatisticsConfig config;
   final String Function(BuildContext context, Object error)? errorFormatter;
+  final bool embedded;
+  final Widget? topBanner;
+  final ValueNotifier<int>? exportTrigger;
 
   const StatisticsScreen({
     super.key,
     required this.config,
     this.errorFormatter,
+    this.embedded = false,
+    this.topBanner,
+    this.exportTrigger,
   });
 
   @override
@@ -62,10 +68,32 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
+  void _onExternalExport() {
+    if (mounted) {
+      _export(context);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _future = _startFetch();
+    widget.exportTrigger?.addListener(_onExternalExport);
+  }
+
+  @override
+  void didUpdateWidget(covariant StatisticsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.exportTrigger != widget.exportTrigger) {
+      oldWidget.exportTrigger?.removeListener(_onExternalExport);
+      widget.exportTrigger?.addListener(_onExternalExport);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.exportTrigger?.removeListener(_onExternalExport);
+    super.dispose();
   }
 
   String _labelFor(String period) {
@@ -129,34 +157,12 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final backgroundColor =
         config.backgroundColor ?? theme.scaffoldBackgroundColor;
 
-    return Scaffold(
-      backgroundColor: backgroundColor,
-      appBar: AppBar(
-        backgroundColor: backgroundColor,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          _isArabic ? config.titleAr : config.titleEn,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontWeight: FontWeight.bold, color: textColor),
-        ),
-        actions: [
-          IconButton(
-            tooltip: _isArabic ? 'تصدير' : 'Export',
-            icon: Icon(LucideIcons.download, color: textColor),
-            onPressed: () => _export(context),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Row(
-              children: [
+    final bodyContent = Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Row(
+            children: [
                 for (final period in _periods) ...[
                   Expanded(
                     child: _PeriodChip(
@@ -357,6 +363,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 return ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    if (widget.topBanner != null) ...[
+                      widget.topBanner!,
+                      const SizedBox(height: 16),
+                    ],
                     _SummaryCard(
                       isArabic: _isArabic,
                       items: config.summary,
@@ -385,7 +395,35 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             ),
           ),
         ],
+      );
+
+    if (widget.embedded) {
+      return ColoredBox(color: backgroundColor, child: bodyContent);
+    }
+
+    return Scaffold(
+      backgroundColor: backgroundColor,
+      appBar: AppBar(
+        backgroundColor: backgroundColor,
+        surfaceTintColor: Colors.transparent,
+        title: Text(
+          _isArabic ? config.titleAr : config.titleEn,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontWeight: FontWeight.bold, color: textColor),
+        ),
+        actions: [
+          IconButton(
+            tooltip: _isArabic ? 'تصدير' : 'Export',
+            icon: Icon(LucideIcons.download, color: textColor),
+            onPressed: () => _export(context),
+          ),
+          const SizedBox(width: 8),
+        ],
       ),
+      body: SafeArea(
+        top: false,
+        child: bodyContent,
       ),
     );
   }

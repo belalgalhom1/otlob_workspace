@@ -54,6 +54,12 @@ class _AddProductDialogState extends ConsumerState<AddProductDialog> {
   late bool _tracksStock;
   final bool _isLoading = false;
 
+  bool get _showSellByStripSection {
+    if (_sellByStrip) return true;
+    final raw = (widget.vendorType ?? '').trim().toLowerCase();
+    return raw.contains('pharmac') || raw.contains('صيدل');
+  }
+
   List<dynamic> _categories = [];
   String? _selectedCategoryId;
   bool _isLoadingCategories = true;
@@ -628,7 +634,7 @@ class _AddProductDialogState extends ConsumerState<AddProductDialog> {
             ),
 
             const SizedBox(height: 22),
-            _buildSectionHeader(LucideIcons.dollarSign, l10n.pricingInventory),
+            _buildSectionHeader(LucideIcons.banknote, l10n.pricingInventory),
             const SizedBox(height: 12),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -636,10 +642,10 @@ class _AddProductDialogState extends ConsumerState<AddProductDialog> {
                 Expanded(
                   child: _buildTextField(
                     controller: _priceController,
-                    label: l10n.basePrice,
+                    label: '${l10n.basePrice} (${Localizations.localeOf(context).languageCode == 'ar' ? 'ج.م' : 'EGP'})',
                     isRequired: _variants.isEmpty,
                     hint: '0.00',
-                    icon: LucideIcons.dollarSign,
+                    icon: LucideIcons.banknote,
                     keyboardType: TextInputType.number,
                     textDirection: TextDirection.ltr,
                     validator: (v) {
@@ -659,7 +665,7 @@ class _AddProductDialogState extends ConsumerState<AddProductDialog> {
                 Expanded(
                   child: _buildTextField(
                     controller: _comparePriceController,
-                    label: l10n.comparePrice,
+                    label: '${l10n.comparePrice} (${Localizations.localeOf(context).languageCode == 'ar' ? 'ج.م' : 'EGP'})',
                     hint: '0.00',
                     icon: LucideIcons.tag,
                     keyboardType: TextInputType.number,
@@ -695,70 +701,72 @@ class _AddProductDialogState extends ConsumerState<AddProductDialog> {
               ],
             ),
 
-            const SizedBox(height: 16),
-            AppDialogSectionCard(
-              backgroundColor: AppColors.primary.withValues(alpha: 0.06),
-              borderColor: AppColors.primary.withValues(alpha: 0.22),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        LucideIcons.layers,
-                        size: 19,
-                        color: AppColors.primary,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          l10n.sellByStrip,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                            color: theme.colorScheme.onSurface,
-                          ),
-                        ),
-                      ),
-                      Switch(
-                        value: _sellByStrip,
-                        onChanged: (v) => setState(() => _sellByStrip = v),
-                        activeThumbColor: AppColors.primary,
-                      ),
-                    ],
-                  ),
-                  if (_sellByStrip) ...[
-                    const SizedBox(height: 14),
+            if (_showSellByStripSection) ...[
+              const SizedBox(height: 16),
+              AppDialogSectionCard(
+                backgroundColor: AppColors.primary.withValues(alpha: 0.06),
+                borderColor: AppColors.primary.withValues(alpha: 0.22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        const Icon(
+                          LucideIcons.layers,
+                          size: 19,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 10),
                         Expanded(
-                          child: _buildTextField(
-                            controller: _stripsCountController,
-                            label: l10n.stripsPerPackage,
-                            hint: '0',
-                            icon: LucideIcons.hash,
-                            keyboardType: TextInputType.number,
-                            textDirection: TextDirection.ltr,
+                          child: Text(
+                            l10n.sellByStrip,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                              color: theme.colorScheme.onSurface,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: _buildTextField(
-                            controller: _stripPriceController,
-                            label: l10n.stripPrice,
-                            hint: '0.00',
-                            icon: LucideIcons.tag,
-                            readOnly: true,
-                            textDirection: TextDirection.ltr,
-                          ),
+                        Switch(
+                          value: _sellByStrip,
+                          onChanged: (v) => setState(() => _sellByStrip = v),
+                          activeThumbColor: AppColors.primary,
                         ),
                       ],
                     ),
+                    if (_sellByStrip) ...[
+                      const SizedBox(height: 14),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: _buildTextField(
+                              controller: _stripsCountController,
+                              label: l10n.stripsPerPackage,
+                              hint: '0',
+                              icon: LucideIcons.hash,
+                              keyboardType: TextInputType.number,
+                              textDirection: TextDirection.ltr,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: _buildTextField(
+                              controller: _stripPriceController,
+                              label: '${l10n.stripPrice} (${Localizations.localeOf(context).languageCode == 'ar' ? 'ج.م' : 'EGP'})',
+                              hint: '0.00',
+                              icon: LucideIcons.banknote,
+                              readOnly: true,
+                              textDirection: TextDirection.ltr,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
+            ],
 
             const SizedBox(height: 22),
             _buildSectionHeader(LucideIcons.settings2, l10n.settings),
@@ -1637,10 +1645,10 @@ class _AddProductDialogState extends ConsumerState<AddProductDialog> {
                         Expanded(
                           child: _buildTextField(
                             controller: priceController,
-                            label: l10n.price,
+                            label: '${l10n.price} (${Localizations.localeOf(context).languageCode == 'ar' ? 'ج.م' : 'EGP'})',
                             isRequired: true,
                             hint: '0.00',
-                            icon: LucideIcons.dollarSign,
+                            icon: LucideIcons.banknote,
                             keyboardType: TextInputType.number,
                             textDirection: TextDirection.ltr,
                             validator: (v) {
@@ -1656,7 +1664,7 @@ class _AddProductDialogState extends ConsumerState<AddProductDialog> {
                         Expanded(
                           child: _buildTextField(
                             controller: comparePriceController,
-                            label: l10n.comparePrice,
+                            label: '${l10n.comparePrice} (${Localizations.localeOf(context).languageCode == 'ar' ? 'ج.م' : 'EGP'})',
                             hint: '0.00',
                             icon: LucideIcons.tag,
                             keyboardType: TextInputType.number,
@@ -2350,9 +2358,9 @@ class _AddProductDialogState extends ConsumerState<AddProductDialog> {
                 const SizedBox(height: 14),
                 _buildTextField(
                   controller: priceController,
-                  label: l10n.additionalPrice,
+                  label: '${l10n.additionalPrice} (${Localizations.localeOf(context).languageCode == 'ar' ? 'ج.م' : 'EGP'})',
                   hint: '0.00',
-                  icon: LucideIcons.dollarSign,
+                  icon: LucideIcons.banknote,
                   keyboardType: TextInputType.number,
                   textDirection: TextDirection.ltr,
                 ),

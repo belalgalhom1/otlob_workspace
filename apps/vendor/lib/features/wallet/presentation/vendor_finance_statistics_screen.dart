@@ -9,8 +9,17 @@ import 'vendor_finance_statistics_provider.dart';
 
 class VendorFinanceStatisticsScreen extends ConsumerWidget {
   final String? vendorId;
+  final bool embedded;
+  final Widget? topBanner;
+  final ValueNotifier<int>? exportTrigger;
 
-  const VendorFinanceStatisticsScreen({super.key, this.vendorId});
+  const VendorFinanceStatisticsScreen({
+    super.key,
+    this.vendorId,
+    this.embedded = false,
+    this.topBanner,
+    this.exportTrigger,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -21,9 +30,14 @@ class VendorFinanceStatisticsScreen extends ConsumerWidget {
     final intFmt = NumberFormat('#,##0', 'en_US');
 
     return StatisticsScreen(
+      embedded: embedded,
+      topBanner: topBanner,
+      exportTrigger: exportTrigger,
       errorFormatter: ErrorUtils.translate,
       config: StatisticsConfig(
-        backgroundColor: Theme.of(context).colorScheme.surface,
+        backgroundColor: embedded
+            ? Colors.transparent
+            : Theme.of(context).colorScheme.surface,
         titleAr: 'الإحصائيات المالية',
         titleEn: 'Finance Statistics',
         chartTitleAr: 'اتجاه الإيرادات',

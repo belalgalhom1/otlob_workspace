@@ -5,6 +5,9 @@ import 'package:ui_kit/ui_kit.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:vendor/core/providers.dart';
 import 'package:vendor/core/utils/error_utils.dart';
+import 'package:vendor/features/vendors/presentation/vendor_provider.dart';
+import 'package:vendor/features/vendors/presentation/widgets/merchant_design_system.dart';
+import 'package:vendor/features/wallet/presentation/widgets/manual_transaction_dialog.dart';
 import '../data/wallet_localization.dart';
 
 typedef AdminVendorWalletArgs = ({
@@ -75,11 +78,17 @@ final adminVendorWalletProvider = FutureProvider.autoDispose
 class AdminVendorWalletScreen extends ConsumerStatefulWidget {
   final String vendorId;
   final String? vendorName;
+  final String? vendorLogo;
+  final num? commissionRate;
+  final bool canManageFinance;
 
   const AdminVendorWalletScreen({
     super.key,
     required this.vendorId,
     this.vendorName,
+    this.vendorLogo,
+    this.commissionRate,
+    this.canManageFinance = false,
   });
 
   @override
@@ -158,6 +167,22 @@ class _AdminVendorWalletScreenState
     page: _page,
   );
 
+  Future<void> _openAdjustWallet(double currentBalance) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (_) => ManualTransactionDialog(
+        entityId: widget.vendorId,
+        isVendor: true,
+        currentBalance: currentBalance,
+        entityName: widget.vendorName,
+      ),
+    );
+    if (result == true && mounted) {
+      ref.invalidate(adminVendorWalletProvider(_args));
+      ref.read(vendorProvider.notifier).fetchVendors();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -165,17 +190,32 @@ class _AdminVendorWalletScreenState
     final borderColor = _borderColor(theme);
     final async = ref.watch(adminVendorWalletProvider(_args));
 
+    final currentBalance = async.asData?.value['balance'] is Map
+        ? (double.tryParse(
+              ((async.asData!.value['balance'] as Map)['walletBalance'] ??
+                      (async.asData!.value['balance'] as Map)['balance'] ??
+                      '0')
+                  .toString(),
+            ) ??
+            0)
+        : 0.0;
+
     return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
-      appBar: AppBar(
-        backgroundColor: theme.colorScheme.surface,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          '${_isArabic ? 'محفظة' : 'Wallet'}'
-          '${widget.vendorName != null ? ' - ${widget.vendorName}' : ''}',
-          softWrap: true,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-        ),
+      backgroundColor: MerchantColors.canvas(context),
+      appBar: MerchantSubScreenAppBar(
+        title: _isArabic ? 'المحفظة' : 'Wallet',
+        subtitle: widget.vendorName ?? '',
+        vendorLogo: widget.vendorLogo,
+        trailing: widget.canManageFinance
+            ? MerchantPrimaryGradientButton(
+                fullWidth: false,
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                icon: LucideIcons.slidersHorizontal,
+                label: _isArabic ? 'تعديل الرصيد' : 'Adjust',
+                onPressed: () => _openAdjustWallet(currentBalance),
+              )
+            : null,
       ),
       body: SafeArea(
         top: false,
@@ -485,118 +525,28 @@ class _AdminVendorWalletScreenState
     bool isMobile,
   ) {
     final isNegative = balance < 0;
-    return Container(
-      padding: EdgeInsets.all(isMobile ? 20 : 24),
-      decoration: BoxDecoration(
-        gradient: AppColors.primaryGradient,
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.22),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.onPrimary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  LucideIcons.wallet,
-                  color: AppColors.onPrimary,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _isArabic ? 'الرصيد المتاح' : 'Available Balance',
-                      softWrap: true,
-                      style: TextStyle(
-                        color: AppColors.onPrimary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: _isArabic ? null : 0.2,
-                      ),
-                    ),
-                    if (isNegative) ...[
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.error,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          _isArabic ? 'رصيد سلبي' : 'Negative balance',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: isMobile ? 20 : 24),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Flexible(
-                child: _scaledMoneyText(
-                  '${isNegative ? '-' : ''}${_moneyFmt.format(balance.abs())}',
-                  TextStyle(
-                    color: AppColors.onPrimary,
-                    fontSize: isMobile ? 32 : 38,
-                    fontWeight: FontWeight.w900,
-                  ),
-                  includeCurrency: false,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.onPrimary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: AppColors.onPrimary.withValues(alpha: 0.18),
-                  ),
-                ),
-                child: Text(
-                  WalletLocalization.currency(_isArabic),
-                  style: const TextStyle(
-                    color: AppColors.onPrimary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+    final balanceText =
+        '${isNegative ? '-' : ''}${_moneyFmt.format(balance.abs())}';
+    final commissionNote = widget.commissionRate != null
+        ? (_isArabic
+            ? 'نسبة عمولة المنصة الحالية: ${widget.commissionRate}%'
+            : 'Current platform commission: ${widget.commissionRate}%')
+        : null;
+
+    return MerchantFintechWalletCard(
+      balanceText: balanceText,
+      currencyLabel: WalletLocalization.currency(_isArabic),
+      availableLabel:
+          _isArabic ? 'الرصيد المتاح للسحب' : 'Available Balance',
+      isNegative: isNegative,
+      negativeBadgeLabel: _isArabic ? 'رصيد سلبي' : 'Negative balance',
+      commissionNote: commissionNote,
+      adjustLabel: widget.canManageFinance
+          ? (_isArabic ? 'تعديل المحفظة' : 'Adjust Wallet')
+          : null,
+      onAdjustPressed: widget.canManageFinance
+          ? () => _openAdjustWallet(balance)
+          : null,
     );
   }
 

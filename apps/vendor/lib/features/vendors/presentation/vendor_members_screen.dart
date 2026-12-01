@@ -1202,25 +1202,40 @@ class _VendorMembersScreenState extends ConsumerState<VendorMembersScreen> {
                                                     ],
                                                     if (userPhone.isNotEmpty) ...[
                                                       const SizedBox(height: 2),
-                                                      Row(
-                                                        children: [
-                                                          Icon(
-                                                            LucideIcons.phone,
-                                                            size: 13,
-                                                            color: theme.colorScheme.onSurfaceVariant,
-                                                          ),
-                                                          const SizedBox(width: 5),
-                                                          Expanded(
-                                                            child: Text(
-                                                              userPhone,
-                                                              style: theme.textTheme.bodySmall?.copyWith(
-                                                                color: theme.colorScheme.onSurfaceVariant,
-                                                              ),
-                                                              maxLines: 1,
-                                                              overflow: TextOverflow.ellipsis,
+                                                      InkWell(
+                                                        onTap: () => ExternalActionLauncher.callPhone(
+                                                          userPhone,
+                                                          context: context,
+                                                        ),
+                                                        borderRadius: BorderRadius.circular(6),
+                                                        child: Row(
+                                                          mainAxisSize: MainAxisSize.min,
+                                                          children: [
+                                                            const Icon(
+                                                              LucideIcons.phone,
+                                                              size: 13,
+                                                              color: AppColors.info,
                                                             ),
-                                                          ),
-                                                        ],
+                                                            const SizedBox(width: 5),
+                                                            Flexible(
+                                                              child: Directionality(
+                                                                textDirection: TextDirection.ltr,
+                                                                child: Text(
+                                                                  userPhone,
+                                                                  style: theme.textTheme.bodySmall?.copyWith(
+                                                                    color: AppColors.info,
+                                                                    fontWeight: FontWeight.w600,
+                                                                    fontFeatures: const [
+                                                                      FontFeature.tabularFigures(),
+                                                                    ],
+                                                                  ),
+                                                                  maxLines: 1,
+                                                                  overflow: TextOverflow.ellipsis,
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
                                                       ),
                                                     ],
                                                   ],

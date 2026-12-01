@@ -16,12 +16,18 @@ class MenuCategoriesScreen extends ConsumerStatefulWidget {
   final String vendorId;
   final String vendorName;
   final bool isAdmin;
+  final bool embedded;
+  final ValueNotifier<int>? addTrigger;
+  final ValueChanged<int>? onCountChanged;
 
   const MenuCategoriesScreen({
     super.key,
     required this.vendorId,
     required this.vendorName,
     this.isAdmin = false,
+    this.embedded = false,
+    this.addTrigger,
+    this.onCountChanged,
   });
 
   @override
@@ -36,8 +42,15 @@ class _MenuCategoriesScreenState extends ConsumerState<MenuCategoriesScreen> {
   bool _isLoading = true;
   final TextEditingController _searchController = TextEditingController();
 
+  void _onExternalAdd() {
+    if (mounted) {
+      _showAddCategoryDialog();
+    }
+  }
+
   @override
   void dispose() {
+    widget.addTrigger?.removeListener(_onExternalAdd);
     _searchController.dispose();
     super.dispose();
   }
@@ -45,7 +58,17 @@ class _MenuCategoriesScreenState extends ConsumerState<MenuCategoriesScreen> {
   @override
   void initState() {
     super.initState();
+    widget.addTrigger?.addListener(_onExternalAdd);
     _fetchCategories();
+  }
+
+  @override
+  void didUpdateWidget(covariant MenuCategoriesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.addTrigger != widget.addTrigger) {
+      oldWidget.addTrigger?.removeListener(_onExternalAdd);
+      widget.addTrigger?.addListener(_onExternalAdd);
+    }
   }
 
   Future<void> _fetchCategories() async {
@@ -74,6 +97,7 @@ class _MenuCategoriesScreenState extends ConsumerState<MenuCategoriesScreen> {
           _branches = branchesList;
           _isLoading = false;
         });
+        widget.onCountChanged?.call(_categories.length);
       }
     } catch (_) {
       if (mounted) setState(() => _isLoading = false);
@@ -100,6 +124,115 @@ class _MenuCategoriesScreenState extends ConsumerState<MenuCategoriesScreen> {
     final size = MediaQuery.of(context).size;
     final isMobile = size.width < 600;
 
+    final innerContent = Padding(
+      padding: EdgeInsets.fromLTRB(
+        isMobile ? 16 : 24,
+        widget.embedded ? 10 : (isMobile ? 16 : 24),
+        isMobile ? 16 : 24,
+        isMobile ? 16 : 24,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!widget.embedded) ...[
+            // Header Row
+            Row(
+              children: [
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: Icon(
+                    Localizations.localeOf(context).languageCode == 'ar'
+                        ? LucideIcons.arrowRight
+                        : LucideIcons.arrowLeft,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        AppLocalizations.of(context)!.menuCategories,
+                        style: TextStyle(
+                          fontSize: isMobile ? 16 : 20,
+                          fontWeight: FontWeight.w800,
+                          color: Theme.of(context).colorScheme.onSurface,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                      Text(
+                        widget.vendorName,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                ElevatedButton.icon(
+                  onPressed: () => _showAddCategoryDialog(),
+                  icon: const Icon(LucideIcons.plus, size: 18),
+                  label: Text(AppLocalizations.of(context)!.add),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(120, 48),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+          ],
+
+          // Search Bar
+          DashboardSearchBar(
+            controller: _searchController,
+            onChanged: _filterCategories,
+            onClear: () => _filterCategories(''),
+          ),
+          const SizedBox(height: 16),
+
+          // List Content
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _filteredCategories.isEmpty
+                ? _buildEmptyState()
+                : ListView.separated(
+                    itemCount: _filteredCategories.length,
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      final category = _filteredCategories[index];
+                      return _buildCategoryCard(category);
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+
+    if (widget.embedded) {
+      return innerContent;
+    }
+
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       body: Container(
@@ -113,105 +246,7 @@ class _MenuCategoriesScreenState extends ConsumerState<MenuCategoriesScreen> {
             ],
           ),
         ),
-        child: SafeArea(
-          child: Padding(
-            padding: EdgeInsets.all(isMobile ? 16 : 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header Row
-                Row(
-                  children: [
-                    IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      icon: Icon(
-                        Localizations.localeOf(context).languageCode == 'ar'
-                            ? LucideIcons.arrowRight
-                            : LucideIcons.arrowLeft,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                      style: IconButton.styleFrom(
-                        backgroundColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            AppLocalizations.of(context)!.menuCategories,
-                            style: TextStyle(
-                              fontSize: isMobile ? 16 : 20,
-                              fontWeight: FontWeight.w800,
-                              color: Theme.of(context).colorScheme.onSurface,
-                              letterSpacing: -0.5,
-                            ),
-                          ),
-                          Text(
-                            widget.vendorName,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurface,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    ElevatedButton.icon(
-                      onPressed: () => _showAddCategoryDialog(),
-                      icon: const Icon(LucideIcons.plus, size: 18),
-                      label: Text(AppLocalizations.of(context)!.add),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(120, 48),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 12,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 32),
-
-                // Search Bar
-                DashboardSearchBar(
-                  controller: _searchController,
-                  onChanged: _filterCategories,
-                  onClear: () => _filterCategories(''),
-                ),
-                const SizedBox(height: 24),
-
-                // List Content
-                Expanded(
-                  child: _isLoading
-                      ? const Center(child: CircularProgressIndicator())
-                      : _filteredCategories.isEmpty
-                      ? _buildEmptyState()
-                      : ListView.separated(
-                          itemCount: _filteredCategories.length,
-                          separatorBuilder: (context, index) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            final category = _filteredCategories[index];
-                            return _buildCategoryCard(category);
-                          },
-                        ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        child: SafeArea(child: innerContent),
       ),
     );
   }
