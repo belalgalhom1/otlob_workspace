@@ -333,7 +333,19 @@ class _VerifyEmailChangeDialogState extends State<VerifyEmailChangeDialog> {
               ),
             ),
           ],
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
+          Text(
+            isAr ? 'أدخل رمز التحقق (6 أرقام)' : 'Enter 6-digit verification code',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.85)
+                  : const Color(0xFF374151),
+            ),
+          ),
+          const SizedBox(height: 12),
           Directionality(
             textDirection: TextDirection.ltr,
             child: Center(
@@ -342,6 +354,7 @@ class _VerifyEmailChangeDialogState extends State<VerifyEmailChangeDialog> {
                 child: OtpInputWidget(
                   key: const ValueKey('verify_email_change_otp_input'),
                   length: 6,
+                  autofocus: true,
                   hasError: _errorMessage != null,
                   onChanged: (val) {
                     setState(() {
