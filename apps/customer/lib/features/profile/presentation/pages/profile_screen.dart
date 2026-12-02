@@ -1,6 +1,6 @@
 import '../../../../core/router/route_paths.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -764,157 +764,77 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
 
 
-  void _showEditProfile(
+  Future<void> _showEditProfile(
     BuildContext context,
     WidgetRef ref,
     AppStrings s,
     ProfileState profileState,
-  ) {
-    final nameCtrl = TextEditingController(text: profileState.name);
-    final emailCtrl = TextEditingController(text: profileState.email);
-    final phoneCtrl = TextEditingController(text: profileState.phone);
-    bool isSaving = false;
-
-    showModalBottomSheet(
+  ) async {
+    final pending = await showModalBottomSheet<Map<String, dynamic>?>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setModalState) {
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.of(ctx).viewInsets.bottom +
-                  MediaQuery.paddingOf(ctx).bottom,
-              left: 24,
-              right: 24,
-              top: 24,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 20),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                Text(
-                  s.editProfile,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 20,
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? Colors.white
-                        : Colors.black87,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                TextField(
-                  controller: nameCtrl,
-                  decoration: InputDecoration(
-                    labelText: s.fullName,
-                    prefixIcon: const Icon(Icons.person_outline),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: emailCtrl,
-                  decoration: InputDecoration(
-                    labelText: s.emailAddress,
-                    prefixIcon: const Icon(Icons.email_outlined),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: phoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  decoration: InputDecoration(
-                    labelText: s.phoneNumber,
-                    prefixIcon: const Icon(Icons.phone_outlined),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 32),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: isSaving ? null : () async {
-                      setModalState(() => isSaving = true);
-                      try {
-                        await ref
-                            .read(profileProvider.notifier)
-                            .updateProfileData(
-                              name: nameCtrl.text.trim(),
-                              email: emailCtrl.text.trim(),
-                              phone: phoneCtrl.text.trim(),
-                            );
-                        if (context.mounted) Navigator.pop(ctx);
-                      } catch (e) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(ErrorUtils.translate(context, e)),
-                              backgroundColor: Colors.red,
-                            ),
-                          );
-                        }
-                      } finally {
-                        if (context.mounted) {
-                          setModalState(() => isSaving = false);
-                        }
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      elevation: 0,
-                    ),
-                    child: isSaving 
-                      ? const SizedBox(
-                          height: 20, 
-                          width: 20, 
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                        )
-                      : Text(
-                          s.saveChanges,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-              ],
-              ),
-            ),
-          );
+      builder: (ctx) => _EditProfileSheet(
+        profileState: profileState,
+        s: s,
+      ),
+    );
+
+    if (pending == null || !context.mounted) return;
+
+    final pendingEmail = pending['pendingEmail']?.toString().trim() ?? '';
+    if (pendingEmail.isEmpty) return;
+
+    final willUnlinkGoogle = pending['willUnlinkGoogle'] == true;
+    final hasPassword = pending['hasPassword'] is bool
+        ? pending['hasPassword'] as bool
+        : profileState.hasPassword;
+
+    bool googleUnlinked = false;
+    final verified = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => VerifyEmailChangeDialog(
+        newEmail: pendingEmail,
+        willUnlinkGoogle: willUnlinkGoogle,
+        hasPassword: hasPassword,
+        errorFormatter: ErrorUtils.translate,
+        onVerify: (code) async {
+          final verifyData = await ref
+              .read(profileProvider.notifier)
+              .verifyEmailChange(
+                newEmail: pendingEmail,
+                code: code,
+              );
+          googleUnlinked = verifyData['googleUnlinked'] == true;
+        },
+        onResend: () async {
+          await ref
+              .read(profileProvider.notifier)
+              .requestEmailChange(pendingEmail);
         },
       ),
-    ).whenComplete(() {
-      nameCtrl.dispose();
-      emailCtrl.dispose();
-      phoneCtrl.dispose();
-    });
+    );
+
+    if (verified == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            googleUnlinked
+                ? (s.isArabic
+                    ? 'تم تأكيد بريدك الإلكتروني الجديد وفك ربط حساب Google تلقائياً.'
+                    : 'New email verified and your Google account was automatically unlinked.')
+                : (s.isArabic
+                    ? 'تم تأكيد وتحديث بريدك الإلكتروني بنجاح.'
+                    : 'Your email has been verified and updated successfully.'),
+          ),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    }
   }
 
   Future<void> _handleAvatarAction(
@@ -1058,6 +978,250 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             );
           }
         },
+      ),
+    );
+  }
+}
+
+class _EditProfileSheet extends ConsumerStatefulWidget {
+  final ProfileState profileState;
+  final AppStrings s;
+
+  const _EditProfileSheet({
+    required this.profileState,
+    required this.s,
+  });
+
+  @override
+  ConsumerState<_EditProfileSheet> createState() => _EditProfileSheetState();
+}
+
+class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _emailCtrl;
+  late final TextEditingController _phoneCtrl;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.profileState.name);
+    _emailCtrl = TextEditingController(text: widget.profileState.email);
+    _phoneCtrl = TextEditingController(text: widget.profileState.phone);
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _emailCtrl.dispose();
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleSave() async {
+    final s = widget.s;
+    final profileState = widget.profileState;
+    final hasGoogleLinked = profileState.linkedProviders
+        .any((p) => p.trim().toUpperCase() == 'GOOGLE');
+
+    final newName = _nameCtrl.text.trim();
+    final newEmail = _emailCtrl.text.trim();
+    final newPhone = _phoneCtrl.text.trim();
+    final oldEmail = profileState.email.trim();
+    final emailChanged = newEmail.isNotEmpty &&
+        newEmail.toLowerCase() != oldEmail.toLowerCase();
+
+    if (emailChanged &&
+        !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(newEmail)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.isArabic
+                ? 'يرجى إدخال بريد إلكتروني صالح.'
+                : 'Please enter a valid email address.',
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      final nameOrPhoneChanged = newName != profileState.name.trim() ||
+          newPhone != profileState.phone.trim();
+
+      if (!emailChanged || nameOrPhoneChanged) {
+        await ref.read(profileProvider.notifier).updateProfileData(
+              name: newName,
+              phone: newPhone,
+            );
+      }
+
+      if (emailChanged) {
+        final reqData =
+            await ref.read(profileProvider.notifier).requestEmailChange(newEmail);
+        final pendingEmail =
+            reqData['pendingEmail']?.toString().trim().isNotEmpty == true
+                ? reqData['pendingEmail'].toString().trim()
+                : newEmail;
+        final willUnlinkGoogle = reqData['willUnlinkGoogle'] is bool
+            ? reqData['willUnlinkGoogle'] as bool
+            : hasGoogleLinked;
+        final hasPassword = reqData['hasPassword'] is bool
+            ? reqData['hasPassword'] as bool
+            : profileState.hasPassword;
+
+        if (mounted) {
+          Navigator.of(context).pop(<String, dynamic>{
+            'pendingEmail': pendingEmail,
+            'willUnlinkGoogle': willUnlinkGoogle,
+            'hasPassword': hasPassword,
+          });
+        }
+      } else {
+        if (mounted) {
+          Navigator.of(context).pop();
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ErrorUtils.translate(context, e)),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.s;
+    final hasGoogleLinked = widget.profileState.linkedProviders
+        .any((p) => p.trim().toUpperCase() == 'GOOGLE');
+
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom +
+            MediaQuery.paddingOf(context).bottom,
+        left: 24,
+        right: 24,
+        top: 24,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 20),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Text(
+              s.editProfile,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 20,
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white
+                    : Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 24),
+            TextField(
+              key: const ValueKey('edit_profile_name_field'),
+              controller: _nameCtrl,
+              decoration: InputDecoration(
+                labelText: s.fullName,
+                prefixIcon: const Icon(Icons.person_outline),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              key: const ValueKey('edit_profile_email_field'),
+              controller: _emailCtrl,
+              keyboardType: TextInputType.emailAddress,
+              textDirection: TextDirection.ltr,
+              decoration: InputDecoration(
+                labelText: s.emailAddress,
+                prefixIcon: const Icon(Icons.email_outlined),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            EmailChangeNoticeBanner(
+              hasGoogleLinked: hasGoogleLinked,
+              hasPassword: widget.profileState.hasPassword,
+              compact: true,
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              key: const ValueKey('edit_profile_phone_field'),
+              controller: _phoneCtrl,
+              keyboardType: TextInputType.phone,
+              decoration: InputDecoration(
+                labelText: s.phoneNumber,
+                prefixIcon: const Icon(Icons.phone_outlined),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+            ),
+            const SizedBox(height: 28),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                key: const ValueKey('edit_profile_save_btn'),
+                onPressed: _isSaving ? null : _handleSave,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  elevation: 0,
+                ),
+                child: _isSaving
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : Text(
+                        s.saveChanges,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 24),
+          ],
+        ),
       ),
     );
   }

@@ -211,6 +211,7 @@ doc/RegisterDto.md
 doc/RejectVendorFulfillmentDto.md
 doc/ReorderCategoriesDto.md
 doc/RequestAssistDriverDto.md
+doc/RequestEmailChangeDto.md
 doc/RequestVendorMemberActivationDto.md
 doc/ResetPasswordDto.md
 doc/RespondAssistOfferDto.md
@@ -285,6 +286,7 @@ doc/VendorsMenuCategoriesApi.md
 doc/VendorsProductsApi.md
 doc/VendorsVerticalsCategoriesApi.md
 doc/VendorsWalletTransactionsApi.md
+doc/VerifyEmailChangeDto.md
 doc/VerifyOtpDto.md
 doc/WalletControllerGetActivePlatformWallets200Response.md
 doc/WalletControllerGetMyDriverTransactions200Response.md
@@ -530,6 +532,7 @@ lib/src/model/register_dto.dart
 lib/src/model/reject_vendor_fulfillment_dto.dart
 lib/src/model/reorder_categories_dto.dart
 lib/src/model/request_assist_driver_dto.dart
+lib/src/model/request_email_change_dto.dart
 lib/src/model/request_vendor_member_activation_dto.dart
 lib/src/model/reset_password_dto.dart
 lib/src/model/respond_assist_offer_dto.dart
@@ -593,6 +596,7 @@ lib/src/model/vendor_status.dart
 lib/src/model/vendor_transaction_type.dart
 lib/src/model/vendor_wallet_transaction.dart
 lib/src/model/vendor_wallet_transaction_response_dto.dart
+lib/src/model/verify_email_change_dto.dart
 lib/src/model/verify_otp_dto.dart
 lib/src/model/wallet_controller_get_active_platform_wallets200_response.dart
 lib/src/model/wallet_controller_get_my_driver_transactions200_response.dart

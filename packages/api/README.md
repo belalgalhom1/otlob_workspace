@@ -321,16 +321,18 @@ Class | Method | HTTP request | Description
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerAdminRevokeAllSessions**](doc/UsersApi.md#userscontrolleradminrevokeallsessions) | **DELETE** /users/{userId}/sessions | [Admin] Revoke all sessions for a user (force logout)
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerAdminUnban**](doc/UsersApi.md#userscontrolleradminunban) | **POST** /users/{userId}/unban | [Admin] Unban a user
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerAdminUpdate**](doc/UsersApi.md#userscontrolleradminupdate) | **PATCH** /users/{userId} | [Admin] Update a user — name, email, phone, role, title, permissions, verification flags
-[*UsersApi*](doc/UsersApi.md) | [**usersControllerChangeEmail**](doc/UsersApi.md#userscontrollerchangeemail) | **POST** /users/me/change-email | Change my email (requires current password)
+[*UsersApi*](doc/UsersApi.md) | [**usersControllerChangeEmail**](doc/UsersApi.md#userscontrollerchangeemail) | **POST** /users/me/change-email | Request email change with password verification (sends OTP to new email)
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerChangePassword**](doc/UsersApi.md#userscontrollerchangepassword) | **POST** /users/me/change-password | Change my password
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerDeleteAccount**](doc/UsersApi.md#userscontrollerdeleteaccount) | **DELETE** /users/me | Delete my account
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerDeleteAvatar**](doc/UsersApi.md#userscontrollerdeleteavatar) | **DELETE** /users/me/avatar | Remove my avatar
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerGetNotificationSettings**](doc/UsersApi.md#userscontrollergetnotificationsettings) | **GET** /users/me/notification-settings | Get my notification settings
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerGetUser**](doc/UsersApi.md#userscontrollergetuser) | **GET** /users/me | Get my profile
+[*UsersApi*](doc/UsersApi.md) | [**usersControllerRequestEmailChange**](doc/UsersApi.md#userscontrollerrequestemailchange) | **POST** /users/me/email-change/request | Request an email change — automatically sends a 6-digit verification code to the new email
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerSetPassword**](doc/UsersApi.md#userscontrollersetpassword) | **POST** /users/me/set-password | Set a password for social-only accounts (no password yet)
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerUpdateNotificationSettings**](doc/UsersApi.md#userscontrollerupdatenotificationsettings) | **PATCH** /users/me/notification-settings | Update my notification settings
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerUpdateUser**](doc/UsersApi.md#userscontrollerupdateuser) | **PATCH** /users/me | Update my profile (name, email, phone, language)
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerUploadAvatar**](doc/UsersApi.md#userscontrolleruploadavatar) | **POST** /users/me/avatar | Upload my avatar
+[*UsersApi*](doc/UsersApi.md) | [**usersControllerVerifyEmailChange**](doc/UsersApi.md#userscontrollerverifyemailchange) | **POST** /users/me/email-change/verify | Verify the 6-digit code sent to the new email, update email, and automatically unlink Google
 [*VendorsBranchesApi*](doc/VendorsBranchesApi.md) | [**vendorBranchesControllerAdminCreate**](doc/VendorsBranchesApi.md#vendorbranchescontrolleradmincreate) | **POST** /vendors/{vendorId}/branches/admin | Create a new branch (Admin Override)
 [*VendorsBranchesApi*](doc/VendorsBranchesApi.md) | [**vendorBranchesControllerAdminRemove**](doc/VendorsBranchesApi.md#vendorbranchescontrolleradminremove) | **DELETE** /vendors/{vendorId}/branches/admin/{branchId} | Delete a branch (Admin Override)
 [*VendorsBranchesApi*](doc/VendorsBranchesApi.md) | [**vendorBranchesControllerAdminUpdate**](doc/VendorsBranchesApi.md#vendorbranchescontrolleradminupdate) | **PATCH** /vendors/{vendorId}/branches/admin/{branchId} | Update a branch (Admin Override)
@@ -613,6 +615,7 @@ Class | Method | HTTP request | Description
  - [RejectVendorFulfillmentDto](doc/RejectVendorFulfillmentDto.md)
  - [ReorderCategoriesDto](doc/ReorderCategoriesDto.md)
  - [RequestAssistDriverDto](doc/RequestAssistDriverDto.md)
+ - [RequestEmailChangeDto](doc/RequestEmailChangeDto.md)
  - [RequestVendorMemberActivationDto](doc/RequestVendorMemberActivationDto.md)
  - [ResetPasswordDto](doc/ResetPasswordDto.md)
  - [RespondAssistOfferDto](doc/RespondAssistOfferDto.md)
@@ -676,6 +679,7 @@ Class | Method | HTTP request | Description
  - [VendorTransactionType](doc/VendorTransactionType.md)
  - [VendorWalletTransaction](doc/VendorWalletTransaction.md)
  - [VendorWalletTransactionResponseDto](doc/VendorWalletTransactionResponseDto.md)
+ - [VerifyEmailChangeDto](doc/VerifyEmailChangeDto.md)
  - [VerifyOtpDto](doc/VerifyOtpDto.md)
  - [WalletControllerGetActivePlatformWallets200Response](doc/WalletControllerGetActivePlatformWallets200Response.md)
  - [WalletControllerGetMyDriverTransactions200Response](doc/WalletControllerGetMyDriverTransactions200Response.md)

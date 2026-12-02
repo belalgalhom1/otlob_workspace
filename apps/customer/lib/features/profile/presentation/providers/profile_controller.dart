@@ -232,22 +232,91 @@ class Profile extends _$Profile {
     state = state.copyWith(hasPassword: true);
   }
 
-  Future<void> updateProfileData({required String name, required String email, required String phone}) async {
+  Future<void> updateProfileData({
+    required String name,
+    String? email,
+    required String phone,
+  }) async {
     final userRepo = ref.read(sharedUserRepositoryProvider);
     final tokenService = ref.read(tokenServiceProvider);
 
     try {
       final dto = UpdateUserDtoBuilder()
         ..name = name
-        ..email = email
         ..phone = phone;
-        
+      final trimmedEmail = email?.trim() ?? '';
+      if (trimmedEmail.isNotEmpty &&
+          trimmedEmail.toLowerCase() != state.email.trim().toLowerCase()) {
+        dto.email = trimmedEmail;
+      }
+
       await userRepo.updateUser(dto.build());
-      
+
       await tokenService.saveUserName(name);
-      await tokenService.saveUserEmail(email);
       await tokenService.saveUserPhone(phone);
-      state = state.copyWith(name: name, email: email, phone: phone);
+      state = state.copyWith(name: name, phone: phone);
+    } catch (e) {
+      throw ApiErrorMapper.fromError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> requestEmailChange(String newEmail) async {
+    final userRepo = ref.read(sharedUserRepositoryProvider);
+    try {
+      final raw = await userRepo.requestEmailChange(newEmail.trim());
+      if (raw is Map<String, dynamic>) return raw;
+      if (raw is Map) return Map<String, dynamic>.from(raw);
+      return {'pendingEmail': newEmail.trim().toLowerCase()};
+    } catch (e) {
+      throw ApiErrorMapper.fromError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> verifyEmailChange({
+    required String newEmail,
+    required String code,
+  }) async {
+    final userRepo = ref.read(sharedUserRepositoryProvider);
+    final tokenService = ref.read(tokenServiceProvider);
+    try {
+      final raw = await userRepo.verifyEmailChange(
+        newEmail: newEmail.trim(),
+        code: code.trim(),
+      );
+      final data = raw is Map
+          ? Map<String, dynamic>.from(raw)
+          : <String, dynamic>{};
+
+      final verifiedEmail =
+          data['email']?.toString().trim().isNotEmpty == true
+              ? data['email'].toString().trim()
+              : newEmail.trim().toLowerCase();
+      final googleUnlinked = data['googleUnlinked'] == true;
+
+      if (googleUnlinked) {
+        try {
+          await GoogleSignInService.signOut();
+        } catch (_) {}
+      }
+
+      final updatedProviders = data['linkedProviders'] is Iterable
+          ? (data['linkedProviders'] as Iterable)
+              .map((p) => p.toString().trim().toUpperCase())
+              .where((p) => p.isNotEmpty)
+              .toList()
+          : (googleUnlinked
+              ? state.linkedProviders
+                  .where((p) => p.toUpperCase() != 'GOOGLE')
+                  .toList()
+              : state.linkedProviders);
+
+      await tokenService.saveUserEmail(verifiedEmail);
+      state = state.copyWith(
+        email: verifiedEmail,
+        linkedProviders: updatedProviders,
+      );
+      await refreshProfile();
+      return data;
     } catch (e) {
       throw ApiErrorMapper.fromError(e);
     }

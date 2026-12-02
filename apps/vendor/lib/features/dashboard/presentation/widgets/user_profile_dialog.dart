@@ -36,6 +36,9 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
   bool _isUploadingAvatar = false;
   bool _hasPassword = true;
   List<String> _linkedProviders = const [];
+  String _initialName = '';
+  String _initialEmail = '';
+  String _initialPhone = '';
   String? _avatarUrl;
   String? _role;
   String? _errorMessage;
@@ -64,9 +67,12 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
 
       if (mounted) {
         setState(() {
-          _nameController.text = data['name']?.toString() ?? '';
-          _emailController.text = data['email']?.toString() ?? '';
-          _phoneController.text = data['phone']?.toString() ?? '';
+          _initialName = data['name']?.toString() ?? '';
+          _initialEmail = data['email']?.toString() ?? '';
+          _initialPhone = data['phone']?.toString() ?? '';
+          _nameController.text = _initialName;
+          _emailController.text = _initialEmail;
+          _phoneController.text = _initialPhone;
           _avatarUrl = data['avatar']?.toString();
           _role = data['role']?.toString();
           if (data['hasPassword'] is bool) {
@@ -240,6 +246,23 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
   Future<void> _saveProfile() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final newName = _nameController.text.trim();
+    final newEmail = _emailController.text.trim();
+    final newPhone = _phoneController.text.trim();
+    final emailChanged = newEmail.isNotEmpty &&
+        newEmail.toLowerCase() != _initialEmail.trim().toLowerCase();
+
+    if (emailChanged &&
+        !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(newEmail)) {
+      setState(() {
+        _errorMessage = isAr
+            ? 'يرجى إدخال بريد إلكتروني صالح.'
+            : 'Please enter a valid email address.';
+      });
+      return;
+    }
+
     setState(() {
       _isSaving = true;
       _errorMessage = null;
@@ -247,27 +270,120 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
 
     try {
       final userRepo = ref.read(sharedUserRepositoryProvider);
-      final dto = UpdateUserDto((b) {
-        b.name = _nameController.text.trim();
-        if (_emailController.text.trim().isNotEmpty) {
-          b.email = _emailController.text.trim();
-        }
-        if (_phoneController.text.trim().isNotEmpty) {
-          b.phone = _phoneController.text.trim();
-        }
-      });
+      final nameOrPhoneChanged = newName != _initialName.trim() ||
+          newPhone != _initialPhone.trim();
 
-      await userRepo.updateUser(dto);
+      if (!emailChanged || nameOrPhoneChanged) {
+        final dto = UpdateUserDto((b) {
+          b.name = newName;
+          if (newPhone.isNotEmpty) {
+            b.phone = newPhone;
+          }
+        });
+        await userRepo.updateUser(dto);
+        _initialName = newName;
+        _initialPhone = newPhone;
+      }
+
+      if (emailChanged) {
+        final rawReq = await userRepo.requestEmailChange(newEmail);
+        final reqData = rawReq is Map
+            ? Map<String, dynamic>.from(rawReq)
+            : <String, dynamic>{};
+        final pendingEmail =
+            reqData['pendingEmail']?.toString().trim().isNotEmpty == true
+                ? reqData['pendingEmail'].toString().trim()
+                : newEmail;
+        final willUnlinkGoogle = reqData['willUnlinkGoogle'] is bool
+            ? reqData['willUnlinkGoogle'] as bool
+            : _linkedProviders.contains('GOOGLE');
+        final hasPassword = reqData['hasPassword'] is bool
+            ? reqData['hasPassword'] as bool
+            : _hasPassword;
+
+        if (!mounted) return;
+        setState(() => _isSaving = false);
+
+        bool googleUnlinked = false;
+        final verified = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogCtx) => VerifyEmailChangeDialog(
+            newEmail: pendingEmail,
+            willUnlinkGoogle: willUnlinkGoogle,
+            hasPassword: hasPassword,
+            errorFormatter: ErrorUtils.translate,
+            onVerify: (code) async {
+              final rawVerify = await userRepo.verifyEmailChange(
+                newEmail: pendingEmail,
+                code: code,
+              );
+              final verifyData = rawVerify is Map
+                  ? Map<String, dynamic>.from(rawVerify)
+                  : <String, dynamic>{};
+              googleUnlinked = verifyData['googleUnlinked'] == true;
+              if (googleUnlinked) {
+                try {
+                  await GoogleSignInService.signOut();
+                } catch (_) {}
+              }
+              if (mounted) {
+                setState(() {
+                  _initialEmail =
+                      verifyData['email']?.toString().trim().isNotEmpty == true
+                          ? verifyData['email'].toString().trim()
+                          : pendingEmail;
+                  _emailController.text = _initialEmail;
+                  if (verifyData['linkedProviders'] is Iterable) {
+                    _linkedProviders = (verifyData['linkedProviders'] as Iterable)
+                        .map((p) => p.toString().trim().toUpperCase())
+                        .where((p) => p.isNotEmpty)
+                        .toList();
+                  } else if (googleUnlinked) {
+                    _linkedProviders = _linkedProviders
+                        .where((p) => p.toUpperCase() != 'GOOGLE')
+                        .toList();
+                  }
+                });
+              }
+            },
+            onResend: () async {
+              await userRepo.requestEmailChange(pendingEmail);
+            },
+          ),
+        );
+
+        if (verified == true && mounted) {
+          widget.onProfileUpdated?.call();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                googleUnlinked
+                    ? (isAr
+                        ? 'تم تأكيد بريدك الإلكتروني الجديد وفك ربط حساب Google تلقائياً.'
+                        : 'New email verified and your Google account was automatically unlinked.')
+                    : (isAr
+                        ? 'تم تأكيد وتحديث بريدك الإلكتروني بنجاح.'
+                        : 'Your email has been verified and updated successfully.'),
+              ),
+              backgroundColor: AppColors.success,
+            ),
+          );
+          Navigator.of(context).pop();
+        }
+        return;
+      }
 
       if (mounted) {
         setState(() {
           _isSaving = false;
         });
         widget.onProfileUpdated?.call();
-        final isAr = Localizations.localeOf(context).languageCode == 'ar';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(isAr ? 'تم حفظ البيانات بنجاح' : 'Profile updated successfully'),
+            content: Text(
+              isAr ? 'تم حفظ البيانات بنجاح' : 'Profile updated successfully',
+            ),
             backgroundColor: AppColors.success,
           ),
         );
@@ -569,6 +685,7 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
 
                   AppFieldLabel(label: l10n.emailAddress),
                   TextFormField(
+                    key: const ValueKey('vendor_profile_email_field'),
                     controller: _emailController,
                     enabled: !_isSaving,
                     textDirection: TextDirection.ltr,
@@ -579,6 +696,12 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
                       hintText: l10n.emailAddress,
                       icon: LucideIcons.mail,
                     ),
+                  ),
+                  const SizedBox(height: 10),
+                  EmailChangeNoticeBanner(
+                    hasGoogleLinked: _linkedProviders.contains('GOOGLE'),
+                    hasPassword: _hasPassword,
+                    compact: true,
                   ),
                   const SizedBox(height: 16),
 

@@ -1925,6 +1925,8 @@
   "order_error_no_open_branch": "This vendor has no open branch serving your area right now.",
   "order_error_product_not_available_at_branch": "One or more products in your cart are not available at the branch serving your address.",
   "user_error_email_same_as_old": "The new email is the same as the current email.",
+  "user_error_email_change_verification_required": "Please verify your new email with the verification code sent to it before saving.",
+  "user_error_email_change_not_pending": "No pending email change request was found. Please request a new verification code.",
   "driver_error_shift_pool_not_full": "Shift pool is not yet full.",
   "wallet_error_negative_balance_exceeded": "Maximum negative balance limit exceeded.",
   "legal_document_error_not_found": "Legal document not found.",

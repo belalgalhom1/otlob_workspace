@@ -1925,6 +1925,8 @@
   "order_error_no_open_branch": "لا يوجد فرع مفتوح لهذا المتجر يخدم منطقتك حالياً.",
   "order_error_product_not_available_at_branch": "أحد المنتجات في سلتك أو أكثر غير متوفر في الفرع الذي يخدم عنوانك.",
   "user_error_email_same_as_old": "البريد الإلكتروني الجديد مطابق للبريد الحالي.",
+  "user_error_email_change_verification_required": "يرجى تأكيد بريدك الإلكتروني الجديد برمز التحقق المرسل إليه أولاً.",
+  "user_error_email_change_not_pending": "لا يوجد طلب تغيير بريد إلكتروني معلق. يرجى طلب رمز تحقق جديد.",
   "driver_error_shift_pool_not_full": "مجموعة الورديات غير مكتملة بعد.",
   "wallet_error_negative_balance_exceeded": "تم تجاوز الحد الأقصى للرصيد السالب.",
   "legal_document_error_not_found": "المستند القانوني غير موجود.",

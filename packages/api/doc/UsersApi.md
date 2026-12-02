@@ -18,16 +18,18 @@ Method | HTTP request | Description
 [**usersControllerAdminRevokeAllSessions**](UsersApi.md#userscontrolleradminrevokeallsessions) | **DELETE** /users/{userId}/sessions | [Admin] Revoke all sessions for a user (force logout)
 [**usersControllerAdminUnban**](UsersApi.md#userscontrolleradminunban) | **POST** /users/{userId}/unban | [Admin] Unban a user
 [**usersControllerAdminUpdate**](UsersApi.md#userscontrolleradminupdate) | **PATCH** /users/{userId} | [Admin] Update a user — name, email, phone, role, title, permissions, verification flags
-[**usersControllerChangeEmail**](UsersApi.md#userscontrollerchangeemail) | **POST** /users/me/change-email | Change my email (requires current password)
+[**usersControllerChangeEmail**](UsersApi.md#userscontrollerchangeemail) | **POST** /users/me/change-email | Request email change with password verification (sends OTP to new email)
 [**usersControllerChangePassword**](UsersApi.md#userscontrollerchangepassword) | **POST** /users/me/change-password | Change my password
 [**usersControllerDeleteAccount**](UsersApi.md#userscontrollerdeleteaccount) | **DELETE** /users/me | Delete my account
 [**usersControllerDeleteAvatar**](UsersApi.md#userscontrollerdeleteavatar) | **DELETE** /users/me/avatar | Remove my avatar
 [**usersControllerGetNotificationSettings**](UsersApi.md#userscontrollergetnotificationsettings) | **GET** /users/me/notification-settings | Get my notification settings
 [**usersControllerGetUser**](UsersApi.md#userscontrollergetuser) | **GET** /users/me | Get my profile
+[**usersControllerRequestEmailChange**](UsersApi.md#userscontrollerrequestemailchange) | **POST** /users/me/email-change/request | Request an email change — automatically sends a 6-digit verification code to the new email
 [**usersControllerSetPassword**](UsersApi.md#userscontrollersetpassword) | **POST** /users/me/set-password | Set a password for social-only accounts (no password yet)
 [**usersControllerUpdateNotificationSettings**](UsersApi.md#userscontrollerupdatenotificationsettings) | **PATCH** /users/me/notification-settings | Update my notification settings
 [**usersControllerUpdateUser**](UsersApi.md#userscontrollerupdateuser) | **PATCH** /users/me | Update my profile (name, email, phone, language)
 [**usersControllerUploadAvatar**](UsersApi.md#userscontrolleruploadavatar) | **POST** /users/me/avatar | Upload my avatar
+[**usersControllerVerifyEmailChange**](UsersApi.md#userscontrollerverifyemailchange) | **POST** /users/me/email-change/verify | Verify the 6-digit code sent to the new email, update email, and automatically unlink Google
 
 
 # **usersControllerAdminBan**
@@ -416,7 +418,7 @@ Name | Type | Description  | Notes
 # **usersControllerChangeEmail**
 > ApiControllerRoot200Response usersControllerChangeEmail(changeEmailDto)
 
-Change my email (requires current password)
+Request email change with password verification (sends OTP to new email)
 
 ### Example
 ```dart
@@ -643,6 +645,47 @@ This endpoint does not need any parameter.
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
+# **usersControllerRequestEmailChange**
+> ApiControllerRoot200Response usersControllerRequestEmailChange(requestEmailChangeDto)
+
+Request an email change — automatically sends a 6-digit verification code to the new email
+
+### Example
+```dart
+import 'package:api/api.dart';
+
+final api = Api().getUsersApi();
+final RequestEmailChangeDto requestEmailChangeDto = ; // RequestEmailChangeDto | 
+
+try {
+    final response = api.usersControllerRequestEmailChange(requestEmailChangeDto);
+    print(response);
+} on DioException catch (e) {
+    print('Exception when calling UsersApi->usersControllerRequestEmailChange: $e\n');
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **requestEmailChangeDto** | [**RequestEmailChangeDto**](RequestEmailChangeDto.md)|  | 
+
+### Return type
+
+[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+
+### Authorization
+
+[bearer](../README.md#bearer)
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
 # **usersControllerSetPassword**
 > ApiControllerRoot200Response usersControllerSetPassword(setPasswordDto)
 
@@ -803,6 +846,47 @@ Name | Type | Description  | Notes
 ### HTTP request headers
 
  - **Content-Type**: multipart/form-data
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **usersControllerVerifyEmailChange**
+> ApiControllerRoot200Response usersControllerVerifyEmailChange(verifyEmailChangeDto)
+
+Verify the 6-digit code sent to the new email, update email, and automatically unlink Google
+
+### Example
+```dart
+import 'package:api/api.dart';
+
+final api = Api().getUsersApi();
+final VerifyEmailChangeDto verifyEmailChangeDto = ; // VerifyEmailChangeDto | 
+
+try {
+    final response = api.usersControllerVerifyEmailChange(verifyEmailChangeDto);
+    print(response);
+} on DioException catch (e) {
+    print('Exception when calling UsersApi->usersControllerVerifyEmailChange: $e\n');
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **verifyEmailChangeDto** | [**VerifyEmailChangeDto**](VerifyEmailChangeDto.md)|  | 
+
+### Return type
+
+[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+
+### Authorization
+
+[bearer](../README.md#bearer)
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
  - **Accept**: application/json
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)

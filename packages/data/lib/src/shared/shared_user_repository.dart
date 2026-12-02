@@ -35,6 +35,29 @@ class SharedUserRepository {
     return ResponseParser.parse(response);
   }
 
+  Future<dynamic> requestEmailChange(String newEmail) async {
+    final response = await _api.usersControllerRequestEmailChange(
+      requestEmailChangeDto: RequestEmailChangeDto(
+        (b) => b..newEmail = newEmail,
+      ),
+    );
+    return ResponseParser.parse(response);
+  }
+
+  Future<dynamic> verifyEmailChange({
+    required String newEmail,
+    required String code,
+  }) async {
+    final response = await _api.usersControllerVerifyEmailChange(
+      verifyEmailChangeDto: VerifyEmailChangeDto(
+        (b) => b
+          ..newEmail = newEmail
+          ..code = code,
+      ),
+    );
+    return ResponseParser.parse(response);
+  }
+
   Future<dynamic> uploadAvatar(MultipartFile file) async {
     final response = await _api.usersControllerUploadAvatar(file: file);
     return ResponseParser.parse(response);

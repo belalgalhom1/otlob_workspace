@@ -205,6 +205,7 @@ import 'package:api/src/model/register_dto.dart';
 import 'package:api/src/model/reject_vendor_fulfillment_dto.dart';
 import 'package:api/src/model/reorder_categories_dto.dart';
 import 'package:api/src/model/request_assist_driver_dto.dart';
+import 'package:api/src/model/request_email_change_dto.dart';
 import 'package:api/src/model/request_vendor_member_activation_dto.dart';
 import 'package:api/src/model/reset_password_dto.dart';
 import 'package:api/src/model/respond_assist_offer_dto.dart';
@@ -268,6 +269,7 @@ import 'package:api/src/model/vendor_status.dart';
 import 'package:api/src/model/vendor_transaction_type.dart';
 import 'package:api/src/model/vendor_wallet_transaction.dart';
 import 'package:api/src/model/vendor_wallet_transaction_response_dto.dart';
+import 'package:api/src/model/verify_email_change_dto.dart';
 import 'package:api/src/model/verify_otp_dto.dart';
 import 'package:api/src/model/wallet_controller_get_active_platform_wallets200_response.dart';
 import 'package:api/src/model/wallet_controller_get_my_driver_transactions200_response.dart';
@@ -474,6 +476,7 @@ part 'serializers.g.dart';
   RejectVendorFulfillmentDto,
   ReorderCategoriesDto,
   RequestAssistDriverDto,
+  RequestEmailChangeDto,
   RequestVendorMemberActivationDto,
   ResetPasswordDto,
   RespondAssistOfferDto,
@@ -537,6 +540,7 @@ part 'serializers.g.dart';
   VendorTransactionType,
   VendorWalletTransaction,
   VendorWalletTransactionResponseDto,
+  VerifyEmailChangeDto,
   VerifyOtpDto,
   WalletControllerGetActivePlatformWallets200Response,
   WalletControllerGetMyDriverTransactions200Response,
