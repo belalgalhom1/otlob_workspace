@@ -96,6 +96,9 @@ export const UserErrors = {
   PASSWORD_NOT_SET: 'user.error.password_not_set',
   PASSWORD_ALREADY_SET: 'user.error.password_already_set',
   EMAIL_REQUIRED_FIRST: 'user.error.email_required_first',
+  EMAIL_CHANGE_VERIFICATION_REQUIRED:
+    'user.error.email_change_verification_required',
+  EMAIL_CHANGE_NOT_PENDING: 'user.error.email_change_not_pending',
   NOTIFICATION_SETTINGS_NOT_FOUND: 'user.error.notification_settings_not_found',
   ACCOUNT_DELETION_FAILED: 'user.error.account_deletion_failed',
   ONLY_DRIVERS_ALLOWED: 'user.error.only_drivers_allowed',

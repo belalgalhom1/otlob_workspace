@@ -421,7 +421,8 @@ export class AuthService {
       user &&
       !user.isEmailVerified &&
       normalizedVerifiedEmail &&
-      emailVerified
+      emailVerified &&
+      normalizedVerifiedEmail === (user.email ?? '').trim().toLowerCase()
     ) {
       await this.prisma.user.update({
         where: { id: user.id },

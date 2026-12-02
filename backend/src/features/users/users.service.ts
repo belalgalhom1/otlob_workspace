@@ -9,15 +9,20 @@ import {
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { StorageService } from '../../infrastructure/storage/storage.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
 import { SocketService } from '../../infrastructure/socket/socket.service';
+import { OtpService } from '../otp/otp.service';
+import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 import {
   UpdateNotificationSettingsDto,
   ChangePasswordDto,
   ChangeEmailDto,
+  RequestEmailChangeDto,
+  VerifyEmailChangeDto,
   SetPasswordDto,
   UpdateUserDto,
   QueryUsersDto,
@@ -25,16 +30,20 @@ import {
   BanUserDto,
 } from './dto/user.dto';
 import {
+  AuthErrors,
   CommonSuccess,
   CommonErrors,
   UserErrors,
   VendorErrors,
 } from 'src/common/constants/response.constants';
+import { EVENTS, OtpRequestedEvent } from 'src/common/events';
 import { Role, VendorMemberRole, Prisma, DriverStatus } from '@prisma/client';
 import type { JwtAccessPayload } from 'src/common/interfaces/jwt-payload.interface';
 import { DriverManagersService } from '../drivers/driver-managers.service';
 import { isValidRegisteredVehicleType } from '../../common/orders/vehicle-eligibility.helper';
 import { createUserRevocationMarker } from '../../common/utils/token-revocation.util';
+
+const EMAIL_CHANGE_PENDING_KEY_PREFIX = 'email_change:pending:';
 
 // Fields returned for both self-service and admin reads (no password)
 const USER_SELECT = {
@@ -69,6 +78,9 @@ export class UsersService {
     private readonly socketService: SocketService,
     private readonly driverManagersService: DriverManagersService,
     @Optional() private readonly config?: ConfigService,
+    @Optional() private readonly otpService?: OtpService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
+    @Optional() private readonly platformSettings?: PlatformSettingsService,
   ) {}
 
   private getAccessExpirySeconds(): number {
@@ -132,16 +144,19 @@ export class UsersService {
     });
     if (!user) throw new NotFoundException(UserErrors.USER_NOT_FOUND);
 
-    const emailChanged = dto.email && dto.email !== user.email;
-    const phoneChanged = dto.phone && dto.phone !== user.phone;
+    const normalizedIncomingEmail = dto.email?.trim().toLowerCase();
+    const normalizedCurrentEmail = (user.email ?? '').trim().toLowerCase();
+    const emailChanged = Boolean(
+      normalizedIncomingEmail &&
+        normalizedIncomingEmail !== normalizedCurrentEmail,
+    );
+    const phoneChanged = Boolean(dto.phone && dto.phone !== user.phone);
 
+    // Email changes MUST go through OTP verification (POST /users/me/email-change/request + verify)
     if (emailChanged) {
-      const existingEmail = await this.prisma.user.findFirst({
-        where: { email: dto.email },
-      });
-      if (existingEmail && existingEmail.id !== userId) {
-        throw new ConflictException(UserErrors.EMAIL_ALREADY_EXISTS);
-      }
+      throw new BadRequestException(
+        UserErrors.EMAIL_CHANGE_VERIFICATION_REQUIRED,
+      );
     }
 
     if (phoneChanged) {
@@ -153,11 +168,13 @@ export class UsersService {
       }
     }
 
+    const { email: _ignoredEmail, ...safeDto } = dto;
+    void _ignoredEmail;
+
     const updated = await this.prisma.user.update({
       where: { id: userId },
       data: {
-        ...dto,
-        ...(emailChanged && { isEmailVerified: false }),
+        ...safeDto,
         ...(phoneChanged && { isPhoneVerified: false }),
       },
       select: {
@@ -243,24 +260,161 @@ export class UsersService {
     const isMatch = await bcrypt.compare(dto.currentPassword, user.password);
     if (!isMatch) throw new UnauthorizedException(UserErrors.INVALID_PASSWORD);
 
+    return this.requestEmailChange(userId, { newEmail: dto.newEmail });
+  }
+
+  async requestEmailChange(userId: string, dto: RequestEmailChangeDto) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        password: true,
+        accounts: { select: { provider: true } },
+      },
+    });
+    if (!user) throw new NotFoundException(UserErrors.USER_NOT_FOUND);
+
     const normalizedNewEmail = dto.newEmail.trim().toLowerCase();
-    if (normalizedNewEmail === (user.email ?? '').trim().toLowerCase()) {
+    const normalizedCurrentEmail = (user.email ?? '').trim().toLowerCase();
+
+    if (normalizedNewEmail === normalizedCurrentEmail) {
       throw new BadRequestException(UserErrors.EMAIL_SAME_AS_OLD);
     }
 
     const existingEmail = await this.prisma.user.findFirst({
       where: { email: { equals: normalizedNewEmail, mode: 'insensitive' } },
+      select: { id: true },
     });
     if (existingEmail && existingEmail.id !== userId) {
       throw new ConflictException(UserErrors.EMAIL_ALREADY_EXISTS);
     }
 
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { email: normalizedNewEmail, isEmailVerified: false },
+    const pendingKey = `${EMAIL_CHANGE_PENDING_KEY_PREFIX}${userId}`;
+    const previousPendingEmail = await this.redis.get(pendingKey);
+    if (previousPendingEmail && this.otpService) {
+      await this.otpService.deleteOtp(
+        `${userId}:${previousPendingEmail}`,
+        'EMAIL_CHANGE',
+      );
+    }
+
+    const settings = this.platformSettings
+      ? await this.platformSettings.getSettings()
+      : null;
+    const expirySeconds = settings?.otpExpirySeconds ?? 900;
+
+    const otpIdentifier = `${userId}:${normalizedNewEmail}`;
+    await this.otpService?.deleteOtp(otpIdentifier, 'EMAIL_CHANGE');
+    const code = this.otpService
+      ? await this.otpService.generateOtp(otpIdentifier, 'EMAIL_CHANGE')
+      : '';
+
+    await this.redis.set(pendingKey, normalizedNewEmail, expirySeconds);
+
+    if (this.eventEmitter && code) {
+      this.eventEmitter.emit(
+        EVENTS.AUTH_OTP_REQUESTED,
+        new OtpRequestedEvent(
+          normalizedNewEmail,
+          code,
+          'EMAIL',
+          'EMAIL_CHANGE',
+        ),
+      );
+    }
+
+    const willUnlinkGoogle = user.accounts.some(
+      (a) => a.provider.toUpperCase() === 'GOOGLE',
+    );
+
+    this.logger.log(
+      `Email change verification OTP requested for user ${userId} → ${normalizedNewEmail} (willUnlinkGoogle=${willUnlinkGoogle})`,
+    );
+
+    return {
+      pendingEmail: normalizedNewEmail,
+      expiresInSeconds: expirySeconds,
+      willUnlinkGoogle,
+      hasPassword: Boolean(user.password),
+      message: CommonSuccess.OPERATION_SUCCESS,
+    };
+  }
+
+  async verifyEmailChange(userId: string, dto: VerifyEmailChangeDto) {
+    const normalizedNewEmail = dto.newEmail.trim().toLowerCase();
+    const pendingKey = `${EMAIL_CHANGE_PENDING_KEY_PREFIX}${userId}`;
+    const pendingEmail = await this.redis.get(pendingKey);
+
+    if (!pendingEmail || pendingEmail !== normalizedNewEmail) {
+      throw new BadRequestException(UserErrors.EMAIL_CHANGE_NOT_PENDING);
+    }
+
+    const otpIdentifier = `${userId}:${normalizedNewEmail}`;
+    const isValid = this.otpService
+      ? await this.otpService.validateOtp(
+          otpIdentifier,
+          dto.code.trim(),
+          'EMAIL_CHANGE',
+        )
+      : false;
+
+    if (!isValid) {
+      throw new BadRequestException(AuthErrors.OTP_INVALID);
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        select: { id: true, email: true },
+      });
+      if (!user) throw new NotFoundException(UserErrors.USER_NOT_FOUND);
+
+      const existingEmail = await tx.user.findFirst({
+        where: { email: { equals: normalizedNewEmail, mode: 'insensitive' } },
+        select: { id: true },
+      });
+      if (existingEmail && existingEmail.id !== userId) {
+        throw new ConflictException(UserErrors.EMAIL_ALREADY_EXISTS);
+      }
+
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          email: normalizedNewEmail,
+          isEmailVerified: true,
+        },
+      });
+
+      // Automatically unlink any linked Google account after verified email change
+      const unlinked = await tx.account.deleteMany({
+        where: { userId, provider: 'GOOGLE' },
+      });
+
+      const remainingAccounts = await tx.account.findMany({
+        where: { userId },
+        select: { provider: true },
+      });
+
+      return {
+        googleUnlinked: unlinked.count > 0,
+        linkedProviders: remainingAccounts.map((a) => a.provider),
+      };
     });
 
-    return { message: CommonSuccess.OPERATION_SUCCESS };
+    await this.redis.del(pendingKey);
+
+    this.logger.log(
+      `Verified email change for user ${userId} → ${normalizedNewEmail} (googleUnlinked=${result.googleUnlinked})`,
+    );
+
+    return {
+      email: normalizedNewEmail,
+      isEmailVerified: true,
+      googleUnlinked: result.googleUnlinked,
+      linkedProviders: result.linkedProviders,
+      message: CommonSuccess.OPERATION_SUCCESS,
+    };
   }
 
   async changePassword(

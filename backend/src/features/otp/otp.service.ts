@@ -5,7 +5,7 @@ import * as crypto from 'crypto';
 
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 
-export type OtpPurpose = 'VERIFICATION' | 'PASSWORD_RESET';
+export type OtpPurpose = 'VERIFICATION' | 'PASSWORD_RESET' | 'EMAIL_CHANGE';
 
 @Injectable()
 export class OtpService {

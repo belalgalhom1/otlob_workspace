@@ -102,6 +102,27 @@ export class ChangeEmailDto {
   newEmail!: string;
 }
 
+export class RequestEmailChangeDto {
+  @ApiProperty({ example: 'newemail@example.com' })
+  @IsString()
+  @IsEmail()
+  newEmail!: string;
+}
+
+export class VerifyEmailChangeDto {
+  @ApiProperty({ example: 'newemail@example.com' })
+  @IsString()
+  @IsEmail()
+  newEmail!: string;
+
+  @ApiProperty({ example: '123456' })
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(6)
+  @MaxLength(6)
+  code!: string;
+}
+
 export class SetPasswordDto {
   @ApiProperty({ example: 'newpassword123' })
   @IsString()

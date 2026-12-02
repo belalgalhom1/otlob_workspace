@@ -23,6 +23,8 @@ import {
   UpdateNotificationSettingsDto,
   ChangePasswordDto,
   ChangeEmailDto,
+  RequestEmailChangeDto,
+  VerifyEmailChangeDto,
   SetPasswordDto,
   QueryUsersDto,
   AdminUpdateUserDto,
@@ -98,12 +100,43 @@ export class UsersController {
   @ApiStandardResponse()
   @Post('me/change-email')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Change my email (requires current password)' })
+  @ApiOperation({
+    summary:
+      'Request email change with password verification (sends OTP to new email)',
+  })
   changeEmail(
     @CurrentUser() actor: JwtAccessPayload,
     @Body() dto: ChangeEmailDto,
   ) {
     return this.userService.changeEmail(actor.sub, dto);
+  }
+
+  @ApiStandardResponse()
+  @Post('me/email-change/request')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Request an email change — automatically sends a 6-digit verification code to the new email',
+  })
+  requestEmailChange(
+    @CurrentUser() actor: JwtAccessPayload,
+    @Body() dto: RequestEmailChangeDto,
+  ) {
+    return this.userService.requestEmailChange(actor.sub, dto);
+  }
+
+  @ApiStandardResponse()
+  @Post('me/email-change/verify')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Verify the 6-digit code sent to the new email, update email, and automatically unlink Google',
+  })
+  verifyEmailChange(
+    @CurrentUser() actor: JwtAccessPayload,
+    @Body() dto: VerifyEmailChangeDto,
+  ) {
+    return this.userService.verifyEmailChange(actor.sub, dto);
   }
 
   @ApiStandardResponse()
