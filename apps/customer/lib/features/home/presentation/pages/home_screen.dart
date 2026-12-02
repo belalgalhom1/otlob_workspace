@@ -2005,7 +2005,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   ) {
     final s = AppStrings.of(context);
     return Container(
-      height: 112,
+      constraints: const BoxConstraints(minHeight: 112),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
       decoration: BoxDecoration(
         color: palette.cardSurface1,
         borderRadius: BorderRadius.circular(14),
@@ -2018,17 +2019,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
-            Icons.search_off_rounded,
+            Icons.location_off_rounded,
             size: 22,
             color: palette.textMuted,
           ),
-          const SizedBox(width: 8),
-          Text(
-            s.noResults,
-            style: HomeDesignTokens.text(
-              size: 14.5,
-              weight: FontWeight.w700,
-              color: palette.textMuted,
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              s.noStoresInZone,
+              textAlign: TextAlign.center,
+              style: HomeDesignTokens.text(
+                size: 14.5,
+                weight: FontWeight.w700,
+                color: palette.textMuted,
+                height: 1.35,
+              ),
             ),
           ),
         ],

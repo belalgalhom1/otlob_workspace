@@ -7,6 +7,29 @@ import 'package:flutter/foundation.dart';
 
 part 'home_controller.g.dart';
 
+/// Keeps only vendors inside the customer's zone when the customer has a
+/// resolved location.
+///
+/// The backend (`GET /vendors?lat=...&lng=...`) is the authoritative source of
+/// truth and returns only in-zone vendors with `inCustomerZone: true`. This
+/// guard also protects older/unrestarted backend responses that still return
+/// `inCustomerZone: false` items.
+List<Map<String, dynamic>> filterVendorsForCustomerZone(
+  List<Map<String, dynamic>> vendors, {
+  required bool hasCustomerLocation,
+}) {
+  if (!hasCustomerLocation) return vendors;
+  return vendors.where((v) {
+    final inZone = v['inCustomerZone'];
+    if (inZone is bool) return inZone;
+    final nestedInZone = v['_proximity'] is Map
+        ? (v['_proximity'] as Map)['inCustomerZone']
+        : null;
+    if (nestedInZone is bool) return nestedInZone;
+    return true;
+  }).toList();
+}
+
 @riverpod
 class HomeController extends _$HomeController {
   @override
@@ -25,7 +48,7 @@ class HomeController extends _$HomeController {
       final results = await Future.wait([
         verticalsRepo.getActiveVerticals().catchError((e) { debugPrint('Verticals error: $e'); return []; }),
         vendorsRepo.getVendors(
-          limit: 20,
+          limit: 50,
           lat: effectiveLocation?.lat,
           lng: effectiveLocation?.lng,
         ).catchError((e) { debugPrint('Vendors error: $e'); return []; }),
@@ -73,8 +96,8 @@ class HomeController extends _$HomeController {
       // Add "All" category at the beginning
       categories.insert(0, {'id': 'all', 'name': 'All', 'nameAr': 'الكل', 'type': 'all'});
 
-      // Map vendors
-      final vendors = vendorsData.map((v) {
+      // Map vendors and enforce strict customer-zone visibility
+      final mappedVendors = vendorsData.map((v) {
         final Map<String, dynamic> vendor = Map<String, dynamic>.from(v as Map);
         // Map backend fields to frontend expectations
         vendor['name'] = vendor['storeName'];
@@ -88,6 +111,16 @@ class HomeController extends _$HomeController {
         return vendor;
       }).toList();
 
+      final hasCustomerLocation = effectiveLocation != null;
+      final vendors = filterVendorsForCustomerZone(
+        mappedVendors,
+        hasCustomerLocation: hasCustomerLocation,
+      );
+      final inZoneVendorIds = vendors
+          .map((v) => v['id']?.toString().trim() ?? '')
+          .where((id) => id.isNotEmpty)
+          .toSet();
+
       List<dynamic> promotionsData = [];
       if (resp2 is List) {
         promotionsData = resp2;
@@ -95,23 +128,31 @@ class HomeController extends _$HomeController {
         promotionsData = resp2['data'];
       }
       
-      final promotions = promotionsData.map((p) {
-        final Map<String, dynamic> promo = Map<String, dynamic>.from(p as Map);
-        return {
-          'id': promo['id'],
-          'title': promo['title'],
-          'titleAr': promo['titleAr'],
-          'description': promo['description'],
-          'descriptionAr': promo['descriptionAr'],
-          'imageUrl': promo['imageUrl'],
-          'type': promo['type'],
-          'vendorId': promo['vendorId'],
-          'productId': promo['productId'],
-          'verticalId': promo['verticalId'] ?? promo['vertical']?['id'],
-          'verticalSlug': promo['vertical']?['slug'],
-          'externalUrl': promo['externalUrl'],
-        };
-      }).toList();
+      final promotions = promotionsData
+          .map((p) {
+            final Map<String, dynamic> promo = Map<String, dynamic>.from(p as Map);
+            return {
+              'id': promo['id'],
+              'title': promo['title'],
+              'titleAr': promo['titleAr'],
+              'description': promo['description'],
+              'descriptionAr': promo['descriptionAr'],
+              'imageUrl': promo['imageUrl'],
+              'type': promo['type'],
+              'vendorId': promo['vendorId'],
+              'productId': promo['productId'],
+              'verticalId': promo['verticalId'] ?? promo['vertical']?['id'],
+              'verticalSlug': promo['vertical']?['slug'],
+              'externalUrl': promo['externalUrl'],
+            };
+          })
+          .where((promo) {
+            if (!hasCustomerLocation) return true;
+            final vendorId = promo['vendorId']?.toString().trim() ?? '';
+            // Keep general platform banners (no vendorId) and only vendor promos in customer's zone.
+            return vendorId.isEmpty || inZoneVendorIds.contains(vendorId);
+          })
+          .toList();
 
       List<dynamic> offersData = [];
       if (resp3 is List) {
@@ -120,40 +161,47 @@ class HomeController extends _$HomeController {
         offersData = resp3['data'];
       }
 
-      final offers = offersData.map((o) {
-        final Map<String, dynamic> offer = Map<String, dynamic>.from(o as Map);
-        return {
-          'id': offer['id'],
-          'originalPrice': offer['originalPrice'],
-          'offerPrice': offer['offerPrice'],
-          'vendorId': offer['vendorId'],
-          'productId': offer['productId'],
-          'variantId': offer['variantId'],
-          'verticalId': offer['verticalId'] ?? offer['vertical']?['id'],
-          'verticalSlug': offer['vertical']?['slug'],
-          'isActive': offer['isActive'],
-          'sortOrder': offer['sortOrder'],
-          'startDate': offer['startDate'],
-          'endDate': offer['endDate'],
-          // Enriched from relations
-          'productImageUrl': (offer['variant']?['imageUrl']
-                      ?.toString()
-                      .trim()
-                      .isNotEmpty ??
-                  false)
-              ? offer['variant']!['imageUrl']
-              : offer['product']?['imageUrl'],
-          'productName': offer['product']?['name'],
-          'productNameAr': offer['product']?['nameAr'],
-          'productBasePrice': offer['product']?['basePrice'],
-          'productComparePrice': offer['product']?['comparePrice'],
-          'productHasVariants': offer['product']?['hasVariants'] ?? false,
-          'variantName': offer['variant']?['name'],
-          'variantNameAr': offer['variant']?['nameAr'],
-          'vendorStoreName': offer['vendor']?['storeName'],
-          'vendorStoreNameAr': offer['vendor']?['storeNameAr'],
-        };
-      }).toList();
+      final offers = offersData
+          .map((o) {
+            final Map<String, dynamic> offer = Map<String, dynamic>.from(o as Map);
+            return {
+              'id': offer['id'],
+              'originalPrice': offer['originalPrice'],
+              'offerPrice': offer['offerPrice'],
+              'vendorId': offer['vendorId'],
+              'productId': offer['productId'],
+              'variantId': offer['variantId'],
+              'verticalId': offer['verticalId'] ?? offer['vertical']?['id'],
+              'verticalSlug': offer['vertical']?['slug'],
+              'isActive': offer['isActive'],
+              'sortOrder': offer['sortOrder'],
+              'startDate': offer['startDate'],
+              'endDate': offer['endDate'],
+              // Enriched from relations
+              'productImageUrl': (offer['variant']?['imageUrl']
+                          ?.toString()
+                          .trim()
+                          .isNotEmpty ??
+                      false)
+                  ? offer['variant']!['imageUrl']
+                  : offer['product']?['imageUrl'],
+              'productName': offer['product']?['name'],
+              'productNameAr': offer['product']?['nameAr'],
+              'productBasePrice': offer['product']?['basePrice'],
+              'productComparePrice': offer['product']?['comparePrice'],
+              'productHasVariants': offer['product']?['hasVariants'] ?? false,
+              'variantName': offer['variant']?['name'],
+              'variantNameAr': offer['variant']?['nameAr'],
+              'vendorStoreName': offer['vendor']?['storeName'],
+              'vendorStoreNameAr': offer['vendor']?['storeNameAr'],
+            };
+          })
+          .where((offer) {
+            if (!hasCustomerLocation) return true;
+            final vendorId = offer['vendorId']?.toString().trim() ?? '';
+            return vendorId.isNotEmpty && inZoneVendorIds.contains(vendorId);
+          })
+          .toList();
 
       return HomeData(
         categories: categories,

@@ -103,6 +103,54 @@ export class VendorsService {
     throw new ConflictException(VendorErrors.UNABLE_TO_GENERATE_SLUG);
   }
 
+  /**
+   * Resolves the single active zone that strictly covers the customer's
+   * coordinates (or uses an explicitly supplied `zoneId`).
+   *
+   * Never falls back to a nearby/other zone: if the customer's coordinates are
+   * outside every active zone, returns `null` so no out-of-zone vendors leak.
+   */
+  private async resolveContainingActiveZoneId(dto: {
+    zoneId?: string;
+    lat?: number;
+    lng?: number;
+  }): Promise<string | null> {
+    const explicitZoneId = dto.zoneId?.trim();
+    if (explicitZoneId) {
+      return explicitZoneId;
+    }
+
+    if (dto.lat === undefined || dto.lng === undefined) {
+      return null;
+    }
+
+    try {
+      if (this.locationRepository) {
+        const containing =
+          await this.locationRepository.findContainingActiveZone(
+            dto.lng,
+            dto.lat,
+          );
+        return containing?.id ?? null;
+      }
+
+      const containingZoneRows = await this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM zones
+        WHERE ST_Covers(
+            ST_MakeValid("boundary"),
+            ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)
+          )
+          AND "isActive" = true
+        ORDER BY ST_Area("boundary") ASC
+        LIMIT 1
+      `;
+      return containingZoneRows[0]?.id ?? null;
+    } catch (err) {
+      this.logger.warn(`Containing zone resolution failed: ${err}`);
+      return null;
+    }
+  }
+
   // ─── Public / member: list ─────────────────────────────────────────────────
 
   async findAll(dto: QueryVendorsDto) {
@@ -127,67 +175,24 @@ export class VendorsService {
     let vendors: any[] = [];
     let total = 0;
 
-    if (
-      (dto.lat !== undefined &&
-        dto.lng !== undefined &&
-        (!dto.sortBy || dto.sortBy === 'distance')) ||
-      dto.zoneId
-    ) {
-      // 1. Resolve target delivery zone (from dto.zoneId or containing/closest zone)
-      let targetZoneId: string | null = dto.zoneId ?? null;
-      if (!targetZoneId && dto.lat !== undefined && dto.lng !== undefined) {
-        try {
-          if (this.locationRepository) {
-            const containing =
-              await this.locationRepository.findContainingActiveZone(
-                dto.lng,
-                dto.lat,
-              );
-            targetZoneId = containing?.id ?? null;
+    const hasCoords = dto.lat !== undefined && dto.lng !== undefined;
+    const hasZoneFilter = Boolean(dto.zoneId?.trim()) || hasCoords;
 
-            if (!targetZoneId) {
-              targetZoneId =
-                await this.locationRepository.findClosestActiveZoneId(
-                  dto.lng,
-                  dto.lat,
-                );
-            }
-          } else {
-            const containingZoneRows = await this.prisma.$queryRaw<
-              { id: string }[]
-            >`
-              SELECT id FROM zones
-              WHERE ST_Covers(
-                  ST_MakeValid("boundary"),
-                  ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)
-                )
-                AND "isActive" = true
-              ORDER BY ST_Area("boundary") ASC
-              LIMIT 1
-            `;
-            targetZoneId = containingZoneRows[0]?.id ?? null;
+    if (hasZoneFilter) {
+      // 1. Resolve the customer's exact containing active zone (no fallback to other zones)
+      const targetZoneId = await this.resolveContainingActiveZoneId(dto);
 
-            if (!targetZoneId) {
-              const closestZoneRows = await this.prisma.$queryRaw<
-                { id: string }[]
-              >`
-                SELECT id FROM zones
-                WHERE "isActive" = true
-                ORDER BY ST_Distance(
-                  "boundary"::geography,
-                  ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography
-                ) ASC
-                LIMIT 1
-              `;
-              targetZoneId = closestZoneRows[0]?.id ?? null;
-            }
-          }
-        } catch (err) {
-          this.logger.warn(`Zone resolution failed: ${err}`);
-        }
+      if (!targetZoneId) {
+        return {
+          vendors: [],
+          total: 0,
+          page,
+          limit,
+          totalPages: 0,
+        };
       }
 
-      // 2. Fetch best branch per vendor ranked by: inZone -> isOpen -> geodesic distance
+      // 2. Fetch best branch per vendor STRICTLY within targetZoneId, ranked by isOpen -> distance
       type NearestBranchRow = {
         vendorId: string;
         branchId: string;
@@ -206,7 +211,6 @@ export class VendorsService {
       };
 
       let nearestBranches: NearestBranchRow[] = [];
-      const hasCoords = dto.lat !== undefined && dto.lng !== undefined;
       try {
         nearestBranches = await this.prisma.$queryRaw<NearestBranchRow[]>`
           WITH ranked_branches AS (
@@ -223,18 +227,18 @@ export class VendorsService {
               vb."isScheduleActive" AS "branchIsScheduleActive",
               vb."is24Hours" AS "branchIs24Hours",
               vb."zoneId" AS "branchZoneId",
-              ${targetZoneId ? Prisma.sql`(vb."zoneId" = ${targetZoneId})` : Prisma.sql`false`} AS "inZone",
+              true AS "inZone",
               ${hasCoords ? Prisma.sql`ROUND((ST_Distance(vb.location::geography, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography) / 1000.0)::numeric, 1)::float` : Prisma.sql`0.0::float`} AS "distanceKm",
               ROW_NUMBER() OVER (
                 PARTITION BY vb."vendorId"
                 ORDER BY
-                  (CASE WHEN ${targetZoneId ? Prisma.sql`vb."zoneId" = ${targetZoneId}` : Prisma.sql`false`} THEN 0 ELSE 1 END) ASC,
                   (CASE WHEN vb."isOpen" = true THEN 0 ELSE 1 END) ASC,
                   ${hasCoords ? Prisma.sql`ST_Distance(vb.location::geography, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography) ASC` : Prisma.sql`vb.id ASC`}
               ) AS rank
             FROM vendor_branches vb
             JOIN vendors v ON v.id = vb."vendorId"
             WHERE v."deletedAt" IS NULL
+              AND vb."zoneId" = ${targetZoneId}
           )
           SELECT
             "vendorId",
@@ -254,32 +258,59 @@ export class VendorsService {
           FROM ranked_branches
           WHERE rank = 1
           ORDER BY
-            "inZone" DESC,
             "branchIsOpen" DESC,
             "distanceKm" ASC
         `;
       } catch (err) {
         this.logger.warn(`Nearest branch query failed: ${err}`);
+        return {
+          vendors: [],
+          total: 0,
+          page,
+          limit,
+          totalPages: 0,
+        };
       }
 
-      // Fetch all vendors matching where filter
+      if (nearestBranches.length === 0) {
+        return {
+          vendors: [],
+          total: 0,
+          page,
+          limit,
+          totalPages: 0,
+        };
+      }
+
+      const inZoneVendorIds = nearestBranches.map((b) => b.vendorId);
+
+      // Fetch ONLY vendors that have a branch in targetZoneId
       const matchingVendors = await this.prisma.vendor.findMany({
-        where,
+        where: {
+          ...where,
+          id: { in: inZoneVendorIds },
+        },
         include: this.vendorIncludes(),
       });
 
       const vendorMap = new Map(matchingVendors.map((v) => [v.id, v]));
 
-      // Merge sorted branches with vendor data
-      const sortedVendorsWithBranches: any[] = [];
+      // Merge sorted in-zone branches with vendor data (never append out-of-zone or branchless vendors)
+      const inZoneVendors: any[] = [];
       for (const branch of nearestBranches) {
         const vendor = vendorMap.get(branch.vendorId);
         if (vendor) {
-          sortedVendorsWithBranches.push({
+          const inZoneBranches = Array.isArray((vendor as any).branches)
+            ? (vendor as any).branches.filter(
+                (b: any) => b?.zoneId === targetZoneId,
+              )
+            : [];
+          inZoneVendors.push({
             ...vendor,
+            branches: inZoneBranches,
             _proximity: {
               distanceKm: branch.distanceKm,
-              inCustomerZone: branch.inZone,
+              inCustomerZone: true,
               closestBranch: {
                 id: branch.branchId,
                 name: branch.branchName,
@@ -300,15 +331,23 @@ export class VendorsService {
         }
       }
 
-      // Any remaining matching vendors without branches are appended at the end
-      const remainingVendorsWithoutBranches = Array.from(vendorMap.values());
-      const combinedSortedVendors = [
-        ...sortedVendorsWithBranches,
-        ...remainingVendorsWithoutBranches,
-      ];
+      if (dto.sortBy && dto.sortBy !== 'distance') {
+        const dir = dto.sortOrder === 'asc' ? 1 : -1;
+        inZoneVendors.sort((a, b) => {
+          const av = a[dto.sortBy!];
+          const bv = b[dto.sortBy!];
+          if (av instanceof Date && bv instanceof Date) {
+            return (av.getTime() - bv.getTime()) * dir;
+          }
+          if (typeof av === 'number' && typeof bv === 'number') {
+            return (av - bv) * dir;
+          }
+          return String(av ?? '').localeCompare(String(bv ?? '')) * dir;
+        });
+      }
 
-      total = combinedSortedVendors.length;
-      vendors = combinedSortedVendors.slice(skip, skip + limit);
+      total = inZoneVendors.length;
+      vendors = inZoneVendors.slice(skip, skip + limit);
     } else {
       const orderBy: Prisma.VendorOrderByWithRelationInput = {};
       if (dto.sortBy) {
@@ -466,7 +505,22 @@ export class VendorsService {
     const { search, verticalId, limit = 20 } = dto;
     if (!search) return { results: [] };
 
-    // 1. Find products matching the search
+    const hasCoords = dto.lat !== undefined && dto.lng !== undefined;
+    const hasZoneFilter = Boolean(dto.zoneId?.trim()) || hasCoords;
+    let targetZoneId: string | null = null;
+
+    if (hasZoneFilter) {
+      targetZoneId = await this.resolveContainingActiveZoneId(dto);
+      if (!targetZoneId) {
+        return { results: [] };
+      }
+    }
+
+    const branchZoneFilter: Prisma.VendorWhereInput = targetZoneId
+      ? { branches: { some: { zoneId: targetZoneId } } }
+      : {};
+
+    // 1. Find products matching the search (strictly in customer's zone when location/zone is supplied)
     const products = await this.prisma.product.findMany({
       where: {
         deletedAt: null,
@@ -479,6 +533,7 @@ export class VendorsService {
           verticalId: verticalId || undefined,
           deletedAt: null,
           rating: dto.minRating ? { gte: dto.minRating } : undefined,
+          ...branchZoneFilter,
         },
       },
       take: limit * 2,
@@ -493,20 +548,36 @@ export class VendorsService {
       },
     });
 
-    // 2. Group by vendor
+    // 2. Group by vendor (keep only in-zone branches when zone filtering is active)
+    const scopeVendorToZone = (rawVendor: any) => {
+      if (!targetZoneId) return rawVendor;
+      const inZoneBranches = Array.isArray(rawVendor?.branches)
+        ? rawVendor.branches.filter((b: any) => b?.zoneId === targetZoneId)
+        : [];
+      return {
+        ...rawVendor,
+        branches: inZoneBranches,
+        _proximity: {
+          ...(rawVendor?._proximity ?? {}),
+          inCustomerZone: true,
+        },
+      };
+    };
+
     const rawVendorsById = new Map<string, any>();
     for (const p of products) {
       if (!rawVendorsById.has(p.vendorId)) {
-        rawVendorsById.set(p.vendorId, p.vendor);
+        rawVendorsById.set(p.vendorId, scopeVendorToZone(p.vendor));
       }
     }
 
-    // 3. Also find vendors whose name matches the search directly
+    // 3. Also find vendors whose name matches the search directly (strictly in customer's zone)
     const directVendors = await this.prisma.vendor.findMany({
       where: {
         deletedAt: null,
         verticalId: verticalId || undefined,
         rating: dto.minRating ? { gte: dto.minRating } : undefined,
+        ...branchZoneFilter,
         OR: [
           { storeName: { contains: search, mode: 'insensitive' } },
           { storeNameAr: { contains: search, mode: 'insensitive' } },
@@ -518,7 +589,7 @@ export class VendorsService {
 
     for (const v of directVendors) {
       if (!rawVendorsById.has(v.id)) {
-        rawVendorsById.set(v.id, v);
+        rawVendorsById.set(v.id, scopeVendorToZone(v));
       }
     }
 
@@ -531,7 +602,10 @@ export class VendorsService {
     for (const p of products) {
       if (!vendorMap.has(p.vendorId)) {
         vendorMap.set(p.vendorId, {
-          ...this.mapVendorForApp(p.vendor, pricingContext),
+          ...this.mapVendorForApp(
+            rawVendorsById.get(p.vendorId) ?? p.vendor,
+            pricingContext,
+          ),
           matchingProducts: [],
         });
       }
@@ -561,15 +635,21 @@ export class VendorsService {
     for (const v of directVendors) {
       if (!vendorMap.has(v.id)) {
         vendorMap.set(v.id, {
-          ...this.mapVendorForApp(v, pricingContext),
+          ...this.mapVendorForApp(
+            rawVendorsById.get(v.id) ?? v,
+            pricingContext,
+          ),
           matchingProducts: [],
         });
       }
     }
 
-    if (dto.lat !== undefined && dto.lng !== undefined && vendorMap.size > 0) {
+    if (hasCoords && vendorMap.size > 0) {
       try {
         const vendorIds = Array.from(vendorMap.keys());
+        const zoneCondition = targetZoneId
+          ? Prisma.sql`AND vb."zoneId" = ${targetZoneId}`
+          : Prisma.empty;
         const branchDistances = await this.prisma.$queryRaw<
           { vendorId: string; distanceKm: number }[]
         >`
@@ -578,6 +658,7 @@ export class VendorsService {
             ROUND((MIN(ST_Distance(vb.location::geography, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography)) / 1000.0)::numeric, 1)::float AS "distanceKm"
           FROM vendor_branches vb
           WHERE vb."vendorId" IN (${Prisma.join(vendorIds)})
+            ${zoneCondition}
           GROUP BY vb."vendorId"
         `;
         const distanceMap = new Map(
@@ -588,12 +669,18 @@ export class VendorsService {
             const d = distanceMap.get(v.id);
             if (d !== undefined) {
               v.distanceKm = d;
+              if (targetZoneId) {
+                v.inCustomerZone = true;
+              }
               const baseMin = Math.max(15, Math.round(15 + d * 2.5));
               const baseMax = baseMin + 10;
               v.deliveryTime = `${baseMin}-${baseMax} دقيقة`;
               v.deliveryTimeEn = `${baseMin}-${baseMax} mins`;
               const zoneId =
-                v.closestBranch?.zoneId ?? v.branches?.[0]?.zoneId ?? null;
+                targetZoneId ??
+                v.closestBranch?.zoneId ??
+                v.branches?.[0]?.zoneId ??
+                null;
               const feeFields = this.computeDeliveryFeeFields(
                 d,
                 zoneId,

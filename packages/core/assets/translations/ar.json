@@ -1408,6 +1408,7 @@
   "app.terms": "الشروط والأحكام",
   "app.privacy": "سياسة الخصوصية",
   "app.noResults": "لا توجد نتائج",
+  "app.noStoresInZone": "لا توجد متاجر متاحة في منطقتك حالياً",
   "app.orderNow": "اطلب الآن",
   "app.chatWithVendor": "تواصل لطلب منتجات بشكل مباشر",
   "app.chatWithVendorSubtext": "يمكنك طلب منتج غير متواجد بالقائمة.",

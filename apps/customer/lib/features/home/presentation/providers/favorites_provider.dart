@@ -116,9 +116,12 @@ final favoriteVendorsProvider =
   final rawVendors = extractFavoriteVendorsPayload(data);
 
   final Map<String, Map<String, dynamic>> homeById = {};
+  bool enforceZoneFilter = false;
   if (ref.exists(homeControllerProvider)) {
-    final homeVendors = ref.read(homeControllerProvider).value?.products;
+    final homeState = ref.watch(homeControllerProvider);
+    final homeVendors = homeState.value?.products;
     if (homeVendors != null) {
+      enforceZoneFilter = true;
       for (final v in homeVendors) {
         final id = v['id']?.toString().trim() ?? '';
         if (id.isNotEmpty) {
@@ -130,9 +133,14 @@ final favoriteVendorsProvider =
 
   final normalized = <Map<String, dynamic>>[];
   final seenIds = <String>{};
+  final allFavoriteIds = <String>{};
   for (final raw in rawVendors) {
     final id = (raw['id'] ?? raw['vendorId'] ?? '').toString().trim();
-    if (id.isEmpty || !seenIds.add(id)) continue;
+    if (id.isEmpty || !allFavoriteIds.add(id)) continue;
+    if (enforceZoneFilter && !homeById.containsKey(id)) {
+      continue;
+    }
+    seenIds.add(id);
     normalized.add(
       normalizeFavoriteVendorMap(raw, cachedHomeVendor: homeById[id]),
     );
@@ -141,7 +149,7 @@ final favoriteVendorsProvider =
   // Keep favoritesProvider ID set synchronized with the latest backend list.
   Future.microtask(() {
     if (ref.exists(favoritesProvider)) {
-      ref.read(favoritesProvider.notifier).syncFromIds(seenIds);
+      ref.read(favoritesProvider.notifier).syncFromIds(allFavoriteIds);
     }
   });
 

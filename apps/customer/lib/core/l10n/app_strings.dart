@@ -56,6 +56,7 @@ class AppStrings {
   String get terms => 'app.terms'.tr(context: _context);
   String get privacy => 'app.privacy'.tr(context: _context);
   String get noResults => 'app.noResults'.tr(context: _context);
+  String get noStoresInZone => 'app.noStoresInZone'.tr(context: _context);
   String get orderNow => 'app.orderNow'.tr(context: _context);
   String get chatWithVendor => 'app.chatWithVendor'.tr(context: _context);
   String get chatWithVendorSubtext => 'app.chatWithVendorSubtext'.tr(context: _context);

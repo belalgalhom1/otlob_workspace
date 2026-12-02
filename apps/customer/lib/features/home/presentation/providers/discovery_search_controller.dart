@@ -4,6 +4,7 @@ import '../../../../core/network/network_providers.dart';
 import 'package:flutter/foundation.dart';
 
 import 'customer_location_provider.dart';
+import 'home_controller.dart';
 
 final discoverySearchControllerProvider = FutureProvider.autoDispose.family<List<Map<String, dynamic>>, ({String query, String? verticalId})>((ref, arg) async {
   final dio = ref.read(dioProvider);
@@ -29,7 +30,11 @@ final discoverySearchControllerProvider = FutureProvider.autoDispose.family<List
 
     final data = response.data as Map<String, dynamic>;
     final results = data['data']['results'] as List<dynamic>? ?? [];
-    return results.map((v) => Map<String, dynamic>.from(v as Map)).toList();
+    final mapped = results.map((v) => Map<String, dynamic>.from(v as Map)).toList();
+    return filterVendorsForCustomerZone(
+      mapped,
+      hasCustomerLocation: location != null,
+    );
   } catch (e) {
     debugPrint('Discovery search error: $e');
     return [];
