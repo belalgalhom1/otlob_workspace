@@ -14,12 +14,17 @@ export class PrismaService
     const connectionString = config.getOrThrow<string>('DATABASE_URL');
     // Overallocated pools multiply across cluster instances (api + ws + worker),
     // so the per-process max must be tuned against the Postgres max_connections.
-    const poolSize = config.get<number>('DB_POOL_SIZE') ?? 10;
+    const rawPoolSize = Number(config.get<number>('DB_POOL_SIZE') ?? 10);
+    const poolSize =
+      Number.isFinite(rawPoolSize) && rawPoolSize >= 2
+        ? Math.floor(rawPoolSize)
+        : 10;
     const pool = new Pool({
       connectionString,
       max: poolSize,
       idleTimeoutMillis: 30000, // how long a client is allowed to remain idle before being closed
-      connectionTimeoutMillis: 5000, // return an error after 5 seconds if connection could not be established
+      connectionTimeoutMillis: 10000, // aligned with checkout $transaction maxWait (10s)
+      statement_timeout: 15000, // prevent runaway queries from pinning pool slots indefinitely
     });
     const adapter = new PrismaPg(pool);
     super({ adapter });

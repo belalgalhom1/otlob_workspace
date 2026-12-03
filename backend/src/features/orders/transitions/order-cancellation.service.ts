@@ -312,18 +312,91 @@ export class OrderCancellationService {
     }
 
     if (actor.role === Role.VENDOR_MEMBER) {
-      const vendorIds = new Set<string>();
-      for (const f of (order.vendorFulfillments ?? []) as Array<{
+      const fulfillments = ((order.vendorFulfillments ?? []) as Array<{
+        id?: string;
         vendorId: string;
-      }>) {
-        if (f.vendorId) vendorIds.add(f.vendorId);
+        vendorBranchId?: string | null;
+        status?: string;
+      }>).filter((f) => Boolean(f.vendorId));
+
+      const vendorIds = Array.from(new Set(fulfillments.map((f) => f.vendorId)));
+      const memberships =
+        vendorIds.length === 0
+          ? []
+          : typeof this.prisma.vendorMember?.findMany === 'function'
+            ? await this.prisma.vendorMember.findMany({
+                where: { userId: actor.sub, vendorId: { in: vendorIds } },
+                select: {
+                  id: true,
+                  vendorId: true,
+                  branchId: true,
+                  role: true,
+                },
+              })
+            : await (async () => {
+                const single = await this.prisma.vendorMember.findFirst({
+                  where: { userId: actor.sub, vendorId: { in: vendorIds } },
+                });
+                return single ? [single] : [];
+              })();
+
+      if (memberships.length === 0) {
+        throw new ForbiddenException(OrderErrors.NOT_AUTHORIZED_VENDOR);
       }
-      const isMember =
-        vendorIds.size > 0 &&
-        (await this.prisma.vendorMember.findFirst({
-          where: { userId: actor.sub, vendorId: { in: [...vendorIds] } },
-        })) !== null;
-      if (!isMember) {
+
+      const terminalPortionStatuses = new Set([
+        'REJECTED',
+        'CANCELLED',
+        'PICKED_UP',
+        'DELIVERED',
+      ]);
+      const liveFulfillments = fulfillments.filter(
+        (f) => !f.status || !terminalPortionStatuses.has(f.status),
+      );
+
+      const isOwnedByActor = (f: {
+        vendorId: string;
+        vendorBranchId?: string | null;
+      }) =>
+        memberships.some((m: any) => {
+          if (m.vendorId !== f.vendorId) return false;
+          const effBranch = m.role === 'OWNER' ? null : m.branchId;
+          return (
+            !effBranch ||
+            !f.vendorBranchId ||
+            f.vendorBranchId === effBranch
+          );
+        });
+
+      const ownedLive = liveFulfillments.filter(isOwnedByActor);
+      if (fulfillments.length > 0 && ownedLive.length === 0) {
+        const hasAnyVendorMatch = fulfillments.some((f) =>
+          memberships.some((m: any) => m.vendorId === f.vendorId),
+        );
+        const hasBranchMismatch = fulfillments.some((f) =>
+          memberships.some(
+            (m: any) =>
+              m.vendorId === f.vendorId &&
+              m.role !== 'OWNER' &&
+              m.branchId &&
+              f.vendorBranchId &&
+              f.vendorBranchId !== m.branchId,
+          ),
+        );
+        if (hasBranchMismatch) {
+          throw new ForbiddenException(OrderErrors.NOT_ASSIGNED_TO_BRANCH);
+        }
+        if (hasAnyVendorMatch) {
+          throw new BadRequestException(OrderErrors.FULFILLMENT_ALREADY_DECIDED);
+        }
+        throw new ForbiddenException(OrderErrors.NOT_AUTHORIZED_VENDOR);
+      }
+
+      // Never allow one store/branch to cancel the whole order while sibling
+      // vendor/branch portions are still live; multi-portion vendor cancels must
+      // reject only the caller's own portion via OrderVendorDecisionService.
+      const unownedLive = liveFulfillments.filter((f) => !isOwnedByActor(f));
+      if (unownedLive.length > 0) {
         throw new ForbiddenException(OrderErrors.NOT_AUTHORIZED_VENDOR);
       }
       return;

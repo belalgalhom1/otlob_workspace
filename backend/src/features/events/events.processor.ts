@@ -1,6 +1,7 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { NotificationType } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CartService } from '../cart/cart.service';
@@ -53,13 +54,14 @@ export class EventsProcessor extends WorkerHost {
   async process(job: Job<any, any, string>): Promise<any> {
     const idempotencyKey = this.eventIdempotencyKey(job.name, job.data);
     const lockKey = idempotencyKey ? `${idempotencyKey}:lock` : null;
+    const lockToken = lockKey ? randomUUID() : null;
 
-    if (idempotencyKey && lockKey) {
+    if (idempotencyKey && lockKey && lockToken) {
       const redis = this.redis.getClient();
       const done = await redis.get(idempotencyKey);
       if (done === 'DONE') return { skipped: true };
 
-      const locked = await redis.set(lockKey, '1', 'EX', 30, 'NX');
+      const locked = await redis.set(lockKey, lockToken, 'EX', 30, 'NX');
       if (!locked) {
         const recheckDone = await redis.get(idempotencyKey);
         if (recheckDone === 'DONE') return { skipped: true };
@@ -86,11 +88,15 @@ export class EventsProcessor extends WorkerHost {
       );
       throw error;
     } finally {
-      if (lockKey) {
-        await this.redis
-          .getClient()
-          .del(lockKey)
-          .catch(() => undefined);
+      if (lockKey && lockToken) {
+        if (typeof this.redis.delIfValue === 'function') {
+          await this.redis.delIfValue(lockKey, lockToken).catch(() => undefined);
+        } else {
+          await this.redis
+            .getClient()
+            .del(lockKey)
+            .catch(() => undefined);
+        }
       }
     }
   }
@@ -134,6 +140,7 @@ export class EventsProcessor extends WorkerHost {
           customerUserId: string;
           vendorId?: string;
           vendorIds?: string[];
+          orderedAt?: string;
         };
         const ids = Array.from(
           new Set([
@@ -142,9 +149,14 @@ export class EventsProcessor extends WorkerHost {
           ]),
         );
         if (ids.length === 0) return { skipped: true };
+        const parsedBefore = data.orderedAt ? new Date(data.orderedAt) : undefined;
+        const beforeDate =
+          parsedBefore && !Number.isNaN(parsedBefore.getTime())
+            ? parsedBefore
+            : undefined;
         await Promise.all(
           ids.map((vId) =>
-            this.cartService.clearCart(data.customerUserId, vId),
+            this.cartService.clearCart(data.customerUserId, vId, beforeDate),
           ),
         );
         return { cleared: ids.length };

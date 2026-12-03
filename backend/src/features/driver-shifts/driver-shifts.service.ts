@@ -15,6 +15,7 @@ import {
 import { randomUUID } from 'crypto';
 import { DriverErrors } from 'src/common/constants/response.constants';
 import { assertDriverManagerOwnsDriver } from 'src/common/drivers/driver-manager-auth.helper';
+import { assertDriverEligibleForShiftBooking } from 'src/common/drivers/driver-shift.helper';
 import {
   AuditLogCreatedEvent,
   DriverStatusChangedEvent,
@@ -77,16 +78,16 @@ export class DriverShiftsService {
   // SHIFT POOLS (Delegated to DriverShiftPoolsService)
   // ═══════════════════════════════════════════════════════════════════════════
 
-  generateShiftPools(dto: GenerateShiftPoolsDto) {
-    return this.poolsService.generateShiftPools(dto);
+  generateShiftPools(dto: GenerateShiftPoolsDto, actor?: JwtAccessPayload) {
+    return this.poolsService.generateShiftPools(dto, actor);
   }
 
-  getShiftPools(dto: QueryShiftPoolsDto) {
-    return this.poolsService.getShiftPools(dto);
+  getShiftPools(dto: QueryShiftPoolsDto, actor?: JwtAccessPayload) {
+    return this.poolsService.getShiftPools(dto, actor);
   }
 
-  terminateShiftPool(poolId: string) {
-    return this.poolsService.terminateShiftPool(poolId);
+  terminateShiftPool(poolId: string, actor?: JwtAccessPayload) {
+    return this.poolsService.terminateShiftPool(poolId, actor);
   }
 
   getAvailablePools(zoneId?: string) {
@@ -108,9 +109,17 @@ export class DriverShiftsService {
 
     const driver = await this.prisma.driver.findUnique({
       where: { id: dto.driverId },
-      select: { id: true, userId: true },
+      select: {
+        id: true,
+        userId: true,
+        status: true,
+        isApproved: true,
+        hasUnpaidCommission: true,
+        deletedAt: true,
+      },
     });
     if (!driver) throw new NotFoundException(DriverErrors.PROFILE_NOT_FOUND);
+    assertDriverEligibleForShiftBooking(driver);
 
     const shift = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM shift_pools WHERE id = ${dto.shiftPoolId} FOR UPDATE`;
@@ -193,9 +202,17 @@ export class DriverShiftsService {
 
     const driver = await this.prisma.driver.findUnique({
       where: { id: dto.driverId },
-      select: { id: true, userId: true },
+      select: {
+        id: true,
+        userId: true,
+        status: true,
+        isApproved: true,
+        hasUnpaidCommission: true,
+        deletedAt: true,
+      },
     });
     if (!driver) throw new NotFoundException(DriverErrors.PROFILE_NOT_FOUND);
+    assertDriverEligibleForShiftBooking(driver);
 
     const sortedLockPoolIds = [...shiftPoolIds].sort();
     const assignments = await this.prisma.$transaction(async (tx) => {
@@ -421,6 +438,7 @@ export class DriverShiftsService {
       where: { id: dto.driverId },
     });
     if (!driver) throw new NotFoundException(DriverErrors.PROFILE_NOT_FOUND);
+    assertDriverEligibleForShiftBooking(driver);
 
     return this.bookWeeklyShiftsForDriver(dto.driverId, dto.shiftPoolIds);
   }
@@ -648,6 +666,7 @@ export class DriverShiftsService {
   async bookWeeklyShifts(userId: string, dto: BookWeeklyShiftsDto) {
     const driver = await this.prisma.driver.findUnique({ where: { userId } });
     if (!driver) throw new NotFoundException(DriverErrors.PROFILE_NOT_FOUND);
+    assertDriverEligibleForShiftBooking(driver);
     return this.bookWeeklyShiftsForDriver(driver.id, dto.shiftPoolIds);
   }
 
@@ -738,6 +757,7 @@ export class DriverShiftsService {
 
     const driver = await this.prisma.driver.findUnique({ where: { userId } });
     if (!driver) throw new NotFoundException(DriverErrors.PROFILE_NOT_FOUND);
+    assertDriverEligibleForShiftBooking(driver);
     const driverId = driver.id;
 
     return this.prisma.$transaction(async (tx) => {
@@ -812,8 +832,8 @@ export class DriverShiftsService {
     return this.swapWaitlistService.leaveWaitlist(userId, poolId);
   }
 
-  getPoolWaitlist(poolId: string) {
-    return this.swapWaitlistService.getPoolWaitlist(poolId);
+  getPoolWaitlist(poolId: string, actor?: JwtAccessPayload) {
+    return this.swapWaitlistService.getPoolWaitlist(poolId, actor);
   }
 
   promoteFromWaitlist(poolId: string) {

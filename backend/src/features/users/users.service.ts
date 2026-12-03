@@ -34,9 +34,14 @@ import {
   CommonSuccess,
   CommonErrors,
   UserErrors,
+  ValidationErrors,
   VendorErrors,
 } from 'src/common/constants/response.constants';
-import { EVENTS, OtpRequestedEvent } from 'src/common/events';
+import {
+  EVENTS,
+  EmailChangedAlertEvent,
+  OtpRequestedEvent,
+} from 'src/common/events';
 import { Role, VendorMemberRole, Prisma, DriverStatus } from '@prisma/client';
 import type { JwtAccessPayload } from 'src/common/interfaces/jwt-payload.interface';
 import { DriverManagersService } from '../drivers/driver-managers.service';
@@ -212,7 +217,9 @@ export class UsersService {
     });
 
     if (user.avatar) {
-      await this.storage.delete(user.avatar).catch(() => undefined);
+      await this.storage
+        .delete(user.avatar, ['avatars', 'drivers/avatars'])
+        .catch(() => undefined);
     }
 
     return { avatar: avatarUrl, message: CommonSuccess.RESOURCE_UPDATED };
@@ -242,7 +249,9 @@ export class UsersService {
     });
 
     for (const url of urlsToDelete) {
-      await this.storage.delete(url).catch(() => undefined);
+      await this.storage
+        .delete(url, ['avatars', 'drivers/avatars'])
+        .catch(() => undefined);
     }
 
     return { avatar: null, message: CommonSuccess.RESOURCE_UPDATED };
@@ -260,10 +269,20 @@ export class UsersService {
     const isMatch = await bcrypt.compare(dto.currentPassword, user.password);
     if (!isMatch) throw new UnauthorizedException(UserErrors.INVALID_PASSWORD);
 
-    return this.requestEmailChange(userId, { newEmail: dto.newEmail });
+    return this.requestEmailChange(
+      userId,
+      { newEmail: dto.newEmail },
+      undefined,
+      { passwordAlreadyVerified: true },
+    );
   }
 
-  async requestEmailChange(userId: string, dto: RequestEmailChangeDto) {
+  async requestEmailChange(
+    userId: string,
+    dto: RequestEmailChangeDto,
+    actor?: JwtAccessPayload,
+    options?: { passwordAlreadyVerified?: boolean },
+  ) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -282,6 +301,39 @@ export class UsersService {
       throw new BadRequestException(UserErrors.EMAIL_SAME_AS_OLD);
     }
 
+    const pendingKey = `${EMAIL_CHANGE_PENDING_KEY_PREFIX}${userId}`;
+    const previousPendingEmail = await this.redis.get(pendingKey);
+    const isAuthorizedResend = Boolean(
+      previousPendingEmail && previousPendingEmail === normalizedNewEmail,
+    );
+
+    if (!isAuthorizedResend && !options?.passwordAlreadyVerified) {
+      if (user.password) {
+        if (!dto.currentPassword) {
+          throw new BadRequestException(ValidationErrors.PASSWORD_REQUIRED);
+        }
+        const isMatch = await bcrypt.compare(
+          dto.currentPassword,
+          user.password,
+        );
+        if (!isMatch) {
+          throw new UnauthorizedException(UserErrors.INVALID_PASSWORD);
+        }
+      } else if (actor) {
+        // Social-only accounts have no password: require a fresh login token
+        // (<= 15 minutes old) so a stale leaked token cannot silently rebind email.
+        const issuedAtMs =
+          typeof actor.iatMs === 'number' && Number.isFinite(actor.iatMs)
+            ? actor.iatMs
+            : typeof actor.iat === 'number' && Number.isFinite(actor.iat)
+              ? actor.iat * 1000
+              : 0;
+        if (issuedAtMs > 0 && Date.now() - issuedAtMs > 15 * 60 * 1000) {
+          throw new UnauthorizedException(AuthErrors.SESSION_EXPIRED);
+        }
+      }
+    }
+
     const existingEmail = await this.prisma.user.findFirst({
       where: { email: { equals: normalizedNewEmail, mode: 'insensitive' } },
       select: { id: true },
@@ -290,8 +342,6 @@ export class UsersService {
       throw new ConflictException(UserErrors.EMAIL_ALREADY_EXISTS);
     }
 
-    const pendingKey = `${EMAIL_CHANGE_PENDING_KEY_PREFIX}${userId}`;
-    const previousPendingEmail = await this.redis.get(pendingKey);
     if (previousPendingEmail && this.otpService) {
       await this.otpService.deleteOtp(
         `${userId}:${previousPendingEmail}`,
@@ -341,7 +391,11 @@ export class UsersService {
     };
   }
 
-  async verifyEmailChange(userId: string, dto: VerifyEmailChangeDto) {
+  async verifyEmailChange(
+    userId: string,
+    dto: VerifyEmailChangeDto,
+    currentSessionId?: string,
+  ) {
     const normalizedNewEmail = dto.newEmail.trim().toLowerCase();
     const pendingKey = `${EMAIL_CHANGE_PENDING_KEY_PREFIX}${userId}`;
     const pendingEmail = await this.redis.get(pendingKey);
@@ -370,6 +424,8 @@ export class UsersService {
       });
       if (!user) throw new NotFoundException(UserErrors.USER_NOT_FOUND);
 
+      const previousEmail = user.email?.trim().toLowerCase() || null;
+
       const existingEmail = await tx.user.findFirst({
         where: { email: { equals: normalizedNewEmail, mode: 'insensitive' } },
         select: { id: true },
@@ -391,18 +447,66 @@ export class UsersService {
         where: { userId, provider: 'GOOGLE' },
       });
 
+      // Revoke all other sessions so any concurrent untrusted sessions are terminated
+      const revokedSessionIds: string[] = [];
+      if (typeof (tx as any).session?.findMany === 'function') {
+        const otherSessions = await (tx as any).session.findMany({
+          where: {
+            userId,
+            ...(currentSessionId ? { id: { not: currentSessionId } } : {}),
+          },
+          select: { id: true },
+        });
+        for (const s of otherSessions) {
+          if (s?.id) revokedSessionIds.push(s.id);
+        }
+      }
+      if (typeof (tx as any).session?.deleteMany === 'function') {
+        await (tx as any).session.deleteMany({
+          where: {
+            userId,
+            ...(currentSessionId ? { id: { not: currentSessionId } } : {}),
+          },
+        });
+      }
+
       const remainingAccounts = await tx.account.findMany({
         where: { userId },
         select: { provider: true },
       });
 
       return {
+        previousEmail,
+        revokedSessionIds,
         googleUnlinked: unlinked.count > 0,
         linkedProviders: remainingAccounts.map((a) => a.provider),
       };
     });
 
     await this.redis.del(pendingKey);
+
+    const accessTtl = this.getAccessExpirySeconds();
+    for (const sid of result.revokedSessionIds) {
+      await this.redis.set(`revoked:session:${sid}`, '1', accessTtl);
+      if (typeof this.socketService?.disconnectSession === 'function') {
+        await this.socketService.disconnectSession(sid);
+      }
+    }
+
+    if (
+      result.previousEmail &&
+      result.previousEmail !== normalizedNewEmail &&
+      this.eventEmitter
+    ) {
+      this.eventEmitter.emit(
+        EVENTS.AUTH_EMAIL_CHANGED_ALERT,
+        new EmailChangedAlertEvent(
+          result.previousEmail,
+          normalizedNewEmail,
+          result.googleUnlinked,
+        ),
+      );
+    }
 
     this.logger.log(
       `Verified email change for user ${userId} → ${normalizedNewEmail} (googleUnlinked=${result.googleUnlinked})`,

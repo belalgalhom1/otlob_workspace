@@ -5,7 +5,9 @@ import {
   ForbiddenException,
   BadRequestException,
   Logger,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import {
   AddVendorMemberDto,
@@ -17,7 +19,14 @@ import {
   UserErrors,
   VendorMemberErrors,
 } from '../../../common/constants/response.constants';
-import { Prisma, Role, VendorMemberRole } from '@prisma/client';
+import {
+  ConversationType,
+  Prisma,
+  Role,
+  VendorMemberRole,
+} from '@prisma/client';
+import { ChatConversationClosedEvent } from '../../../common/events';
+import { EVENTS } from '../../../common/events/event-names';
 import { assertVendorExists } from '../helpers/vendor-lookup.helper';
 
 const MEMBER_USER_SELECT = {
@@ -47,7 +56,10 @@ type ResolvedTargetUser =
 export class VendorMembersService {
   private readonly logger = new Logger(VendorMembersService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
+  ) {}
 
   private assertActorCanManageRoles(
     actorVendorRole: VendorMemberRole | undefined,
@@ -320,6 +332,134 @@ export class VendorMembersService {
     }
   }
 
+  private async pruneMemberConversationAccess(
+    tx: Prisma.TransactionClient,
+    params: {
+      vendorId: string;
+      userId: string;
+      fullRemoval: boolean;
+      allowedBranchId?: string | null;
+    },
+  ): Promise<string[]> {
+    const participantRepo = (tx as unknown as {
+      conversationParticipant?: {
+        findMany?: (args: Prisma.ConversationParticipantFindManyArgs) => Promise<
+          Array<{ conversationId: string }>
+        >;
+        deleteMany?: (
+          args: Prisma.ConversationParticipantDeleteManyArgs,
+        ) => Promise<{ count: number }>;
+      };
+    }).conversationParticipant;
+
+    if (typeof participantRepo?.deleteMany !== 'function') {
+      return [];
+    }
+
+    const otherMemberships =
+      typeof tx.vendorMember?.findMany === 'function'
+        ? await tx.vendorMember.findMany({
+            where: {
+              userId: params.userId,
+              vendorId: { not: params.vendorId },
+            },
+            select: { vendorId: true },
+          })
+        : [];
+    const otherVendorIds = Array.from(
+      new Set(otherMemberships.map((m) => m.vendorId)),
+    );
+
+    let where: Prisma.ConversationParticipantWhereInput | null = null;
+
+    if (params.fullRemoval) {
+      where = {
+        userId: params.userId,
+        conversation: {
+          OR: [
+            { vendorId: params.vendorId },
+            { supportTicket: { vendorId: params.vendorId } },
+            {
+              order: {
+                vendorFulfillments: {
+                  some: { vendorId: params.vendorId },
+                  ...(otherVendorIds.length > 0
+                    ? { none: { vendorId: { in: otherVendorIds } } }
+                    : {}),
+                },
+              },
+            },
+          ],
+          NOT: {
+            OR: [
+              { order: { customer: { userId: params.userId } } },
+              { supportTicket: { creatorId: params.userId } },
+              {
+                type: { not: ConversationType.ORDER },
+                creatorId: params.userId,
+              },
+            ],
+          },
+        },
+      };
+    } else if (params.allowedBranchId) {
+      where = {
+        userId: params.userId,
+        conversation: {
+          type: ConversationType.ORDER,
+          order: {
+            vendorFulfillments: {
+              some: {
+                vendorId: params.vendorId,
+                vendorBranchId: { not: null },
+              },
+              none: {
+                OR: [
+                  { vendorId: params.vendorId, vendorBranchId: null },
+                  {
+                    vendorId: params.vendorId,
+                    vendorBranchId: params.allowedBranchId,
+                  },
+                  ...(otherVendorIds.length > 0
+                    ? [{ vendorId: { in: otherVendorIds } }]
+                    : []),
+                ],
+              },
+            },
+          },
+          NOT: {
+            order: { customer: { userId: params.userId } },
+          },
+        },
+      };
+    }
+
+    if (!where) {
+      return [];
+    }
+
+    const matching =
+      typeof participantRepo.findMany === 'function'
+        ? await participantRepo.findMany({
+            where,
+            select: { conversationId: true },
+          })
+        : [];
+
+    await participantRepo.deleteMany({ where });
+    return matching.map((row) => row.conversationId);
+  }
+
+  private emitConversationEvictions(userId: string, conversationIds: string[]) {
+    if (!this.eventEmitter || conversationIds.length === 0) return;
+    for (const conversationId of conversationIds) {
+      this.eventEmitter.emit(
+        EVENTS.CHAT_CONVERSATION_CLOSED,
+        new ChatConversationClosedEvent(conversationId, [userId], 'system'),
+      );
+    }
+  }
+
   // ─── Update a member's role ───────────────────────────────────────────────
 
   async updateRole(
@@ -330,62 +470,91 @@ export class VendorMembersService {
   ) {
     this.assertActorCanManageRoles(actorVendorRole, [dto.role]);
 
-    return this.prisma.$transaction(async (tx) => {
-      // Lock vendor to prevent concurrent modifications
-      await tx.$executeRaw`SELECT 1 FROM vendors WHERE id = ${vendorId} FOR UPDATE`;
+    const { updated, prunedConversationIds, targetUserId } =
+      await this.prisma.$transaction(async (tx) => {
+        // Lock vendor to prevent concurrent modifications
+        await tx.$executeRaw`SELECT 1 FROM vendors WHERE id = ${vendorId} FOR UPDATE`;
 
-      const member = await tx.vendorMember.findFirst({
-        where: { id: memberId, vendorId },
-      });
-      if (!member) throw new NotFoundException(VendorMemberErrors.NOT_FOUND);
-
-      this.assertActorCanManageRoles(actorVendorRole, [member.role, dto.role]);
-
-      if (dto.branchId) {
-        const branch = await tx.vendorBranch.findFirst({
-          where: { id: dto.branchId, vendorId },
-          select: { id: true },
+        const member = await tx.vendorMember.findFirst({
+          where: { id: memberId, vendorId },
         });
-        if (!branch)
-          throw new BadRequestException(VendorMemberErrors.BRANCH_NOT_FOUND);
-      }
+        if (!member) throw new NotFoundException(VendorMemberErrors.NOT_FOUND);
 
-      const titleUpdate = this.buildTitleUpdateData(dto);
-      if (titleUpdate) {
-        await tx.user.update({
-          where: { id: member.userId },
-          data: titleUpdate,
-        });
-      }
+        this.assertActorCanManageRoles(actorVendorRole, [
+          member.role,
+          dto.role,
+        ]);
 
-      const updated = await tx.vendorMember.update({
-        where: { id: memberId },
-        data: {
-          role: dto.role,
-          branchId: dto.branchId !== undefined ? dto.branchId : undefined,
-        },
-        include: {
-          user: {
-            select: MEMBER_USER_SELECT,
-          },
-        },
-      });
-
-      if (
-        member.role === VendorMemberRole.OWNER &&
-        dto.role !== VendorMemberRole.OWNER
-      ) {
-        const ownerCount = await tx.vendorMember.count({
-          where: { vendorId, role: VendorMemberRole.OWNER },
-        });
-
-        if (ownerCount === 0) {
-          throw new BadRequestException(VendorMemberErrors.OWNER_REQUIRED);
+        if (dto.branchId) {
+          const branch = await tx.vendorBranch.findFirst({
+            where: { id: dto.branchId, vendorId },
+            select: { id: true },
+          });
+          if (!branch)
+            throw new BadRequestException(VendorMemberErrors.BRANCH_NOT_FOUND);
         }
-      }
 
-      return updated;
-    });
+        const titleUpdate = this.buildTitleUpdateData(dto);
+        if (titleUpdate) {
+          await tx.user.update({
+            where: { id: member.userId },
+            data: titleUpdate,
+          });
+        }
+
+        const updatedRow = await tx.vendorMember.update({
+          where: { id: memberId },
+          data: {
+            role: dto.role,
+            branchId: dto.branchId !== undefined ? dto.branchId : undefined,
+          },
+          include: {
+            user: {
+              select: MEMBER_USER_SELECT,
+            },
+          },
+        });
+
+        if (
+          member.role === VendorMemberRole.OWNER &&
+          dto.role !== VendorMemberRole.OWNER
+        ) {
+          const ownerCount = await tx.vendorMember.count({
+            where: { vendorId, role: VendorMemberRole.OWNER },
+          });
+
+          if (ownerCount === 0) {
+            throw new BadRequestException(VendorMemberErrors.OWNER_REQUIRED);
+          }
+        }
+
+        const effectiveBranchId =
+          dto.branchId !== undefined ? dto.branchId : member.branchId;
+        const narrowedToBranch =
+          dto.role !== VendorMemberRole.OWNER &&
+          Boolean(effectiveBranchId) &&
+          (member.role === VendorMemberRole.OWNER ||
+            !member.branchId ||
+            member.branchId !== effectiveBranchId);
+
+        const prunedIds = narrowedToBranch
+          ? await this.pruneMemberConversationAccess(tx, {
+              vendorId,
+              userId: member.userId,
+              fullRemoval: false,
+              allowedBranchId: effectiveBranchId,
+            })
+          : [];
+
+        return {
+          updated: updatedRow,
+          prunedConversationIds: prunedIds,
+          targetUserId: member.userId,
+        };
+      });
+
+    this.emitConversationEvictions(targetUserId, prunedConversationIds);
+    return updated;
   }
 
   // ─── Remove a member ──────────────────────────────────────────────────────
@@ -398,35 +567,48 @@ export class VendorMembersService {
   ) {
     this.assertActorCanManageRoles(actorVendorRole, []);
 
-    return this.prisma.$transaction(async (tx) => {
-      // Lock vendor
-      await tx.$executeRaw`SELECT 1 FROM vendors WHERE id = ${vendorId} FOR UPDATE`;
+    const { targetUserId, prunedConversationIds } =
+      await this.prisma.$transaction(async (tx) => {
+        // Lock vendor
+        await tx.$executeRaw`SELECT 1 FROM vendors WHERE id = ${vendorId} FOR UPDATE`;
 
-      const member = await tx.vendorMember.findFirst({
-        where: { id: memberId, vendorId },
-      });
-      if (!member) throw new NotFoundException(VendorMemberErrors.NOT_FOUND);
+        const member = await tx.vendorMember.findFirst({
+          where: { id: memberId, vendorId },
+        });
+        if (!member) throw new NotFoundException(VendorMemberErrors.NOT_FOUND);
 
-      this.assertActorCanManageRoles(actorVendorRole, [member.role]);
+        this.assertActorCanManageRoles(actorVendorRole, [member.role]);
 
-      if (member.userId === actorUserId) {
-        throw new ForbiddenException(VendorMemberErrors.CANNOT_REMOVE_SELF);
-      }
+        if (member.userId === actorUserId) {
+          throw new ForbiddenException(VendorMemberErrors.CANNOT_REMOVE_SELF);
+        }
 
-      await tx.vendorMember.delete({ where: { id: memberId } });
+        await tx.vendorMember.delete({ where: { id: memberId } });
 
-      if (member.role === VendorMemberRole.OWNER) {
-        const ownerCount = await tx.vendorMember.count({
-          where: { vendorId, role: VendorMemberRole.OWNER },
+        if (member.role === VendorMemberRole.OWNER) {
+          const ownerCount = await tx.vendorMember.count({
+            where: { vendorId, role: VendorMemberRole.OWNER },
+          });
+
+          if (ownerCount === 0) {
+            throw new BadRequestException(VendorMemberErrors.OWNER_REQUIRED);
+          }
+        }
+
+        const prunedIds = await this.pruneMemberConversationAccess(tx, {
+          vendorId,
+          userId: member.userId,
+          fullRemoval: true,
         });
 
-        if (ownerCount === 0) {
-          throw new BadRequestException(VendorMemberErrors.OWNER_REQUIRED);
-        }
-      }
+        this.logger.log(`Member ${memberId} removed from vendor ${vendorId}`);
+        return {
+          targetUserId: member.userId,
+          prunedConversationIds: prunedIds,
+        };
+      });
 
-      this.logger.log(`Member ${memberId} removed from vendor ${vendorId}`);
-      return { message: CommonSuccess.RESOURCE_DELETED };
-    });
+    this.emitConversationEvictions(targetUserId, prunedConversationIds);
+    return { message: CommonSuccess.RESOURCE_DELETED };
   }
 }

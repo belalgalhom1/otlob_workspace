@@ -18,8 +18,18 @@ import {
 } from './dto/driver.dto';
 import { DriverStatusChangedEvent } from 'src/common/events';
 import { EVENTS } from 'src/common/events/event-names';
-import { DriverErrors } from 'src/common/constants/response.constants';
-import { DriverShiftStatus, DriverStatus, Role } from '@prisma/client';
+import {
+  CommonErrors,
+  DriverErrors,
+  OrderErrors,
+  UserErrors,
+} from 'src/common/constants/response.constants';
+import {
+  DriverShiftStatus,
+  DriverStatus,
+  OrderStatus,
+  Role,
+} from '@prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { LocationRepository } from '../location/location.repository';
 import { requireDriverByUserId } from './driver-lookup.helper';
@@ -41,6 +51,47 @@ export class DriversService {
   async register(userId: string, dto: RegisterDriverDto) {
     const existing = await this.driversRepository.findByUserId(userId);
     if (existing) throw new ConflictException(DriverErrors.PROFILE_EXISTS);
+
+    if (typeof this.prisma?.user?.findUnique === 'function') {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          role: true,
+          isBanned: true,
+          deletedAt: true,
+          vendorMemberships: { select: { id: true }, take: 1 },
+          customer: { select: { id: true } },
+        },
+      });
+      if (!user || user.deletedAt || user.isBanned) {
+        throw new ForbiddenException(CommonErrors.FORBIDDEN);
+      }
+      if (user.role && user.role !== Role.CUSTOMER) {
+        throw new ForbiddenException(CommonErrors.FORBIDDEN);
+      }
+      if (
+        Array.isArray(user.vendorMemberships) &&
+        user.vendorMemberships.length > 0
+      ) {
+        throw new ForbiddenException(UserErrors.LAST_OWNER_OF_VENDOR);
+      }
+      if (
+        user.customer?.id &&
+        typeof this.prisma?.order?.count === 'function'
+      ) {
+        const activeOrders = await this.prisma.order.count({
+          where: {
+            customerId: user.customer.id,
+            deletedAt: null,
+            status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
+          },
+        });
+        if (activeOrders > 0) {
+          throw new ConflictException(OrderErrors.MAX_ACTIVE_ORDERS_REACHED);
+        }
+      }
+    }
 
     // Upgrade user role to DRIVER
     await this.driversRepository.updateUserRole(userId, Role.DRIVER);
@@ -229,7 +280,7 @@ export class DriversService {
     const driver = await this.assertDriver(userId);
 
     if (driver.avatar) {
-      await this.storage.delete(driver.avatar);
+      await this.storage.delete(driver.avatar, ['drivers/avatars', 'avatars']);
     }
 
     const avatarUrl = await this.storage.upload(file, 'drivers/avatars');

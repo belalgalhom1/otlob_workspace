@@ -151,6 +151,7 @@ export class OrdersCheckoutService {
         baseUnitPrice: Math.round(item.unitPrice) - optionsTotal,
         totalPrice: Math.round(item.totalPrice),
         specialRequest: item.specialRequest ?? null,
+        offerMessageId: item.offerMessageId ?? null,
         options: itemOptions,
       };
     });
@@ -704,7 +705,27 @@ export class OrdersCheckoutService {
     idempotencyKey?: string,
   ) {
     const clientOrderKey = idempotencyKey?.trim() || null;
-    if (actor.role !== Role.SUPER_ADMIN && actor.role !== Role.ADMIN) {
+    let assignedMemberBranchId: string | null = null;
+
+    if (actor.role === Role.ADMIN) {
+      let adminPerms = actor.permissions;
+      if (
+        adminPerms === undefined &&
+        typeof (this.prisma as any).user?.findUnique === 'function'
+      ) {
+        const adminRow = await (this.prisma as any).user.findUnique({
+          where: { id: actor.sub },
+          select: { permissions: true },
+        });
+        adminPerms = adminRow?.permissions ?? [];
+      }
+      if (
+        !adminPerms?.includes('MANAGE_ORDERS' as any) &&
+        !adminPerms?.includes('MANAGE_VENDORS' as any)
+      ) {
+        throw new ForbiddenException(OrderErrors.NOT_AUTHORIZED_VIEW);
+      }
+    } else if (actor.role !== Role.SUPER_ADMIN) {
       const isVendorMember = await this.prisma.vendorMember.findUnique({
         where: {
           vendorId_userId: { vendorId: dto.vendorId, userId: actor.sub },
@@ -713,11 +734,14 @@ export class OrdersCheckoutService {
       if (
         !isVendorMember ||
         (isVendorMember.role !== 'OWNER' &&
-          isVendorMember.role !== 'STAFF' &&
           isVendorMember.role !== 'MANAGER')
       ) {
         throw new ForbiddenException(OrderErrors.NOT_AUTHORIZED_VENDOR);
       }
+      assignedMemberBranchId =
+        isVendorMember.role === 'OWNER'
+          ? null
+          : (isVendorMember.branchId ?? null);
     }
 
     const customer = await this.prisma.customer.findUnique({
@@ -725,6 +749,9 @@ export class OrdersCheckoutService {
     });
     if (!customer)
       throw new NotFoundException(CustomerErrors.CUSTOMER_NOT_FOUND);
+    if ((customer as { canOrder?: boolean }).canOrder === false) {
+      throw new ForbiddenException(CustomerErrors.CANNOT_ORDER);
+    }
 
     const activeOrderPolicy = await this.validateActiveOrderLimit(customer.id);
 
@@ -732,6 +759,9 @@ export class OrdersCheckoutService {
       where: { id: dto.vendorId },
     });
     if (!vendor) throw new NotFoundException(OrderErrors.NOT_AUTHORIZED_VENDOR);
+    if ((vendor as { deletedAt?: Date | null }).deletedAt || vendor.status !== 'OPEN') {
+      throw new BadRequestException(OrderErrors.VENDOR_NOT_ACCEPTING);
+    }
 
     const hasDeliveryCoords =
       Array.isArray(dto.deliveryLocation) &&
@@ -767,9 +797,20 @@ export class OrdersCheckoutService {
           )
         : null);
 
+    if (
+      assignedMemberBranchId &&
+      branch &&
+      branch.id !== assignedMemberBranchId
+    ) {
+      throw new ForbiddenException(OrderErrors.NOT_ASSIGNED_TO_BRANCH);
+    }
+
     if (!branch) {
       const fallbackBranch = await this.prisma.vendorBranch.findFirst({
-        where: { vendorId: dto.vendorId },
+        where: {
+          vendorId: dto.vendorId,
+          ...(assignedMemberBranchId ? { id: assignedMemberBranchId } : {}),
+        },
         orderBy: [{ isOpen: 'desc' }, { createdAt: 'asc' }],
         select: {
           id: true,
@@ -803,6 +844,48 @@ export class OrdersCheckoutService {
 
     const settings = await this.platformSettings.getSettings();
 
+    let deliveryFee = 0;
+    let goldSurchargeAmount = 0;
+    if (hasDeliveryCoords) {
+      const hasBreakdownMethods =
+        typeof (this.platformSettings as any).calculateCustomerDeliveryBreakdown ===
+          'function' ||
+        typeof (this.platformSettings as any).calculateDeliveryFee === 'function';
+      if (hasBreakdownMethods) {
+        const breakdown = await resolveCustomerDeliveryBreakdown(
+          this.platformSettings,
+          {
+            distanceKm,
+            zoneBaseDeliveryFeeOverride:
+              (zone as { baseDeliveryFeeOverride?: number | null } | null)
+                ?.baseDeliveryFeeOverride ?? null,
+            isStandardOrder: true,
+            settings,
+          },
+        );
+        deliveryFee = breakdown.deliveryFee;
+        goldSurchargeAmount = breakdown.goldSurchargeAmount;
+      } else {
+        const base = Math.max(
+          Number(settings.minDeliveryFee ?? 0),
+          Math.round(
+            Number(
+              (zone as { baseDeliveryFeeOverride?: number | null } | null)
+                ?.baseDeliveryFeeOverride ??
+                settings.baseDeliveryFee ??
+                0,
+            ) +
+              distanceKm * Number(settings.pricePerKm ?? 0),
+          ),
+        );
+        goldSurchargeAmount = Math.max(
+          0,
+          Math.round(Number(settings.goldTierBonusPerOrder ?? 0)),
+        );
+        deliveryFee = base + goldSurchargeAmount;
+      }
+    }
+
     const subtotal = dto.price * (dto.quantity ?? 1);
     const vendorCommission =
       branch.commissionRate != null
@@ -818,7 +901,7 @@ export class OrdersCheckoutService {
       : 0;
     const taxRate = Number(settings.defaultTaxRate) / 100;
     const tax = Math.round((subtotal + serviceFee) * taxRate);
-    const grandTotal = subtotal + serviceFee + tax;
+    const grandTotal = subtotal + deliveryFee + serviceFee + tax;
 
     const orderNumber = await this.ordersRepository.generateOrderNumber();
     const orderData: CreateOrderData = {
@@ -834,7 +917,8 @@ export class OrdersCheckoutService {
       deliveryLng,
       deliveryLat,
       subtotal,
-      deliveryFee: 0,
+      deliveryFee,
+      goldSurchargeAmount,
       driverBonusFee: 0,
       serviceFee,
       tax,

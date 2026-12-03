@@ -49,8 +49,15 @@ describe('Order & Dispatch Clean Architecture Units', () => {
         false,
       );
       expect(await helper.canManageOrders('u2', Role.SUPER_ADMIN)).toBe(true);
-      expect(await helper.canManageOrders('u3', Role.ADMIN)).toBe(true);
       expect(findUnique).not.toHaveBeenCalled();
+
+      findUnique.mockResolvedValueOnce({ permissions: [] });
+      expect(await helper.canManageOrders('u3', Role.ADMIN)).toBe(false);
+
+      findUnique.mockResolvedValueOnce({
+        permissions: [Permission.MANAGE_ORDERS],
+      });
+      expect(await helper.canManageOrders('u3b', Role.ADMIN)).toBe(true);
 
       findUnique.mockResolvedValueOnce({
         permissions: [Permission.MANAGE_ORDERS],

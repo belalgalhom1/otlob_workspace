@@ -682,8 +682,13 @@ export class AuthService {
     return { message: CommonSuccess.OPERATION_SUCCESS };
   }
 
+  private normalizeContact(rawContact: string): string {
+    const trimmed = rawContact.trim();
+    return trimmed.includes('@') ? trimmed.toLowerCase() : trimmed;
+  }
+
   async requestVerification(dto: SendOtpDto) {
-    const contact = dto.contact.trim();
+    const contact = this.normalizeContact(dto.contact);
     const user = await this.prisma.user.findFirst({
       where: {
         OR: [
@@ -697,12 +702,19 @@ export class AuthService {
       return { message: CommonSuccess.OPERATION_SUCCESS };
     }
 
-    await this.otpService.deleteOtp(dto.contact, 'VERIFICATION');
-    const code = await this.otpService.generateOtp(dto.contact, 'VERIFICATION');
+    const canonicalContact = contact.includes('@')
+      ? (user.email?.trim().toLowerCase() ?? contact)
+      : (user.phone?.trim() ?? contact);
+
+    await this.otpService.deleteOtp(canonicalContact, 'VERIFICATION');
+    const code = await this.otpService.generateOtp(
+      canonicalContact,
+      'VERIFICATION',
+    );
 
     this.eventEmitter.emit(
       EVENTS.AUTH_OTP_REQUESTED,
-      new OtpRequestedEvent(dto.contact, code, dto.method, 'VERIFICATION'),
+      new OtpRequestedEvent(canonicalContact, code, dto.method, 'VERIFICATION'),
     );
 
     return { message: CommonSuccess.OPERATION_SUCCESS };
@@ -710,19 +722,16 @@ export class AuthService {
 
   async verifyContact(dto: VerifyOtpDto) {
     const isPasswordReset = dto.purpose === 'PASSWORD_RESET';
+    const contact = this.normalizeContact(dto.contact);
+    const cleanCode = dto.code.trim();
 
     const isValid = isPasswordReset
-      ? await this.otpService.peekOtp(dto.contact, dto.code, 'PASSWORD_RESET')
-      : await this.otpService.validateOtp(
-          dto.contact,
-          dto.code,
-          'VERIFICATION',
-        );
+      ? await this.otpService.peekOtp(contact, cleanCode, 'PASSWORD_RESET')
+      : await this.otpService.validateOtp(contact, cleanCode, 'VERIFICATION');
 
     if (!isValid) throw new BadRequestException(AuthErrors.OTP_INVALID);
 
     if (!isPasswordReset) {
-      const contact = dto.contact.trim();
       const isEmail = contact.includes('@');
       await this.prisma.user.updateMany({
         where: isEmail
@@ -859,7 +868,7 @@ export class AuthService {
   }
 
   async forgotPassword(dto: ForgotPasswordDto) {
-    const contact = dto.contact.trim();
+    const contact = this.normalizeContact(dto.contact);
     const user = await this.prisma.user.findFirst({
       where: {
         OR: [
@@ -873,32 +882,35 @@ export class AuthService {
       return { message: CommonSuccess.OPERATION_SUCCESS };
     }
 
-    const isEmail = dto.contact.includes('@');
+    const isEmail = contact.includes('@');
     const method = isEmail ? 'EMAIL' : ('SMS' as const);
+    const canonicalContact = isEmail
+      ? (user.email?.trim().toLowerCase() ?? contact)
+      : (user.phone?.trim() ?? contact);
 
-    await this.otpService.deleteOtp(dto.contact, 'PASSWORD_RESET');
+    await this.otpService.deleteOtp(canonicalContact, 'PASSWORD_RESET');
     const code = await this.otpService.generateOtp(
-      dto.contact,
+      canonicalContact,
       'PASSWORD_RESET',
     );
 
     this.eventEmitter.emit(
       EVENTS.AUTH_OTP_REQUESTED,
-      new OtpRequestedEvent(dto.contact, code, method, 'PASSWORD_RESET'),
+      new OtpRequestedEvent(canonicalContact, code, method, 'PASSWORD_RESET'),
     );
 
     return { message: CommonSuccess.OPERATION_SUCCESS };
   }
 
   async resetPassword(dto: ResetPasswordDto) {
+    const contact = this.normalizeContact(dto.contact);
     const isValid = await this.otpService.validateOtp(
-      dto.contact,
-      dto.code,
+      contact,
+      dto.code.trim(),
       'PASSWORD_RESET',
     );
     if (!isValid) throw new BadRequestException(AuthErrors.OTP_INVALID);
 
-    const contact = dto.contact.trim();
     const existingUser = await this.prisma.user.findFirst({
       where: {
         OR: [

@@ -230,17 +230,6 @@ export class UpdateProductVariantDto {
   @MaxLength(200)
   nameAr?: string | null;
 
-  @ApiProperty({
-    example: 'https://cdn.example.com/variant.jpg',
-    required: false,
-    nullable: true,
-    type: String,
-  })
-  @IsString()
-  @IsOptional()
-  @MaxLength(1000)
-  imageUrl?: string | null;
-
   @ApiProperty({ example: 'NEW-SKU-123', required: false, nullable: true, type: String })
   @IsString()
   @IsOptional()

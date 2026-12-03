@@ -1,10 +1,20 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
 import { UsersService } from './users.service';
 import { MailListener } from '../../common/listeners/mail.listener';
-import { EVENTS, OtpRequestedEvent } from '../../common/events';
+import {
+  EVENTS,
+  EmailChangedAlertEvent,
+  OtpRequestedEvent,
+} from '../../common/events';
 import {
   AuthErrors,
   UserErrors,
+  ValidationErrors,
 } from '../../common/constants/response.constants';
 
 describe('UsersService verified email-change flow + Google auto-unlink', () => {
@@ -142,34 +152,92 @@ describe('UsersService verified email-change flow + Google auto-unlink', () => {
       ).rejects.toThrow(new BadRequestException(UserErrors.EMAIL_SAME_AS_OLD));
     });
 
-    it('rejects when newEmail is already registered to another user', async () => {
+    it('rejects when currentPassword is missing or wrong for password-bearing accounts', async () => {
       const { service, prisma } = buildService();
+      const passwordHash = await bcrypt.hash('Secret123!', 4);
       prisma.user.findUnique.mockResolvedValue({
         id: 'u1',
         email: 'old@example.com',
-        password: 'hash',
+        password: passwordHash,
+        accounts: [],
+      });
+
+      await expect(
+        service.requestEmailChange('u1', { newEmail: 'next@example.com' }),
+      ).rejects.toThrow(
+        new BadRequestException(ValidationErrors.PASSWORD_REQUIRED),
+      );
+
+      await expect(
+        service.requestEmailChange('u1', {
+          newEmail: 'next@example.com',
+          currentPassword: 'WrongPassword!',
+        }),
+      ).rejects.toThrow(new UnauthorizedException(UserErrors.INVALID_PASSWORD));
+    });
+
+    it('rejects stale sessions for social-only accounts and allows fresh sessions', async () => {
+      const { service, prisma } = buildService();
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'u-social',
+        email: 'social@example.com',
+        password: null,
+        accounts: [{ provider: 'GOOGLE' }],
+      });
+      prisma.user.findFirst.mockResolvedValue(null);
+
+      const staleIat = Math.floor(Date.now() / 1000) - 3600;
+      await expect(
+        service.requestEmailChange(
+          'u-social',
+          { newEmail: 'fresh@example.com' },
+          { sub: 'u-social', sid: 's1', role: 'CUSTOMER' as any, verified: true, iat: staleIat },
+        ),
+      ).rejects.toThrow(new UnauthorizedException(AuthErrors.SESSION_EXPIRED));
+
+      const freshIat = Math.floor(Date.now() / 1000) - 60;
+      const ok = await service.requestEmailChange(
+        'u-social',
+        { newEmail: 'fresh@example.com' },
+        { sub: 'u-social', sid: 's1', role: 'CUSTOMER' as any, verified: true, iat: freshIat },
+      );
+      expect(ok.pendingEmail).toBe('fresh@example.com');
+    });
+
+    it('rejects when newEmail is already registered to another user', async () => {
+      const { service, prisma } = buildService();
+      const passwordHash = await bcrypt.hash('Secret123!', 4);
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'u1',
+        email: 'old@example.com',
+        password: passwordHash,
         accounts: [],
       });
       prisma.user.findFirst.mockResolvedValue({ id: 'u2' });
 
       await expect(
-        service.requestEmailChange('u1', { newEmail: 'taken@example.com' }),
+        service.requestEmailChange('u1', {
+          newEmail: 'taken@example.com',
+          currentPassword: 'Secret123!',
+        }),
       ).rejects.toThrow(new ConflictException(UserErrors.EMAIL_ALREADY_EXISTS));
     });
 
-    it('sends OTP via email without mutating user.email yet and flags willUnlinkGoogle', async () => {
+    it('sends OTP via email without mutating user.email yet, flags willUnlinkGoogle, and allows resend to same pending email', async () => {
       const { service, prisma, redisStore, otpService, eventEmitter } =
         buildService();
+      const passwordHash = await bcrypt.hash('Secret123!', 4);
       prisma.user.findUnique.mockResolvedValue({
         id: 'u1',
         email: 'old@example.com',
-        password: 'hash',
+        password: passwordHash,
         accounts: [{ provider: 'GOOGLE' }],
       });
       prisma.user.findFirst.mockResolvedValue(null);
 
       const res = await service.requestEmailChange('u1', {
         newEmail: '  NewEmail@Example.com ',
+        currentPassword: 'Secret123!',
       });
 
       expect(prisma.user.update).not.toHaveBeenCalled();
@@ -192,6 +260,12 @@ describe('UsersService verified email-change flow + Google auto-unlink', () => {
       expect(res.pendingEmail).toBe('newemail@example.com');
       expect(res.willUnlinkGoogle).toBe(true);
       expect(res.hasPassword).toBe(true);
+
+      // Resending OTP to the same already-authorized pending email works without re-entering currentPassword
+      const resend = await service.requestEmailChange('u1', {
+        newEmail: 'newemail@example.com',
+      });
+      expect(resend.pendingEmail).toBe('newemail@example.com');
     });
   });
 
@@ -261,6 +335,10 @@ describe('UsersService verified email-change flow + Google auto-unlink', () => {
           googleUnlinked: true,
           linkedProviders: ['APPLE'],
         }),
+      );
+      expect(service['eventEmitter']?.emit).toHaveBeenCalledWith(
+        EVENTS.AUTH_EMAIL_CHANGED_ALERT,
+        new EmailChangedAlertEvent('old@example.com', 'new@example.com', true),
       );
     });
   });

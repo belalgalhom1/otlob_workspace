@@ -1,11 +1,21 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+} from '@nestjs/common';
 import { RedisService } from '../../infrastructure/redis/redis.service';
-import { AuthErrors } from 'src/common/constants/response.constants';
+import {
+  AuthErrors,
+  CommonErrors,
+} from 'src/common/constants/response.constants';
 import * as crypto from 'crypto';
 
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 
 export type OtpPurpose = 'VERIFICATION' | 'PASSWORD_RESET' | 'EMAIL_CHANGE';
+
+const HASHED_OTP_PREFIX = 'sha256:';
 
 @Injectable()
 export class OtpService {
@@ -14,17 +24,102 @@ export class OtpService {
     private platformSettings: PlatformSettingsService,
   ) {}
 
+  private normalizeIdentifier(identifier: string): string {
+    return identifier.trim().toLowerCase();
+  }
+
+  private otpKey(purpose: OtpPurpose, normalizedIdentifier: string): string {
+    return `otp:${purpose.toLowerCase()}:${normalizedIdentifier}`;
+  }
+
+  private attemptsKey(
+    purpose: OtpPurpose,
+    normalizedIdentifier: string,
+  ): string {
+    return `otp:attempts:${purpose.toLowerCase()}:${normalizedIdentifier}`;
+  }
+
+  private generationRateKey(
+    purpose: OtpPurpose,
+    normalizedIdentifier: string,
+  ): string {
+    return `otp:gen_rate:${purpose.toLowerCase()}:${normalizedIdentifier}`;
+  }
+
+  private hashOtp(
+    purpose: OtpPurpose,
+    normalizedIdentifier: string,
+    code: string,
+  ): string {
+    const digest = crypto
+      .createHash('sha256')
+      .update(`${purpose.toLowerCase()}:${normalizedIdentifier}:${code}`)
+      .digest('hex');
+    return `${HASHED_OTP_PREFIX}${digest}`;
+  }
+
+  private matchesStoredOtp(
+    storedValue: string | null,
+    candidateCode: string,
+    purpose: OtpPurpose,
+    normalizedIdentifier: string,
+  ): boolean {
+    if (!storedValue || typeof candidateCode !== 'string') {
+      return false;
+    }
+    const cleanCode = candidateCode.trim();
+    if (!cleanCode) return false;
+
+    if (storedValue.startsWith(HASHED_OTP_PREFIX)) {
+      const expected = this.hashOtp(purpose, normalizedIdentifier, cleanCode);
+      const storedBuf = Buffer.from(storedValue, 'utf8');
+      const expectedBuf = Buffer.from(expected, 'utf8');
+      if (storedBuf.length !== expectedBuf.length) return false;
+      return crypto.timingSafeEqual(storedBuf, expectedBuf);
+    }
+
+    if (storedValue.length !== cleanCode.length) {
+      return false;
+    }
+
+    return crypto.timingSafeEqual(
+      Buffer.from(storedValue, 'utf8'),
+      Buffer.from(cleanCode, 'utf8'),
+    );
+  }
+
   async generateOtp(
     identifier: string,
     purpose: OtpPurpose = 'VERIFICATION',
   ): Promise<string> {
+    const normalized = this.normalizeIdentifier(identifier);
     const code = crypto.randomInt(100000, 999999).toString();
-    const key = `otp:${purpose.toLowerCase()}:${identifier}`;
-    const attemptsKey = `otp:attempts:${purpose.toLowerCase()}:${identifier}`;
+    const key = this.otpKey(purpose, normalized);
+    const attemptsKey = this.attemptsKey(purpose, normalized);
+    const rateKey = this.generationRateKey(purpose, normalized);
 
     const settings = await this.platformSettings.getSettings();
+    const ttlSeconds = Number(settings.otpExpirySeconds ?? 900) || 900;
+    const maxGenerations = Math.max(5, Number(settings.maxOtpAttempts ?? 5));
 
-    await this.redis.set(key, code, settings.otpExpirySeconds);
+    if (typeof this.redis.incr === 'function') {
+      const genCount = await this.redis.incr(rateKey);
+      if (genCount === 1 && typeof this.redis.expire === 'function') {
+        await this.redis.expire(rateKey, ttlSeconds);
+      }
+      if (typeof genCount === 'number' && genCount > maxGenerations) {
+        throw new HttpException(
+          CommonErrors.TOO_MANY_REQUESTS,
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    }
+
+    await this.redis.set(
+      key,
+      this.hashOtp(purpose, normalized, code),
+      ttlSeconds,
+    );
     await this.redis.del(attemptsKey);
 
     return code;
@@ -35,8 +130,9 @@ export class OtpService {
     code: string,
     purpose: OtpPurpose = 'VERIFICATION',
   ): Promise<boolean> {
-    const key = `otp:${purpose.toLowerCase()}:${identifier}`;
-    const attemptsKey = `otp:attempts:${purpose.toLowerCase()}:${identifier}`;
+    const normalized = this.normalizeIdentifier(identifier);
+    const key = this.otpKey(purpose, normalized);
+    const attemptsKey = this.attemptsKey(purpose, normalized);
 
     const settings = await this.platformSettings.getSettings();
 
@@ -52,21 +148,7 @@ export class OtpService {
     }
 
     const storedCode = await this.redis.get(key);
-
-    if (
-      !storedCode ||
-      typeof code !== 'string' ||
-      storedCode.length !== code.length
-    ) {
-      return false;
-    }
-
-    const isMatch = crypto.timingSafeEqual(
-      Buffer.from(storedCode),
-      Buffer.from(code),
-    );
-
-    if (!isMatch) {
+    if (!this.matchesStoredOtp(storedCode, code, purpose, normalized)) {
       return false;
     }
 
@@ -80,8 +162,9 @@ export class OtpService {
     code: string,
     purpose: OtpPurpose = 'VERIFICATION',
   ): Promise<boolean> {
-    const key = `otp:${purpose.toLowerCase()}:${identifier}`;
-    const attemptsKey = `otp:attempts:${purpose.toLowerCase()}:${identifier}`;
+    const normalized = this.normalizeIdentifier(identifier);
+    const key = this.otpKey(purpose, normalized);
+    const attemptsKey = this.attemptsKey(purpose, normalized);
 
     const settings = await this.platformSettings.getSettings();
 
@@ -97,33 +180,16 @@ export class OtpService {
     }
 
     const storedCode = await this.redis.get(key);
-
-    if (
-      !storedCode ||
-      typeof code !== 'string' ||
-      storedCode.length !== code.length
-    ) {
-      return false;
-    }
-
-    const isMatch = crypto.timingSafeEqual(
-      Buffer.from(storedCode),
-      Buffer.from(code),
-    );
-
-    if (!isMatch) {
-      return false;
-    }
-
-    return true;
+    return this.matchesStoredOtp(storedCode, code, purpose, normalized);
   }
 
   async deleteOtp(
     identifier: string,
     purpose: OtpPurpose = 'VERIFICATION',
   ): Promise<void> {
-    const key = `otp:${purpose.toLowerCase()}:${identifier}`;
-    const attemptsKey = `otp:attempts:${purpose.toLowerCase()}:${identifier}`;
+    const normalized = this.normalizeIdentifier(identifier);
+    const key = this.otpKey(purpose, normalized);
+    const attemptsKey = this.attemptsKey(purpose, normalized);
     await this.redis.del(key);
     await this.redis.del(attemptsKey);
   }

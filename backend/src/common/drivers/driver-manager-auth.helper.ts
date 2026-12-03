@@ -7,6 +7,7 @@ import {
 
 export interface DriverManagerRecordSummary {
   id: string;
+  zoneId?: string | null;
   walletBalance?: unknown;
   manageAllDrivers: boolean;
 }
@@ -29,7 +30,12 @@ export async function ensureDriverManagerRecord(
 
   let manager = await prisma.driverManager.findUnique({
     where: { userId },
-    select: { id: true, walletBalance: true, manageAllDrivers: true },
+    select: {
+      id: true,
+      zoneId: true,
+      walletBalance: true,
+      manageAllDrivers: true,
+    },
   });
 
   if (
@@ -44,12 +50,43 @@ export async function ensureDriverManagerRecord(
     if (user?.role === Role.DRIVER_MANAGER) {
       manager = await prisma.driverManager.create({
         data: { userId },
-        select: { id: true, walletBalance: true, manageAllDrivers: true },
+        select: {
+          id: true,
+          zoneId: true,
+          walletBalance: true,
+          manageAllDrivers: true,
+        },
       });
     }
   }
 
   return manager ?? null;
+}
+
+export async function assertDriverManagerOwnsZone(
+  prisma: {
+    driverManager?: {
+      findUnique?: (args: any) => Promise<any>;
+      create?: (args: any) => Promise<any>;
+    };
+    user?: {
+      findUnique?: (args: any) => Promise<any>;
+    };
+  },
+  userId: string,
+  targetZoneId: string | null | undefined,
+): Promise<DriverManagerRecordSummary> {
+  const manager = await ensureDriverManagerRecord(prisma, userId);
+  if (!manager) {
+    throw new ForbiddenException(CommonErrors.FORBIDDEN);
+  }
+  if (manager.manageAllDrivers) {
+    return manager;
+  }
+  if (!manager.zoneId || !targetZoneId || manager.zoneId !== targetZoneId) {
+    throw new ForbiddenException(CommonErrors.FORBIDDEN);
+  }
+  return manager;
 }
 
 /**

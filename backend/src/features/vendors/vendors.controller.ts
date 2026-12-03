@@ -64,8 +64,12 @@ export class VendorsController {
   findBySlug(
     @Param('slug') slug: string,
     @Query('branchId') branchId?: string,
+    @CurrentUser() user?: JwtAccessPayload,
   ) {
-    return this.service.findBySlug(slug, branchId);
+    return this.service.findBySlug(slug, branchId, {
+      sanitizePublic: true,
+      actor: user,
+    });
   }
 
   @Public()
@@ -99,8 +103,12 @@ export class VendorsController {
   findOne(
     @Param('vendorId') vendorId: string,
     @Query('branchId') branchId?: string,
+    @CurrentUser() user?: JwtAccessPayload,
   ) {
-    return this.service.findOne(vendorId, branchId);
+    return this.service.findOne(vendorId, branchId, {
+      sanitizePublic: true,
+      actor: user,
+    });
   }
 
   @ApiStandardResponse()
@@ -150,11 +158,12 @@ export class VendorsController {
   updateStatus(
     @Param('vendorId') vendorId: string,
     @Body() dto: UpdateVendorStatusDto,
+    @CurrentUser() user: JwtAccessPayload,
     @CurrentVendorBranch() assignedBranchId?: string | null,
   ) {
     if (assignedBranchId)
       throw new ForbiddenException(VendorErrors.CANNOT_MODIFY_GLOBAL_STATUS);
-    return this.service.updateStatus(vendorId, dto);
+    return this.service.updateStatus(vendorId, dto, user);
   }
 
   @ApiStandardResponse()

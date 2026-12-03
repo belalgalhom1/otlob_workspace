@@ -280,7 +280,9 @@ export class MenuCategoriesService {
     });
 
     if (category.iconUrl) {
-      await this.storage.delete(category.iconUrl).catch(() => undefined);
+      await this.storage
+        .delete(category.iconUrl, 'vendors/categories/icons')
+        .catch(() => undefined);
     }
 
     await this.invalidateVendorCaches(vendorId);

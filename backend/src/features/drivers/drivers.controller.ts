@@ -68,11 +68,12 @@ export class DriversController {
   ) {}
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // SELF-SERVICE  — any authenticated user can register; then DRIVER only
+  // SELF-SERVICE  — CUSTOMER accounts can register; then DRIVER only
   // ═══════════════════════════════════════════════════════════════════════════
 
   @ApiStandardResponse()
   @Post('register')
+  @Roles(Role.CUSTOMER)
   @ApiOperation({
     summary: 'Register as a driver (creates driver profile, upgrades role)',
   })
@@ -579,16 +580,19 @@ export class DriversController {
   @Get('assist/pending')
   @RequirePermissions(Permission.MANAGE_DRIVERS)
   @ApiOperation({ summary: '[Admin] Pending extra-driver assistance requests' })
-  listPendingAssistRequests() {
-    return this.driverAssistService.listPending();
+  listPendingAssistRequests(@CurrentUser() actor: JwtAccessPayload) {
+    return this.driverAssistService.listPending(actor);
   }
 
   @ApiArrayResponse()
   @Get('assist/order/:orderId')
   @RequirePermissions(Permission.MANAGE_DRIVERS)
   @ApiOperation({ summary: '[Admin] Assistance requests for one order' })
-  listAssistRequestsForOrder(@Param('orderId') orderId: string) {
-    return this.driverAssistService.listForOrder(orderId);
+  listAssistRequestsForOrder(
+    @CurrentUser() actor: JwtAccessPayload,
+    @Param('orderId') orderId: string,
+  ) {
+    return this.driverAssistService.listForOrder(orderId, actor);
   }
 
   @ApiStandardResponse()

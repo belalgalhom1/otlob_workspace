@@ -107,6 +107,16 @@ export class RequestEmailChangeDto {
   @IsString()
   @IsEmail()
   newEmail!: string;
+
+  @ApiProperty({
+    example: 'currentpassword123',
+    required: false,
+    description:
+      'Required when the account has a password set (except when resending OTP to the same already-authorized pending email)',
+  })
+  @IsString()
+  @IsOptional()
+  currentPassword?: string;
 }
 
 export class VerifyEmailChangeDto {

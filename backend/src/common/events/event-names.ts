@@ -3,6 +3,7 @@ import { WS_EVENTS } from './ws-events';
 export const EVENTS = {
   // Auth
   AUTH_OTP_REQUESTED: 'auth.otp.requested',
+  AUTH_EMAIL_CHANGED_ALERT: 'auth.email.changed_alert',
 
   // Chat
   CHAT_MESSAGE_SENT: 'chat.message.sent',

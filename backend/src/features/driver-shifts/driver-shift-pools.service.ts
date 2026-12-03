@@ -1,10 +1,20 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
-import { DriverShiftStatus, Prisma } from '@prisma/client';
+import { DriverShiftStatus, Prisma, Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
-import { DriverErrors } from 'src/common/constants/response.constants';
+import {
+  CommonErrors,
+  DriverErrors,
+} from 'src/common/constants/response.constants';
+import {
+  assertDriverManagerOwnsZone,
+  ensureDriverManagerRecord,
+} from 'src/common/drivers/driver-manager-auth.helper';
+import type { JwtAccessPayload } from 'src/common/interfaces/jwt-payload.interface';
 import {
   endOfUtcDateOnly,
   parseUtcDateOnly,
@@ -33,7 +43,16 @@ export class DriverShiftPoolsService {
     }
   }
 
-  async generateShiftPools(dto: GenerateShiftPoolsDto) {
+  async generateShiftPools(
+    dto: GenerateShiftPoolsDto,
+    actor?: JwtAccessPayload,
+  ) {
+    const requestedZoneId =
+      dto.zoneId && dto.zoneId.trim().length > 0 ? dto.zoneId.trim() : null;
+    if (actor?.role === Role.DRIVER_MANAGER) {
+      await assertDriverManagerOwnsZone(this.prisma, actor.sub, requestedZoneId);
+    }
+
     let current = parseUtcDateOnly(dto.startDate);
     const end = parseUtcDateOnly(dto.endDate);
 
@@ -101,7 +120,7 @@ export class DriverShiftPoolsService {
     return { count: created.count };
   }
 
-  async getShiftPools(dto: QueryShiftPoolsDto) {
+  async getShiftPools(dto: QueryShiftPoolsDto, actor?: JwtAccessPayload) {
     const where: Prisma.ShiftPoolWhereInput = {};
     if (dto.date) {
       where.shiftDate = {
@@ -115,6 +134,22 @@ export class DriverShiftPoolsService {
       };
     }
     if (dto.zoneId) where.zoneId = dto.zoneId;
+
+    if (actor?.role === Role.DRIVER_MANAGER) {
+      const manager = await ensureDriverManagerRecord(this.prisma, actor.sub);
+      if (!manager) {
+        throw new ForbiddenException(CommonErrors.FORBIDDEN);
+      }
+      if (!manager.manageAllDrivers) {
+        if (!manager.zoneId) {
+          throw new ForbiddenException(CommonErrors.FORBIDDEN);
+        }
+        if (dto.zoneId && dto.zoneId !== manager.zoneId) {
+          throw new ForbiddenException(CommonErrors.FORBIDDEN);
+        }
+        where.zoneId = manager.zoneId;
+      }
+    }
 
     const page = dto.page;
     const limit = dto.limit;
@@ -175,7 +210,22 @@ export class DriverShiftPoolsService {
     };
   }
 
-  async terminateShiftPool(poolId: string) {
+  async terminateShiftPool(poolId: string, actor?: JwtAccessPayload) {
+    if (typeof this.prisma.shiftPool?.findUnique === 'function') {
+      const pool = await this.prisma.shiftPool.findUnique({
+        where: { id: poolId },
+        select: { id: true, zoneId: true },
+      });
+      if (!pool) {
+        throw new NotFoundException(DriverErrors.SHIFT_POOL_NOT_FOUND);
+      }
+      if (actor?.role === Role.DRIVER_MANAGER) {
+        await assertDriverManagerOwnsZone(this.prisma, actor.sub, pool.zoneId);
+      }
+    } else if (actor?.role === Role.DRIVER_MANAGER) {
+      await assertDriverManagerOwnsZone(this.prisma, actor.sub, null);
+    }
+
     const shifts = await this.prisma.driverShift.findMany({
       where: { shiftPoolId: poolId },
       select: { id: true, status: true },

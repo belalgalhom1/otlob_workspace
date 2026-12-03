@@ -1,8 +1,18 @@
+import 'dart:math';
+
 import 'package:api/api.dart';
 import '../models/quick_reorder_item.dart';
 import '../shared/response_parser.dart';
 
 import 'package:dio/dio.dart';
+
+final _idempotencyRandom = Random.secure();
+
+String _generateFallbackIdempotencyKey(String prefix) {
+  final bytes = List<int>.generate(12, (_) => _idempotencyRandom.nextInt(256));
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${prefix}_${DateTime.now().microsecondsSinceEpoch}_$hex';
+}
 
 class CustomerRetrySearchResult {
   const CustomerRetrySearchResult({
@@ -58,7 +68,7 @@ class CustomerOrderRepository {
 
   Future<dynamic> placeCustomOrder(PlaceCustomOrderDto placeCustomOrderDto,
       {String? idempotencyKey}) async {
-    final key = idempotencyKey ?? 'order_${DateTime.now().microsecondsSinceEpoch}';
+    final key = idempotencyKey ?? _generateFallbackIdempotencyKey('order');
     final response = await _api.ordersControllerPlaceCustomOrder(
       idempotencyKey: key,
       placeCustomOrderDto: placeCustomOrderDto,
@@ -86,7 +96,7 @@ class CustomerOrderRepository {
   }
 
   Future<dynamic> placeOrder(PlaceOrderDto dto, {String? idempotencyKey}) async {
-    final key = idempotencyKey ?? 'order_${DateTime.now().microsecondsSinceEpoch}';
+    final key = idempotencyKey ?? _generateFallbackIdempotencyKey('order');
     final response = await _api.ordersControllerPlaceOrder(
       idempotencyKey: key,
       placeOrderDto: dto,
@@ -126,7 +136,7 @@ class CustomerOrderRepository {
   }
 
   Future<dynamic> placeMultiVendorOrder(PlaceMultiVendorOrderDto dto, {String? idempotencyKey}) async {
-    final key = idempotencyKey ?? 'mvo_${DateTime.now().microsecondsSinceEpoch}';
+    final key = idempotencyKey ?? _generateFallbackIdempotencyKey('mvo');
     final response = await _api.ordersControllerPlaceMultiVendorOrder(
       idempotencyKey: key,
       placeMultiVendorOrderDto: dto,

@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsUUID,
   IsNotEmpty,
   IsEnum,
@@ -415,6 +416,7 @@ export class AdminAssignDriverDto {
 
 export class ConfirmPaymentDto {
   @ApiProperty({ example: true })
+  @IsBoolean()
   @IsNotEmpty()
   received!: boolean;
 }

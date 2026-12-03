@@ -263,7 +263,11 @@ export class OrdersPaymentService {
       null,
     );
 
-    if (received) {
+    if (typeof received !== 'boolean') {
+      throw new BadRequestException(OrderErrors.INVALID_AMOUNT);
+    }
+
+    if (received === true) {
       // Payment is per-ORDER (one charge), so the collector confirming receipt
       // pays for the WHOLE order: the collecting delivery and any sibling
       // delivery still waiting on payment all leave PENDING_PAYMENT together.

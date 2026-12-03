@@ -269,12 +269,32 @@ export class StorageService {
       .replace(/^\/+|\/+$/g, '');
   }
 
-  async delete(fileUrl: string): Promise<number> {
+  async delete(
+    fileUrl: string,
+    expectedFolder?: string | string[],
+  ): Promise<number> {
     try {
       if (!fileUrl) return 0;
 
       const relativePath = this.sanitizeStoragePath(fileUrl);
       if (!relativePath) return 0;
+
+      if (expectedFolder !== undefined) {
+        const folders = (
+          Array.isArray(expectedFolder) ? expectedFolder : [expectedFolder]
+        )
+          .map((f) => this.sanitizeStoragePath(f))
+          .filter(Boolean);
+        if (
+          folders.length > 0 &&
+          !folders.some((prefix) => relativePath.startsWith(`${prefix}/`))
+        ) {
+          this.logger.warn(
+            `Blocked cross-folder delete for "${relativePath}" (expected: ${folders.join(', ')})`,
+          );
+          return 0;
+        }
+      }
 
       const filePath = path.normalize(path.join(this.baseDir, relativePath));
 

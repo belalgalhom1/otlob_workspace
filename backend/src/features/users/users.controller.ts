@@ -116,13 +116,13 @@ export class UsersController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Request an email change — automatically sends a 6-digit verification code to the new email',
+      'Request an email change — verifies password when set and sends a 6-digit verification code to the new email',
   })
   requestEmailChange(
     @CurrentUser() actor: JwtAccessPayload,
     @Body() dto: RequestEmailChangeDto,
   ) {
-    return this.userService.requestEmailChange(actor.sub, dto);
+    return this.userService.requestEmailChange(actor.sub, dto, actor);
   }
 
   @ApiStandardResponse()
@@ -136,7 +136,7 @@ export class UsersController {
     @CurrentUser() actor: JwtAccessPayload,
     @Body() dto: VerifyEmailChangeDto,
   ) {
-    return this.userService.verifyEmailChange(actor.sub, dto);
+    return this.userService.verifyEmailChange(actor.sub, dto, actor.sid);
   }
 
   @ApiStandardResponse()

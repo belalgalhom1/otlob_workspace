@@ -8,6 +8,9 @@ module.exports = {
       watch: false,
       autorestart: true,
       max_memory_restart: '600M',
+      env: {
+        DB_POOL_SIZE: 10,
+      },
     },
     {
       name: 'ws',
@@ -17,6 +20,9 @@ module.exports = {
       watch: false,
       autorestart: true,
       max_memory_restart: '800M',
+      env: {
+        DB_POOL_SIZE: 4,
+      },
     },
     {
       name: 'worker',
@@ -26,6 +32,9 @@ module.exports = {
       watch: false,
       autorestart: true,
       max_memory_restart: '1G',
+      env: {
+        DB_POOL_SIZE: 15,
+      },
     },
   ],
 };

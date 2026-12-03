@@ -27,7 +27,9 @@ import {
 import { VendorMember } from '../../../common/decorators/vendor-member.decorator';
 import { RequirePermissions } from '../../../common/decorators/permissions.decorator';
 import { Public } from '../../../common/decorators/public.decorator';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Permission, VendorMemberRole } from '@prisma/client';
+import type { JwtAccessPayload } from '../../../common/interfaces/jwt-payload.interface';
 import { ApiStandardResponse } from '../../../common/decorators/api-response.decorator';
 
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
@@ -49,8 +51,15 @@ export class ProductsController {
   @ApiStandardResponse()
   @Get()
   @ApiOperation({ summary: 'List all products for a vendor' })
-  findAll(@Param('vendorId') vendorId: string, @Query() dto: QueryProductsDto) {
-    return this.service.findAll(vendorId, dto);
+  findAll(
+    @Param('vendorId') vendorId: string,
+    @Query() dto: QueryProductsDto,
+    @CurrentUser() user?: JwtAccessPayload,
+  ) {
+    return this.service.findAll(vendorId, dto, {
+      publicRequest: true,
+      actor: user,
+    });
   }
 
   @Public()
@@ -62,10 +71,14 @@ export class ProductsController {
     @Param('vendorId') vendorId: string,
     @Param('productId') productId: string,
     @Query('includeInactive') includeInactive?: boolean | string,
+    @CurrentUser() user?: JwtAccessPayload,
   ) {
     const showInactive =
       includeInactive === true || includeInactive === 'true';
-    return this.service.findOne(vendorId, productId, showInactive);
+    return this.service.findOne(vendorId, productId, showInactive, {
+      publicRequest: true,
+      actor: user,
+    });
   }
 
   // ─── Vendor member: any member can read; OWNER/MANAGER can write ──────────

@@ -20,6 +20,8 @@ import {
   CreateVendorBranchDto,
   UpdateVendorBranchDto,
 } from './dto/vendor-branch.dto';
+import { Permission, Role } from '@prisma/client';
+import type { JwtAccessPayload } from '../../../common/interfaces/jwt-payload.interface';
 import {
   VendorBranchErrors,
   ZoneErrors,
@@ -40,7 +42,49 @@ export class VendorBranchesService {
 
   // ─── List all branches of a vendor ────────────────────────────────────────
 
-  async findAll(vendorId: string) {
+  private async canViewInternalBranchFields(
+    vendorId: string,
+    actor?: JwtAccessPayload,
+  ): Promise<boolean> {
+    if (!actor?.sub) return false;
+    if (actor.role === Role.SUPER_ADMIN) return true;
+    if (actor.role === Role.ADMIN) {
+      const perms = actor.permissions ?? [];
+      return (
+        perms.includes(Permission.MANAGE_VENDORS) ||
+        perms.includes(Permission.MANAGE_FINANCE) ||
+        perms.includes(Permission.VIEW_STATISTICS) ||
+        perms.includes(Permission.MANAGE_ORDERS)
+      );
+    }
+    if (
+      actor.role === Role.VENDOR_MEMBER &&
+      typeof this.prisma.vendorMember?.findFirst === 'function'
+    ) {
+      const member = await this.prisma.vendorMember.findFirst({
+        where: { vendorId, userId: actor.sub },
+        select: { id: true },
+      });
+      return Boolean(member);
+    }
+    return false;
+  }
+
+  private stripInternalBranchFields<T extends Record<string, any>>(row: T): T {
+    const {
+      commissionRate: _commissionRate,
+      isContracted: _isContracted,
+      ...safe
+    } = row;
+    void _commissionRate;
+    void _isContracted;
+    return safe as T;
+  }
+
+  async findAll(
+    vendorId: string,
+    options?: { sanitizePublic?: boolean; actor?: JwtAccessPayload },
+  ) {
     await assertVendorExists(this.prisma, vendorId);
 
     // Raw SQL to include the PostGIS location as GeoJSON — same pattern as
@@ -73,12 +117,23 @@ export class VendorBranchesService {
       ORDER BY vb."createdAt" ASC
     `;
 
-    return rows.map((row) => this.enrichBranchScheduleStatus(row));
+    const enriched = rows.map((row) => this.enrichBranchScheduleStatus(row));
+    if (
+      options?.sanitizePublic &&
+      !(await this.canViewInternalBranchFields(vendorId, options.actor))
+    ) {
+      return enriched.map((row) => this.stripInternalBranchFields(row));
+    }
+    return enriched;
   }
 
   // ─── Get single branch ────────────────────────────────────────────────────
 
-  async findOne(vendorId: string, branchId: string) {
+  async findOne(
+    vendorId: string,
+    branchId: string,
+    options?: { sanitizePublic?: boolean; actor?: JwtAccessPayload },
+  ) {
     const rows = await this.prisma.$queryRaw<any[]>`
       SELECT
         vb.id,
@@ -108,7 +163,14 @@ export class VendorBranchesService {
     `;
 
     if (!rows.length) throw new NotFoundException(VendorBranchErrors.NOT_FOUND);
-    return this.enrichBranchScheduleStatus(rows[0]);
+    const enriched = this.enrichBranchScheduleStatus(rows[0]);
+    if (
+      options?.sanitizePublic &&
+      !(await this.canViewInternalBranchFields(vendorId, options.actor))
+    ) {
+      return this.stripInternalBranchFields(enriched);
+    }
+    return enriched;
   }
 
   // ─── Create ───────────────────────────────────────────────────────────────

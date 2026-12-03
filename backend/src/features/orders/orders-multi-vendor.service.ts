@@ -15,8 +15,13 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { CartService } from '../cart/cart.service';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 import { PlaceOrderDto } from './dto/order.dto';
-import { OrdersRepository, OrderItemData } from './orders.repository';
+import {
+  OrdersRepository,
+  OrderItemData,
+  redeemChatOfferMessagesInTx,
+} from './orders.repository';
 import { StockService } from './helpers/stock.service';
+import { runOrderTxWithRetry } from './helpers/order-tx-retry.helper';
 import { OrderActivePolicyHelper } from './helpers/order-active-policy.helper';
 import {
   applyOrderCoinsAndUpfront,
@@ -259,301 +264,315 @@ export class OrdersMultiVendorService {
       ),
     );
 
-    const created = await this.prisma.$transaction(async (tx) => {
-      // Serialize concurrent checkouts for the same customer FIRST so
-      // concurrent duplicate retries with the same clientOrderKey hit the
-      // idempotency fast-path instead of tripping active-order limits.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('order-place:' || ${plan.customerId}::text))`;
+    const placeActorSnapshot = await resolveOrderActorSnapshot(
+      this.prisma,
+      actor.sub,
+      {
+        vendorId: vendorIds.length === 1 ? vendorIds[0] : null,
+      },
+    );
 
-      // Idempotency: the same clientOrderKey can never create a second order.
-      if (clientOrderKey) {
-        const existing = await tx.order.findUnique({
-          where: { clientOrderKey },
-          select: { id: true, orderNumber: true, customerId: true },
-        });
-        if (existing) {
-          if (existing.customerId !== plan.customerId) {
-            throw new ForbiddenException(OrderErrors.NOT_AUTHORIZED_VIEW);
+    const created = await runOrderTxWithRetry(async (attempt) => {
+      const txOrderId = attempt === 1 ? orderId : randomUUID();
+      const txOrderNumber =
+        attempt === 1
+          ? orderNumber
+          : await this.ordersRepository.generateOrderNumber();
+
+      return this.prisma.$transaction(
+        async (tx) => {
+          // Serialize concurrent checkouts for the same customer FIRST so
+          // concurrent duplicate retries with the same clientOrderKey hit the
+          // idempotency fast-path instead of tripping active-order limits.
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('order-place:' || ${plan.customerId}::text))`;
+
+          // Idempotency: the same clientOrderKey can never create a second order.
+          if (clientOrderKey) {
+            const existing = await tx.order.findUnique({
+              where: { clientOrderKey },
+              select: { id: true, orderNumber: true, customerId: true },
+            });
+            if (existing) {
+              if (existing.customerId !== plan.customerId) {
+                throw new ForbiddenException(OrderErrors.NOT_AUTHORIZED_VIEW);
+              }
+              return {
+                id: existing.id,
+                orderNumber: existing.orderNumber,
+                created: false,
+              };
+            }
           }
-          return {
-            id: existing.id,
-            orderNumber: existing.orderNumber,
-            created: false,
-          };
-        }
-      }
 
-      const liveActiveCount = await tx.order.count({
-        where: {
-          customerId: plan.customerId,
-          status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
-        },
-      });
-      if (
-        liveActiveCount > 0 &&
-        liveActiveCount >= activeOrderPolicy.maxActive
-      ) {
-        throw new BadRequestException(OrderErrors.MAX_ACTIVE_ORDERS_REACHED);
-      }
-      if (activeOrderPolicy.requirePriorDelivery && liveActiveCount > 0) {
-        const hasCompletedOrder = await tx.order.findFirst({
-          where: {
-            customerId: plan.customerId,
-            status: OrderStatus.DELIVERED,
-          },
-          select: { id: true },
-        });
-        if (!hasCompletedOrder) {
-          throw new BadRequestException(OrderErrors.MAX_ACTIVE_ORDERS_REACHED);
-        }
-      }
-
-      // Re-validate vendor status inside the transaction (mirrors the
-      // single-vendor path: never trust the estimate-time snapshot).
-      const uniquePortionVendorIds = Array.from(
-        new Set(plan.portions.map((p) => p.vendorId)),
-      );
-      const txVendors = await Promise.all(
-        uniquePortionVendorIds.map((vId) =>
-          tx.vendor.findUnique({
-            where: { id: vId },
-            select: { status: true, deletedAt: true },
-          }),
-        ),
-      );
-      for (const vendor of txVendors) {
-        if (!vendor || vendor.deletedAt || vendor.status !== 'OPEN') {
-          throw new BadRequestException(OrderErrors.VENDOR_NOT_ACCEPTING);
-        }
-      }
-
-      const orderDistanceKm = this.round2(
-        Math.max(0, ...plan.grouping.groups.map((g) => g.farthestToCustomerKm)),
-      );
-
-      await tx.$executeRaw`
-        INSERT INTO orders (
-          id, "orderNumber", "clientOrderKey", type, "customerId",
-          "zoneId", status, "paymentMethod", "paymentStatus",
-          "deliveryAddress", "deliveryLocation",
-          subtotal, "deliveryFee", "goldSurchargeAmount", "driverBonusFee", "serviceFee", tax,
-          discount, "coinsUsed", "coinsEarned", "grandTotal", "upfrontAmount",
-          "specialRequest", "distanceKm", "updatedAt"
-        ) VALUES (
-          ${orderId}, ${orderNumber}, ${clientOrderKey}, 'STANDARD'::"OrderType",
-          ${plan.customerId}, ${plan.zoneId},
-          'PENDING'::"OrderStatus", ${dto.paymentMethod}::"PaymentMethod",
-          ${plan.grandTotal <= 0 ? 'COMPLETED' : 'PENDING'}::"PaymentStatus",
-          ${dto.deliveryAddress},
-          ST_SetSRID(ST_MakePoint(${plan.deliveryLng}, ${plan.deliveryLat}), 4326),
-          ${plan.subtotal}, ${plan.deliveryFee}, ${Math.round(plan.goldSurchargeAmount ?? 0)}, ${plan.driverBonusFee},
-          ${plan.serviceFee}, ${plan.tax}, ${plan.discount},
-          ${plan.coinsUsed}, ${plan.coinsEarned}, ${plan.grandTotal}, ${plan.upfrontAmount},
-          ${dto.specialRequest ?? null}, ${orderDistanceKm}, NOW()
-        )
-        ON CONFLICT ("clientOrderKey") DO NOTHING
-      `;
-
-      if (clientOrderKey) {
-        const inserted = await tx.order.findUnique({
-          where: { clientOrderKey },
-          select: { id: true, orderNumber: true, customerId: true },
-        });
-        if (!inserted || inserted.id !== orderId) {
-          if (inserted && inserted.customerId !== plan.customerId) {
-            throw new ForbiddenException(OrderErrors.NOT_AUTHORIZED_VIEW);
+          const liveActiveCount = await tx.order.count({
+            where: {
+              customerId: plan.customerId,
+              status: {
+                notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED],
+              },
+            },
+          });
+          if (
+            liveActiveCount > 0 &&
+            liveActiveCount >= activeOrderPolicy.maxActive
+          ) {
+            throw new BadRequestException(
+              OrderErrors.MAX_ACTIVE_ORDERS_REACHED,
+            );
           }
-          // A concurrent duplicate won the race: return the row that exists
-          // rather than the id we generated but never inserted.
-          this.logger.log(
-            `Multi-vendor order concurrent idempotent replay: ${inserted?.orderNumber ?? inserted?.id ?? orderId} by user ${actor.sub}`,
+          if (activeOrderPolicy.requirePriorDelivery && liveActiveCount > 0) {
+            const hasCompletedOrder = await tx.order.findFirst({
+              where: {
+                customerId: plan.customerId,
+                status: OrderStatus.DELIVERED,
+              },
+              select: { id: true },
+            });
+            if (!hasCompletedOrder) {
+              throw new BadRequestException(
+                OrderErrors.MAX_ACTIVE_ORDERS_REACHED,
+              );
+            }
+          }
+
+          // Re-validate vendor status inside the transaction (mirrors the
+          // single-vendor path: never trust the estimate-time snapshot).
+          const uniquePortionVendorIds = Array.from(
+            new Set(plan.portions.map((p) => p.vendorId)),
           );
-          return {
-            id: inserted?.id ?? orderId,
-            orderNumber: inserted?.orderNumber ?? orderNumber,
-            created: false,
-          };
-        }
-      }
-
-      // Coins are money: deduct them inside the same transaction as the order
-      // insert and write the SPENT ledger row, exactly like the single-vendor
-      // path. Without this the discount was granted but the balance was never
-      // touched, so coins could be spent repeatedly.
-      if (plan.coinsUsed > 0) {
-        const result = await tx.customer.updateMany({
-          where: {
-            id: plan.customerId,
-            coinBalance: { gte: plan.coinsUsed },
-          },
-          data: { coinBalance: { decrement: plan.coinsUsed } },
-        });
-        if (result.count === 0) {
-          throw new BadRequestException(
-            CustomerErrors.INSUFFICIENT_COIN_BALANCE,
+          const txVendors = await Promise.all(
+            uniquePortionVendorIds.map((vId) =>
+              tx.vendor.findUnique({
+                where: { id: vId },
+                select: { status: true, deletedAt: true },
+              }),
+            ),
           );
-        }
-        const customer = await tx.customer.findUnique({
-          where: { id: plan.customerId },
-          select: { coinBalance: true },
-        });
-        await tx.customerCoinTransaction.create({
-          data: {
-            customerId: plan.customerId,
-            orderId,
-            type: 'SPENT',
-            amount: plan.coinsUsed,
-            balanceAfter: customer!.coinBalance,
-            description: `Used coins for order ${orderNumber}`,
-          },
-        });
-      }
+          for (const vendor of txVendors) {
+            if (!vendor || vendor.deletedAt || vendor.status !== 'OPEN') {
+              throw new BadRequestException(OrderErrors.VENDOR_NOT_ACCEPTING);
+            }
+          }
 
-      // Vendor portions — the independently fulfillable units.
-      const stopKey = (vendorId: string, branchId?: string | null) =>
-        `${vendorId}:${branchId ?? 'default'}`;
-      const fulfillmentIds = new Map<string, string>();
-      const plannedPortions = plan.portions.map((portion) => {
-        const fulfillmentId = randomUUID();
-        fulfillmentIds.set(
-          stopKey(portion.vendorId, portion.vendorBranchId),
-          fulfillmentId,
-        );
-        return { portion, fulfillmentId };
-      });
+          const orderDistanceKm = this.round2(
+            Math.max(
+              0,
+              ...plan.grouping.groups.map((g) => g.farthestToCustomerKm),
+            ),
+          );
 
-      for (const { portion, fulfillmentId } of plannedPortions) {
-        await tx.orderVendorFulfillment.create({
-          data: {
-            id: fulfillmentId,
-            orderId,
-            vendorId: portion.vendorId,
-            vendorBranchId: portion.vendorBranchId,
+          await tx.$executeRaw`
+            INSERT INTO orders (
+              id, "orderNumber", "clientOrderKey", type, "customerId",
+              "zoneId", status, "paymentMethod", "paymentStatus",
+              "deliveryAddress", "deliveryLocation",
+              subtotal, "deliveryFee", "goldSurchargeAmount", "driverBonusFee", "serviceFee", tax,
+              discount, "coinsUsed", "coinsEarned", "grandTotal", "upfrontAmount",
+              "specialRequest", "distanceKm", "updatedAt"
+            ) VALUES (
+              ${txOrderId}, ${txOrderNumber}, ${clientOrderKey}, 'STANDARD'::"OrderType",
+              ${plan.customerId}, ${plan.zoneId},
+              'PENDING'::"OrderStatus", ${dto.paymentMethod}::"PaymentMethod",
+              ${plan.grandTotal <= 0 ? 'COMPLETED' : 'PENDING'}::"PaymentStatus",
+              ${dto.deliveryAddress},
+              ST_SetSRID(ST_MakePoint(${plan.deliveryLng}, ${plan.deliveryLat}), 4326),
+              ${plan.subtotal}, ${plan.deliveryFee}, ${Math.round(plan.goldSurchargeAmount ?? 0)}, ${plan.driverBonusFee},
+              ${plan.serviceFee}, ${plan.tax}, ${plan.discount},
+              ${plan.coinsUsed}, ${plan.coinsEarned}, ${plan.grandTotal}, ${plan.upfrontAmount},
+              ${dto.specialRequest ?? null}, ${orderDistanceKm}, NOW()
+            )
+            ON CONFLICT ("clientOrderKey") DO NOTHING
+          `;
+
+          if (clientOrderKey) {
+            const inserted = await tx.order.findUnique({
+              where: { clientOrderKey },
+              select: { id: true, orderNumber: true, customerId: true },
+            });
+            if (!inserted || inserted.id !== txOrderId) {
+              if (inserted && inserted.customerId !== plan.customerId) {
+                throw new ForbiddenException(OrderErrors.NOT_AUTHORIZED_VIEW);
+              }
+              this.logger.log(
+                `Multi-vendor order concurrent idempotent replay: ${inserted?.orderNumber ?? inserted?.id ?? txOrderId} by user ${actor.sub}`,
+              );
+              return {
+                id: inserted?.id ?? txOrderId,
+                orderNumber: inserted?.orderNumber ?? txOrderNumber,
+                created: false,
+              };
+            }
+          }
+
+          if (plan.coinsUsed > 0) {
+            const result = await tx.customer.updateMany({
+              where: {
+                id: plan.customerId,
+                coinBalance: { gte: plan.coinsUsed },
+              },
+              data: { coinBalance: { decrement: plan.coinsUsed } },
+            });
+            if (result.count === 0) {
+              throw new BadRequestException(
+                CustomerErrors.INSUFFICIENT_COIN_BALANCE,
+              );
+            }
+            const customer = await tx.customer.findUnique({
+              where: { id: plan.customerId },
+              select: { coinBalance: true },
+            });
+            await tx.customerCoinTransaction.create({
+              data: {
+                customerId: plan.customerId,
+                orderId: txOrderId,
+                type: 'SPENT',
+                amount: plan.coinsUsed,
+                balanceAfter: customer!.coinBalance,
+                description: `Used coins for order ${txOrderNumber}`,
+              },
+            });
+          }
+
+          // Acquire sorted stock row locks and redeem chat offers BEFORE
+          // inserting order_items so concurrent checkouts on overlapping
+          // products cannot deadlock (40P01) and fail fast on insufficient stock.
+          const allPlannedItems = plan.portions.flatMap((p) => p.items);
+          await this.stock.decrementForItems(tx, allPlannedItems);
+          await redeemChatOfferMessagesInTx(tx, allPlannedItems, txOrderId);
+
+          // Vendor portions — the independently fulfillable units.
+          const stopKey = (vendorId: string, branchId?: string | null) =>
+            `${vendorId}:${branchId ?? 'default'}`;
+          const fulfillmentIds = new Map<string, string>();
+          const plannedPortions = plan.portions.map((portion) => {
+            const fulfillmentId = randomUUID();
+            fulfillmentIds.set(
+              stopKey(portion.vendorId, portion.vendorBranchId),
+              fulfillmentId,
+            );
+            return { portion, fulfillmentId };
+          });
+
+          for (const { portion, fulfillmentId } of plannedPortions) {
+            await tx.orderVendorFulfillment.create({
+              data: {
+                id: fulfillmentId,
+                orderId: txOrderId,
+                vendorId: portion.vendorId,
+                vendorBranchId: portion.vendorBranchId,
+                status: 'PENDING',
+                subtotal: Math.round(portion.subtotal),
+                commissionRate: portion.commissionRate,
+                isContracted: portion.isContracted,
+              },
+            });
+          }
+
+          for (const { portion, fulfillmentId } of plannedPortions) {
+            const itemRows = portion.items.map((item) => ({
+              ...item,
+              id: randomUUID(),
+            }));
+
+            await tx.orderItem.createMany({
+              data: itemRows.map((item) => ({
+                id: item.id,
+                orderId: txOrderId,
+                fulfillmentId,
+                productId: item.productId,
+                variantId: item.variantId,
+                productName: item.productName,
+                variantName: item.variantName,
+                unitPrice: Math.round(item.unitPrice),
+                quantity: item.quantity,
+                selectedUnit: item.selectedUnit,
+                baseUnitPrice: Math.round(item.baseUnitPrice),
+                totalPrice: Math.round(item.totalPrice),
+                specialRequest: item.specialRequest,
+              })),
+            });
+
+            const options = itemRows.flatMap((item) =>
+              item.options.map((o) => ({
+                id: randomUUID(),
+                orderItemId: item.id,
+                optionId: o.optionId,
+                optionName: o.optionName,
+                groupName: o.groupName,
+                priceAdded: Math.round(o.priceAdded),
+              })),
+            );
+            if (options.length > 0) {
+              await tx.orderItemOption.createMany({ data: options });
+            }
+          }
+
+          // Delivery groups — one per planned route, each with its own fee.
+          const singleVendorId = vendorIds.length === 1 ? vendorIds[0] : null;
+          for (const [groupIndex, group] of plan.grouping.groups.entries()) {
+            const groupId = randomUUID();
+            await tx.orderDeliveryGroup.create({
+              data: {
+                id: groupId,
+                orderId: txOrderId,
+                sequence: group.sequence,
+                status: 'PENDING',
+                distanceKm: this.round2(group.farthestToCustomerKm),
+                deliveryFee: this.feeFor(plan, group.sequence - 1),
+                goldSurchargeAmount:
+                  groupIndex === 0
+                    ? Math.round(plan.goldSurchargeAmount ?? 0)
+                    : 0,
+                isPaymentCollector: groupIndex === 0,
+              },
+            });
+
+            await tx.orderDeliveryGroupItem.createMany({
+              data: group.stops.map((stop, index) => ({
+                deliveryGroupId: groupId,
+                fulfillmentId: fulfillmentIds.get(
+                  stopKey(stop.vendorId, stop.vendorBranchId),
+                )!,
+                sequence: index + 1,
+              })),
+            });
+          }
+
+          await recordOrderStatusEventIdempotent(tx, {
+            orderId: txOrderId,
+            eventKey: `order_created:${txOrderId}`,
             status: 'PENDING',
-            subtotal: Math.round(portion.subtotal),
-            // Capture the rate & contract state now so a later vendor edit cannot
-            // change settlement of an order that is already placed.
-            commissionRate: portion.commissionRate,
-            isContracted: portion.isContracted,
-          },
-        });
-      }
+            createdBy: actor.sub,
+            actor: placeActorSnapshot,
+          });
 
-      // Items carry their owning portion (null keeps legacy rows compatible).
-      for (const { portion, fulfillmentId } of plannedPortions) {
-        // Allocate an id per item up-front so its options can be attached
-        // deterministically (createMany does not preserve/return input order).
-        const itemRows = portion.items.map((item) => ({
-          ...item,
-          id: randomUUID(),
-        }));
+          await this.outbox.record(tx, {
+            aggregateType: 'ORDER',
+            aggregateId: txOrderId,
+            version: 0,
+            eventType: EVENTS.ORDER_CREATED,
+            jobName: EVENT_JOBS.ORDER_CREATED,
+            dedupeKey: `notify:order_created:${txOrderId}`,
+            payload: {
+              orderId: txOrderId,
+              orderNumber: txOrderNumber,
+              customerId: plan.customerId,
+              customerUserId: actor.sub,
+              actorUserId: actor.sub,
+              vendorId: singleVendorId,
+              vendorIds,
+              vendorUserIds,
+              grandTotal: plan.grandTotal,
+              paymentMethod: dto.paymentMethod,
+              orderType: 'STANDARD',
+              revision: 0,
+            },
+          });
 
-        await tx.orderItem.createMany({
-          data: itemRows.map((item) => ({
-            id: item.id,
-            orderId,
-            fulfillmentId,
-            productId: item.productId,
-            variantId: item.variantId,
-            productName: item.productName,
-            variantName: item.variantName,
-            unitPrice: Math.round(item.unitPrice),
-            quantity: item.quantity,
-            selectedUnit: item.selectedUnit,
-            baseUnitPrice: Math.round(item.baseUnitPrice),
-            totalPrice: Math.round(item.totalPrice),
-            specialRequest: item.specialRequest,
-          })),
-        });
-
-        const options = itemRows.flatMap((item) =>
-          item.options.map((o) => ({
-            id: randomUUID(),
-            orderItemId: item.id,
-            optionId: o.optionId,
-            optionName: o.optionName,
-            groupName: o.groupName,
-            priceAdded: Math.round(o.priceAdded),
-          })),
-        );
-        if (options.length > 0) {
-          await tx.orderItemOption.createMany({ data: options });
-        }
-      }
-
-      // Reserved stock must move exactly like the single-vendor path, so a
-      // later per-portion rejection's restoration cannot inflate inventory.
-      await this.stock.decrementForItems(
-        tx,
-        plan.portions.flatMap((p) => p.items),
-      );
-
-      // Delivery groups — one per planned route, each with its own fee.
-      const singleVendorId = vendorIds.length === 1 ? vendorIds[0] : null;
-      for (const [groupIndex, group] of plan.grouping.groups.entries()) {
-        const groupId = randomUUID();
-        await tx.orderDeliveryGroup.create({
-          data: {
-            id: groupId,
-            orderId,
-            sequence: group.sequence,
-            status: 'PENDING',
-            distanceKm: this.round2(group.farthestToCustomerKm),
-            deliveryFee: this.feeFor(plan, group.sequence - 1),
-            goldSurchargeAmount:
-              groupIndex === 0 ? Math.round(plan.goldSurchargeAmount ?? 0) : 0,
-            isPaymentCollector: groupIndex === 0,
-          },
-        });
-
-        await tx.orderDeliveryGroupItem.createMany({
-          data: group.stops.map((stop, index) => ({
-            deliveryGroupId: groupId,
-            fulfillmentId: fulfillmentIds.get(
-              stopKey(stop.vendorId, stop.vendorBranchId),
-            )!,
-            sequence: index + 1,
-          })),
-        });
-      }
-
-      const placeActorSnapshot = await resolveOrderActorSnapshot(
-        this.prisma,
-        actor.sub,
-        { orderId },
-      );
-      await recordOrderStatusEventIdempotent(tx, {
-        orderId,
-        eventKey: `order_created:${orderId}`,
-        status: 'PENDING',
-        createdBy: actor.sub,
-        actor: placeActorSnapshot,
-      });
-
-      await this.outbox.record(tx, {
-        aggregateType: 'ORDER',
-        aggregateId: orderId,
-        version: 0,
-        eventType: EVENTS.ORDER_CREATED,
-        jobName: EVENT_JOBS.ORDER_CREATED,
-        dedupeKey: `notify:order_created:${orderId}`,
-        payload: {
-          orderId,
-          orderNumber,
-          customerId: plan.customerId,
-          customerUserId: actor.sub,
-          actorUserId: actor.sub,
-          vendorId: singleVendorId,
-          vendorIds,
-          vendorUserIds,
-          grandTotal: plan.grandTotal,
-          paymentMethod: dto.paymentMethod,
-          orderType: 'STANDARD',
-          revision: 0,
+          return { id: txOrderId, orderNumber: txOrderNumber, created: true };
         },
-      });
-
-      return { id: orderId, orderNumber, created: true };
+        { maxWait: 10_000, timeout: 15_000 },
+      );
     });
 
     if (created.created) {
@@ -581,10 +600,11 @@ export class OrdersMultiVendorService {
       );
 
       // Carts for all vendors are cleared best-effort after emitting ORDER_CREATED,
-      // matching the single-vendor checkout flow without blocking notifications.
+      // scoped to items updated at or before checkout so fast re-adds are never wiped.
+      const clearedBefore = new Date();
       await Promise.allSettled(
         vendorIds.map((vendorId) =>
-          this.cartService.clearCart(actor.sub, vendorId),
+          this.cartService.clearCart(actor.sub, vendorId, clearedBefore),
         ),
       );
     }
@@ -902,6 +922,7 @@ export class OrdersMultiVendorService {
           ),
         totalPrice: Math.round(i.totalPrice),
         specialRequest: i.specialRequest ?? null,
+        offerMessageId: i.offerMessageId ?? null,
         options: rawOptions.map((o: any) => ({
           optionId: o.id ?? o.optionId,
           optionName: o.name ?? o.optionName,

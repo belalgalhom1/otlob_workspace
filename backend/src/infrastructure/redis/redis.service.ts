@@ -86,22 +86,32 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Non-blocking pattern scan (cursor-based, safe for production). */
+  /** Non-blocking pattern scan (cursor-based, safe for production and Redis Cluster). */
   async scanKeys(pattern: string, count = 100): Promise<string[]> {
-    const found: string[] = [];
-    let cursor = '0';
-    do {
-      const [next, keys] = await this.client.scan(
-        cursor,
-        'MATCH',
-        pattern,
-        'COUNT',
-        count,
-      );
-      found.push(...keys);
-      cursor = next;
-    } while (cursor !== '0');
-    return found;
+    const scanNode = async (node: Redis): Promise<string[]> => {
+      const nodeKeys: string[] = [];
+      let cursor = '0';
+      do {
+        const [next, keys] = await node.scan(
+          cursor,
+          'MATCH',
+          pattern,
+          'COUNT',
+          count,
+        );
+        nodeKeys.push(...keys);
+        cursor = next;
+      } while (cursor !== '0');
+      return nodeKeys;
+    };
+
+    if (this.client instanceof Redis.Cluster) {
+      const masters = this.client.nodes('master');
+      const perNode = await Promise.all(masters.map((n) => scanNode(n)));
+      return Array.from(new Set(perNode.flat()));
+    }
+
+    return scanNode(this.client);
   }
 
   async get(key: string): Promise<string | null> {
@@ -113,9 +123,33 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async del(...keys: string[]): Promise<void> {
+  /**
+   * Strict GET for security-critical revocation and ban checks.
+   * Unlike `get()`, rethrows Redis errors so callers can fall back to the
+   * database or fail closed instead of silently treating an outage as "not revoked".
+   */
+  async getStrict(key: string): Promise<string | null> {
     try {
-      await this.client.del(...keys);
+      return await this.client.get(key);
+    } catch (error) {
+      this.logger.error(
+        `Strict GET failed for key "${key}"`,
+        (error as Error).stack,
+      );
+      throw error;
+    }
+  }
+
+  async del(...keys: string[]): Promise<void> {
+    if (keys.length === 0) return;
+    try {
+      if (keys.length === 1) {
+        await this.client.del(keys[0]);
+      } else {
+        // Delete keys individually so multi-key calls across distinct hash slots
+        // never fail with CROSSSLOT in Redis Cluster deployments.
+        await Promise.all(keys.map((k) => this.client.del(k)));
+      }
     } catch (error) {
       this.logger.error(
         `Failed to DEL keys "${keys.join(', ')}"`,
@@ -178,6 +212,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   async mget(keys: string[]): Promise<Array<string | null>> {
     if (keys.length === 0) return [];
     try {
+      if (this.client instanceof Redis.Cluster && keys.length > 1) {
+        return await Promise.all(keys.map((k) => this.client.get(k)));
+      }
       return await this.client.mget(...keys);
     } catch (error) {
       this.logger.error(
@@ -248,7 +285,12 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   async exists(...keys: string[]): Promise<boolean> {
+    if (keys.length === 0) return false;
     try {
+      if (this.client instanceof Redis.Cluster && keys.length > 1) {
+        const counts = await Promise.all(keys.map((k) => this.client.exists(k)));
+        return counts.some((c) => c > 0);
+      }
       const count = await this.client.exists(...keys);
       return count > 0;
     } catch (error) {

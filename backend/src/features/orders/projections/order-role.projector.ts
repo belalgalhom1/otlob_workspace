@@ -102,10 +102,18 @@ export class OrderRoleProjector {
     // confirms COMPLETED — keep cashToCollect / grandTotal non-zero until then
     // so the driver confirmation dialog displays the actual amount due.
     const orderPaid = order.paymentStatus === 'COMPLETED';
-    const isOrderSettledPrepaid =
-      isPrepaid || (order.paymentMethod === 'MOBILE_WALLET' && orderPaid);
     const grandTotal = Number(order.grandTotal ?? 0);
     const upfrontAmount = Number(order.upfrontAmount ?? 0);
+    const hasPostConfirmWalletDelta =
+      order.paymentMethod === 'MOBILE_WALLET' &&
+      orderPaid &&
+      upfrontAmount > 0 &&
+      grandTotal > upfrontAmount;
+    const isOrderSettledPrepaid =
+      isPrepaid ||
+      (order.paymentMethod === 'MOBILE_WALLET' &&
+        orderPaid &&
+        !hasPostConfirmWalletDelta);
     let projectedUpfrontAmount = upfrontAmount;
     let cashToCollect = isOrderSettledPrepaid
       ? 0

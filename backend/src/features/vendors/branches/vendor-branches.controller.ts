@@ -39,8 +39,11 @@ export class VendorBranchesController {
   @ApiStandardResponse()
   @Get()
   @ApiOperation({ summary: 'List all branches for a vendor' })
-  findAll(@Param('vendorId') vendorId: string) {
-    return this.service.findAll(vendorId);
+  findAll(
+    @Param('vendorId') vendorId: string,
+    @CurrentUser() user?: JwtAccessPayload,
+  ) {
+    return this.service.findAll(vendorId, { sanitizePublic: true, actor: user });
   }
 
   @Public()
@@ -50,8 +53,12 @@ export class VendorBranchesController {
   findOne(
     @Param('vendorId') vendorId: string,
     @Param('branchId') branchId: string,
+    @CurrentUser() user?: JwtAccessPayload,
   ) {
-    return this.service.findOne(vendorId, branchId);
+    return this.service.findOne(vendorId, branchId, {
+      sanitizePublic: true,
+      actor: user,
+    });
   }
 
   // OWNER or MANAGER can create/update/delete branches.

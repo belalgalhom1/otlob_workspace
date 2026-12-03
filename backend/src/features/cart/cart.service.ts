@@ -50,6 +50,7 @@ type CartItemInclude = {
   customName: string | null;
   customPrice: number | null;
   customImageUrl: string | null;
+  optionHash?: string | null;
   product: {
     id?: string;
     basePrice: number;
@@ -167,6 +168,7 @@ export class CartService {
     let customName: string | null = null;
     let customImageUrl: string | null = null;
     let finalProductId: string | null = dto.productId ?? null;
+    let maxOfferQuantity: number | null = null;
 
     if (dto.offerMessageId) {
       const message = await this.prisma.message.findUnique({
@@ -199,10 +201,29 @@ export class CartService {
         throw new ForbiddenException(ChatErrors.NOT_A_PARTICIPANT);
       }
 
-      // Chat metadata is untrusted input: validate shape and ranges before
-      // anything touches the cart. Prices are minor units (Int, >= 0).
-      const meta = message.metadata as Record<string, any>;
+      // Chat metadata is untrusted input: validate shape, freshness, redemption
+      // state, and quantity bounds before anything touches the cart.
+      const meta = (message.metadata ?? {}) as Record<string, any>;
+      if (meta.redeemedOrderId || meta.redeemedAt) {
+        throw new BadRequestException(CartErrors.OFFER_ALREADY_REDEEMED);
+      }
+
+      const OFFER_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+      if (
+        message.createdAt &&
+        Date.now() - new Date(message.createdAt).getTime() > OFFER_MAX_AGE_MS
+      ) {
+        throw new BadRequestException(OrderErrors.INVALID_OFFER_MESSAGE);
+      }
+
       const metaProduct = meta?.product as Record<string, any> | undefined;
+      if (
+        metaProduct?.expiresAt &&
+        new Date(String(metaProduct.expiresAt)).getTime() <= Date.now()
+      ) {
+        throw new BadRequestException(OrderErrors.INVALID_OFFER_MESSAGE);
+      }
+
       const metaPrice = Number(metaProduct?.price);
       const metaName = metaProduct?.name;
       if (
@@ -216,6 +237,18 @@ export class CartService {
       ) {
         throw new BadRequestException(OrderErrors.INVALID_OFFER_MESSAGE);
       }
+
+      const configuredOfferQty = Number(
+        metaProduct.maxQuantity ?? metaProduct.quantity,
+      );
+      maxOfferQuantity =
+        Number.isInteger(configuredOfferQty) && configuredOfferQty >= 1
+          ? Math.min(99, configuredOfferQty)
+          : 1;
+      if ((dto.quantity ?? 1) > maxOfferQuantity) {
+        throw new BadRequestException(CartErrors.OFFER_QUANTITY_EXCEEDED);
+      }
+
       customPrice = metaPrice;
       customName = metaName.trim();
       customImageUrl =
@@ -302,11 +335,14 @@ export class CartService {
       ? [...new Set(dto.optionIds)]
       : undefined;
 
-    const optionHash = uniqueOptionIds?.length
+    const rawOptionHash = uniqueOptionIds?.length
       ? createHash('sha256')
           .update((dto.variantId ?? '') + [...uniqueOptionIds].sort().join(','))
           .digest('hex')
       : null;
+    const optionHash = dto.offerMessageId
+      ? `offer:${dto.offerMessageId}${rawOptionHash ? `:${rawOptionHash}` : ''}`
+      : rawOptionHash;
 
     await this.prisma.$transaction(async (tx) => {
       // Upsert cart
@@ -338,12 +374,19 @@ export class CartService {
             productId: null,
             customName: customName,
             customPrice: customPrice ?? null,
+            ...(optionHash ? { optionHash } : {}),
           },
         });
       }
 
       if (existingItem) {
         const incrementBy = dto.quantity ?? 1;
+        if (
+          maxOfferQuantity !== null &&
+          existingItem.quantity + incrementBy > maxOfferQuantity
+        ) {
+          throw new BadRequestException(CartErrors.OFFER_QUANTITY_EXCEEDED);
+        }
         if (existingItem.quantity + incrementBy > 99) {
           throw new BadRequestException(CartErrors.NOT_ENOUGH_STOCK);
         }
@@ -404,6 +447,14 @@ export class CartService {
                 });
             if (winner) {
               const incrementBy = dto.quantity ?? 1;
+              if (
+                maxOfferQuantity !== null &&
+                winner.quantity + incrementBy > maxOfferQuantity
+              ) {
+                throw new BadRequestException(
+                  CartErrors.OFFER_QUANTITY_EXCEEDED,
+                );
+              }
               if (winner.quantity + incrementBy > 99) {
                 throw new BadRequestException(CartErrors.NOT_ENOUGH_STOCK);
               }
@@ -442,6 +493,38 @@ export class CartService {
       vendorId,
       cartItemId,
     );
+
+    const existingOfferMessageId = this.extractOfferMessageId(
+      cartItem.optionHash,
+    );
+    if (cartItem.customPrice !== null || existingOfferMessageId) {
+      if (dto.optionIds !== undefined || dto.selectedUnit !== undefined) {
+        throw new BadRequestException(CartErrors.INVALID_OPTION);
+      }
+      let allowedOfferQty = 1;
+      if (
+        existingOfferMessageId &&
+        typeof this.prisma.message?.findUnique === 'function'
+      ) {
+        const offerMsg = await this.prisma.message.findUnique({
+          where: { id: existingOfferMessageId },
+          select: { metadata: true, deletedAt: true },
+        });
+        const meta = (offerMsg?.metadata ?? {}) as Record<string, any>;
+        if (!offerMsg || offerMsg.deletedAt || meta.redeemedOrderId || meta.redeemedAt) {
+          throw new BadRequestException(CartErrors.OFFER_ALREADY_REDEEMED);
+        }
+        const cfgQty = Number(
+          meta?.product?.maxQuantity ?? meta?.product?.quantity,
+        );
+        if (Number.isInteger(cfgQty) && cfgQty >= 1) {
+          allowedOfferQty = Math.min(99, cfgQty);
+        }
+      }
+      if (dto.quantity > allowedOfferQty) {
+        throw new BadRequestException(CartErrors.OFFER_QUANTITY_EXCEEDED);
+      }
+    }
 
     // updateItem previously wrote quantity/options/unit with zero validation.
     // Re-resolve the catalog row (vendor-scoped, active-only) and validate
@@ -545,6 +628,9 @@ export class CartService {
         });
 
         if (duplicateItem) {
+          if (duplicateItem.quantity + newQuantity > 99) {
+            throw new BadRequestException(CartErrors.NOT_ENOUGH_STOCK);
+          }
           await tx.cartItem.update({
             where: { id: duplicateItem.id },
             data: {
@@ -631,12 +717,44 @@ export class CartService {
 
   // ─── Clear entire cart ────────────────────────────────────────────────────
 
-  async clearCart(userId: string, vendorId: string) {
+  async clearCart(userId: string, vendorId: string, beforeDate?: Date) {
     const customer = await this.getCustomer(userId);
 
-    await this.prisma.cart.deleteMany({
-      where: { customerId: customer.id, vendorId },
+    if (!beforeDate) {
+      await this.prisma.cart.deleteMany({
+        where: { customerId: customer.id, vendorId },
+      });
+      return { cleared: true };
+    }
+
+    const cart = await this.prisma.cart.findUnique({
+      where: { customerId_vendorId: { customerId: customer.id, vendorId } },
+      select: { id: true },
     });
+    if (!cart) {
+      return { cleared: true };
+    }
+
+    const runCleanup = async (client: any) => {
+      await client.cartItem.deleteMany({
+        where: {
+          cartId: cart.id,
+          updatedAt: { lte: beforeDate },
+        },
+      });
+      const remaining = await client.cartItem.count({
+        where: { cartId: cart.id },
+      });
+      if (remaining === 0) {
+        await client.cart.deleteMany({ where: { id: cart.id } });
+      }
+    };
+
+    if (typeof this.prisma.$transaction === 'function') {
+      await this.prisma.$transaction((tx) => runCleanup(tx));
+    } else {
+      await runCleanup(this.prisma);
+    }
 
     return { cleared: true };
   }
@@ -729,6 +847,33 @@ export class CartService {
         }
       } else if (!item.customName || item.customPrice == null) {
         throw new BadRequestException(CartErrors.PRODUCT_UNAVAILABLE);
+      }
+
+      if (
+        item.offerMessageId &&
+        typeof this.prisma.message?.findUnique === 'function'
+      ) {
+        const offerMsg = await this.prisma.message.findUnique({
+          where: { id: item.offerMessageId },
+          select: { metadata: true, deletedAt: true, createdAt: true },
+        });
+        const meta = (offerMsg?.metadata ?? {}) as Record<string, any>;
+        if (
+          !offerMsg ||
+          offerMsg.deletedAt ||
+          meta.redeemedOrderId ||
+          meta.redeemedAt
+        ) {
+          throw new BadRequestException(CartErrors.OFFER_ALREADY_REDEEMED);
+        }
+        const cfgQty = Number(
+          meta?.product?.maxQuantity ?? meta?.product?.quantity,
+        );
+        const maxQty =
+          Number.isInteger(cfgQty) && cfgQty >= 1 ? Math.min(99, cfgQty) : 1;
+        if (item.quantity > maxQty) {
+          throw new BadRequestException(CartErrors.OFFER_QUANTITY_EXCEEDED);
+        }
       }
       if (item.variantId && !item.variant?.isActive) {
         throw new BadRequestException(CartErrors.VARIANT_UNAVAILABLE);
@@ -1105,13 +1250,17 @@ export class CartService {
         0,
       );
 
-      // OrderItem stores integer prices, so round the strip-divided unit base
-      // price first so totalPrice === unitPrice * quantity stays exact.
-      const unitBasePrice = Math.round(basePrice / stripDivider);
+      // OrderItem stores integer prices. For strip sales, ceil (clamped >= 1)
+      // prevents fractional EGP rounding from undercharging packages or hitting 0 EGP.
+      const unitBasePrice = sellByStrip
+        ? Math.max(1, Math.ceil(basePrice / stripDivider))
+        : Math.round(basePrice);
       const unitPrice = unitBasePrice + optionsTotal;
       const compareUnitPrice =
         originalBasePrice > basePrice
-          ? Math.round(originalBasePrice / stripDivider) + optionsTotal
+          ? (sellByStrip
+              ? Math.max(1, Math.ceil(originalBasePrice / stripDivider))
+              : Math.round(originalBasePrice)) + optionsTotal
           : null;
       const totalPrice = unitPrice * item.quantity;
 
@@ -1164,6 +1313,7 @@ export class CartService {
         customName: item.customName,
         customPrice: item.customPrice,
         customImageUrl: item.customImageUrl,
+        offerMessageId: this.extractOfferMessageId(item.optionHash),
         unitPrice,
         totalPrice,
       };
@@ -1186,6 +1336,12 @@ export class CartService {
       serviceFee,
       itemCount: items.reduce((sum, i) => sum + i.quantity, 0),
     };
+  }
+
+  private extractOfferMessageId(optionHash?: string | null): string | null {
+    if (!optionHash || !optionHash.startsWith('offer:')) return null;
+    const parts = optionHash.split(':');
+    return parts[1]?.trim() || null;
   }
 
   private buildEmptyCart(vendorId: string) {

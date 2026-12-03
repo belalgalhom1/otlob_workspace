@@ -6,9 +6,10 @@ import {
   Logger,
   Optional,
 } from '@nestjs/common';
-import { randomUUID } from 'crypto';
+import { randomInt, randomUUID } from 'crypto';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import {
+  CartErrors,
   OrderErrors,
   CustomerErrors,
 } from '../../common/constants/response.constants';
@@ -27,6 +28,7 @@ import { OutboxService } from '../../infrastructure/outbox/outbox.service';
 import { EVENTS } from '../../common/events/event-names';
 import { DriverWorkloadHelper } from '../../common/orders/driver-workload.helper';
 import { StockService } from './helpers/stock.service';
+import { runOrderTxWithRetry } from './helpers/order-tx-retry.helper';
 import {
   OrderActorSnapshot,
   recordOrderStatusEventIdempotent,
@@ -104,12 +106,68 @@ export interface OrderItemData {
   baseUnitPrice: number;
   totalPrice: number;
   specialRequest: string | null;
+  offerMessageId?: string | null;
   options: Array<{
     optionId: string;
     optionName: string;
     groupName: string | null;
     priceAdded: number;
   }>;
+}
+
+export async function redeemChatOfferMessagesInTx(
+  tx: Prisma.TransactionClient,
+  items: Array<{ offerMessageId?: string | null; quantity?: number }>,
+  orderId: string,
+): Promise<void> {
+  const uniqueIds = Array.from(
+    new Set(
+      items
+        .map((i) => i.offerMessageId?.trim())
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ).sort();
+  if (
+    uniqueIds.length === 0 ||
+    typeof (tx as any).message?.findUnique !== 'function'
+  ) {
+    return;
+  }
+
+  for (const msgId of uniqueIds) {
+    if (typeof tx.$executeRaw === 'function') {
+      await tx.$executeRaw`SELECT id FROM messages WHERE id = ${msgId} FOR UPDATE`;
+    }
+    const msg = await (tx as any).message.findUnique({
+      where: { id: msgId },
+      select: { metadata: true, deletedAt: true },
+    });
+    const meta = (msg?.metadata ?? {}) as Record<string, any>;
+    if (!msg || msg.deletedAt || meta.redeemedOrderId || meta.redeemedAt) {
+      throw new BadRequestException(CartErrors.OFFER_ALREADY_REDEEMED);
+    }
+    const cfgQty = Number(
+      meta?.product?.maxQuantity ?? meta?.product?.quantity,
+    );
+    const maxQty =
+      Number.isInteger(cfgQty) && cfgQty >= 1 ? Math.min(99, cfgQty) : 1;
+    const totalQtyForMsg = items
+      .filter((i) => i.offerMessageId?.trim() === msgId)
+      .reduce((s, i) => s + Number(i.quantity ?? 1), 0);
+    if (totalQtyForMsg > maxQty) {
+      throw new BadRequestException(CartErrors.OFFER_QUANTITY_EXCEEDED);
+    }
+    await (tx as any).message.update({
+      where: { id: msgId },
+      data: {
+        metadata: {
+          ...meta,
+          redeemedOrderId: orderId,
+          redeemedAt: new Date().toISOString(),
+        },
+      },
+    });
+  }
 }
 
 @Injectable()
@@ -194,356 +252,368 @@ export class OrdersRepository {
       throw new BadRequestException(OrderErrors.INVALID_AMOUNT);
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      // Serialize concurrent checkouts for the same customer first so
-      // concurrent idempotent retries with the same clientOrderKey observe the
-      // winning order BEFORE active-order limits are checked.
-      if (data.activeOrderPolicy || data.clientOrderKey) {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('order-place:' || ${data.customerId}::text))`;
-      }
+    // Resolve actor snapshot BEFORE entering the DB transaction so we never
+    // hold a second connection from the Prisma pool while holding row locks.
+    const actorSnapshot = await resolveOrderActorSnapshot(
+      this.prisma,
+      actorUserId,
+      {
+        vendorId: data.vendorId ?? null,
+      },
+    );
 
-      if (data.clientOrderKey) {
-        const existing = await tx.order.findUnique({
-          where: { clientOrderKey: data.clientOrderKey },
-          select: { id: true, orderNumber: true, customerId: true },
-        });
-        if (existing) {
-          if (existing.customerId !== data.customerId) {
-            throw new ForbiddenException(OrderErrors.NOT_AUTHORIZED_VIEW);
+    return runOrderTxWithRetry(async (attempt) => {
+      const effectiveOrderNumber =
+        attempt === 1 ? data.orderNumber : await this.generateOrderNumber();
+
+      return this.prisma.$transaction(
+        async (tx) => {
+          // Serialize concurrent checkouts for the same customer first so
+          // concurrent idempotent retries with the same clientOrderKey observe the
+          // winning order BEFORE active-order limits are checked.
+          if (data.activeOrderPolicy || data.clientOrderKey) {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('order-place:' || ${data.customerId}::text))`;
           }
-          return {
-            id: existing.id,
-            orderNumber: existing.orderNumber,
-            created: false,
+
+          if (data.clientOrderKey) {
+            const existing = await tx.order.findUnique({
+              where: { clientOrderKey: data.clientOrderKey },
+              select: { id: true, orderNumber: true, customerId: true },
+            });
+            if (existing) {
+              if (existing.customerId !== data.customerId) {
+                throw new ForbiddenException(OrderErrors.NOT_AUTHORIZED_VIEW);
+              }
+              return {
+                id: existing.id,
+                orderNumber: existing.orderNumber,
+                created: false,
+              };
+            }
+          }
+
+          if (data.activeOrderPolicy) {
+            const { maxActive, requirePriorDelivery } = data.activeOrderPolicy;
+            const liveActiveCount = await tx.order.count({
+              where: {
+                customerId: data.customerId,
+                status: {
+                  notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED],
+                },
+              },
+            });
+            if (liveActiveCount > 0 && liveActiveCount >= maxActive) {
+              throw new BadRequestException(
+                OrderErrors.MAX_ACTIVE_ORDERS_REACHED,
+              );
+            }
+            if (requirePriorDelivery && liveActiveCount > 0) {
+              const hasCompletedOrder = await tx.order.findFirst({
+                where: {
+                  customerId: data.customerId,
+                  status: OrderStatus.DELIVERED,
+                },
+                select: { id: true },
+              });
+              if (!hasCompletedOrder) {
+                throw new BadRequestException(
+                  OrderErrors.MAX_ACTIVE_ORDERS_REACHED,
+                );
+              }
+            }
+          }
+
+          // Re-validate the vendor inside the same tx: status/contract/commission
+          // can flip between estimate and create (vendor closes, contract
+          // toggles). Failing closed forces the client to re-estimate.
+          let resolvedIsContracted = data.isContracted ?? false;
+          let resolvedCommissionRate = data.commissionRate ?? 0;
+
+          if (data.vendorId) {
+            const liveVendor = await tx.vendor.findUnique({
+              where: { id: data.vendorId },
+              select: {
+                status: true,
+                isContracted: true,
+                commissionRate: true,
+              },
+            });
+            if (!liveVendor || liveVendor.status !== 'OPEN') {
+              throw new BadRequestException(OrderErrors.VENDOR_NOT_ACCEPTING);
+            }
+
+            const liveBranch = data.vendorBranchId
+              ? await tx.vendorBranch.findUnique({
+                  where: { id: data.vendorBranchId },
+                  select: { isContracted: true, commissionRate: true },
+                })
+              : null;
+
+            if (data.isContracted === undefined) {
+              resolvedIsContracted =
+                liveBranch?.isContracted != null
+                  ? liveBranch.isContracted
+                  : liveVendor.isContracted;
+            }
+            if (data.commissionRate === undefined) {
+              if (liveBranch?.commissionRate != null) {
+                resolvedCommissionRate = Number(liveBranch.commissionRate);
+              } else if (liveVendor.commissionRate != null) {
+                resolvedCommissionRate = Number(liveVendor.commissionRate);
+              } else {
+                const settingsRow = await tx.platformSetting.findFirst({
+                  select: { defaultCommissionRate: true },
+                });
+                resolvedCommissionRate = Number(
+                  settingsRow?.defaultCommissionRate ?? 10,
+                );
+              }
+            }
+          }
+
+          // Generate the UUID in-process so the INSERT can return it to the caller
+          // without a second round-trip (the old flow re-read the row via
+          // findFirst just to learn the id the database had generated).
+          const orderId = randomUUID();
+          const initialOrderStatus = data.initialStatus ?? OrderStatus.PENDING;
+          const initialGroupStatus =
+            initialOrderStatus === OrderStatus.LOOKING_FOR_DRIVER
+              ? DeliveryGroupStatus.LOOKING_FOR_DRIVER
+              : DeliveryGroupStatus.PENDING;
+
+          // Raw SQL required for geometry field. ON CONFLICT (clientOrderKey) makes
+          // creation idempotent: a re-submitted Idempotency-Key inserts 0 rows and
+          // the existing order is returned instead of a duplicate.
+          const inserted = await tx.$executeRaw`
+            INSERT INTO orders (
+              id, "orderNumber", "clientOrderKey", type, "customerId", "zoneId",
+              status, "paymentMethod", "paymentStatus",
+              "pickupAddress", "pickupLocation",
+              "deliveryAddress", "deliveryLocation",
+              subtotal, "deliveryFee", "goldSurchargeAmount", "driverBonusFee", "serviceFee", tax, discount, "coinsUsed", "coinsEarned", "grandTotal", "upfrontAmount",
+              "itemDetails", "requestedVehicleType",
+              "specialRequest", "distanceKm", "updatedAt"
+            ) VALUES (
+              ${orderId},
+              ${effectiveOrderNumber},
+              ${data.clientOrderKey ?? null},
+              ${data.type}::"OrderType",
+              ${data.customerId},
+              ${data.zoneId ?? null},
+              ${initialOrderStatus}::"OrderStatus",
+              ${data.paymentMethod}::"PaymentMethod",
+              ${data.grandTotal <= 0 ? Prisma.sql`'COMPLETED'::"PaymentStatus"` : Prisma.sql`'PENDING'::"PaymentStatus"`},
+              ${data.pickupAddress ?? null},
+              ${
+                data.pickupLng != null && data.pickupLat != null
+                  ? Prisma.sql`ST_SetSRID(ST_MakePoint(${data.pickupLng}, ${data.pickupLat}), 4326)`
+                  : Prisma.sql`NULL`
+              },
+              ${data.deliveryAddress},
+              ST_SetSRID(ST_MakePoint(${data.deliveryLng}, ${data.deliveryLat}), 4326),
+              ${Math.round(data.subtotal)},
+              ${Math.round(data.deliveryFee)},
+              ${Math.round(data.goldSurchargeAmount ?? 0)},
+              ${Math.round(data.driverBonusFee)},
+              ${Math.round(data.serviceFee)},
+              ${Math.round(data.tax)},
+              ${Math.round(data.discount ?? 0)},
+              ${Math.round(data.coinsUsed ?? 0)},
+              ${Math.round(data.coinsEarned ?? 0)},
+              ${Math.round(data.grandTotal)},
+              ${Math.round(data.upfrontAmount)},
+              ${data.itemDetails ?? null},
+              ${data.requestedVehicleType ? Prisma.sql`${data.requestedVehicleType}::"VehicleType"` : Prisma.sql`NULL`},
+              ${data.specialRequest ?? null},
+              ${data.distanceKm ?? null},
+              NOW()
+            )
+            ON CONFLICT ("clientOrderKey") DO NOTHING
+          `;
+
+          if (inserted === 0) {
+            const existing = await tx.order.findUnique({
+              where: { clientOrderKey: data.clientOrderKey! },
+              select: { id: true, orderNumber: true, customerId: true },
+            });
+            if (!existing) {
+              throw new BadRequestException(OrderErrors.CONCURRENT_MODIFICATION);
+            }
+            if (existing.customerId !== data.customerId) {
+              throw new ForbiddenException(OrderErrors.NOT_AUTHORIZED_VIEW);
+            }
+            return {
+              id: existing.id,
+              orderNumber: existing.orderNumber,
+              created: false,
+            };
+          }
+
+          const created = {
+            id: orderId,
+            orderNumber: effectiveOrderNumber,
+            created: true,
           };
-        }
-      }
 
-      if (data.activeOrderPolicy) {
-        const { maxActive, requirePriorDelivery } = data.activeOrderPolicy;
-        const liveActiveCount = await tx.order.count({
-          where: {
-            customerId: data.customerId,
-            status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
-          },
-        });
-        if (liveActiveCount > 0 && liveActiveCount >= maxActive) {
-          throw new BadRequestException(OrderErrors.MAX_ACTIVE_ORDERS_REACHED);
-        }
-        if (requirePriorDelivery && liveActiveCount > 0) {
-          const hasCompletedOrder = await tx.order.findFirst({
-            where: {
-              customerId: data.customerId,
-              status: OrderStatus.DELIVERED,
+          if (data.coinsUsed && data.coinsUsed > 0) {
+            const result = await tx.customer.updateMany({
+              where: {
+                id: data.customerId,
+                coinBalance: { gte: data.coinsUsed },
+              },
+              data: { coinBalance: { decrement: data.coinsUsed } },
+            });
+
+            if (result.count === 0) {
+              throw new BadRequestException(
+                CustomerErrors.INSUFFICIENT_COIN_BALANCE,
+              );
+            }
+
+            const customer = await tx.customer.findUnique({
+              where: { id: data.customerId },
+              select: { coinBalance: true },
+            });
+
+            await tx.customerCoinTransaction.create({
+              data: {
+                customerId: data.customerId,
+                orderId: created.id,
+                type: 'SPENT',
+                amount: data.coinsUsed,
+                balanceAfter: customer!.coinBalance,
+                description: `Used coins for order ${effectiveOrderNumber}`,
+              },
+            });
+          }
+
+          // Acquire sorted stock row locks and redeem chat offers BEFORE inserting
+          // child order_items so concurrent checkouts on overlapping products
+          // cannot deadlock (40P01) and fail fast on insufficient stock.
+          await this.stock.decrementForItems(tx, items);
+          await redeemChatOfferMessagesInTx(tx, items, created.id);
+
+          let singleFulfillmentId: string | null = null;
+          if (data.type === 'STANDARD' && data.vendorId) {
+            singleFulfillmentId = randomUUID();
+            await tx.orderVendorFulfillment.create({
+              data: {
+                id: singleFulfillmentId,
+                orderId: created.id,
+                vendorId: data.vendorId,
+                vendorBranchId: data.vendorBranchId ?? null,
+                status: OrderVendorFulfillmentStatus.PENDING,
+                subtotal: Math.round(data.subtotal),
+                commissionRate: resolvedCommissionRate,
+                isContracted: resolvedIsContracted,
+              },
+            });
+          }
+
+          const groupId = randomUUID();
+          await tx.orderDeliveryGroup.create({
+            data: {
+              id: groupId,
+              orderId: created.id,
+              sequence: 1,
+              status: initialGroupStatus,
+              distanceKm: data.distanceKm,
+              deliveryFee: Math.round(data.deliveryFee),
+              goldSurchargeAmount: Math.round(data.goldSurchargeAmount ?? 0),
+              isPaymentCollector: true,
             },
-            select: { id: true },
           });
-          if (!hasCompletedOrder) {
-            throw new BadRequestException(
-              OrderErrors.MAX_ACTIVE_ORDERS_REACHED,
-            );
-          }
-        }
-      }
 
-      // Re-validate the vendor inside the same tx: status/contract/commission
-      // can flip between estimate and create (vendor closes, contract
-      // toggles). Failing closed forces the client to re-estimate.
-      let resolvedIsContracted = data.isContracted ?? false;
-      let resolvedCommissionRate = data.commissionRate ?? 0;
-
-      if (data.vendorId) {
-        const liveVendor = await tx.vendor.findUnique({
-          where: { id: data.vendorId },
-          select: {
-            status: true,
-            isContracted: true,
-            commissionRate: true,
-          },
-        });
-        if (!liveVendor || liveVendor.status !== 'OPEN') {
-          throw new BadRequestException(OrderErrors.VENDOR_NOT_ACCEPTING);
-        }
-
-        const liveBranch = data.vendorBranchId
-          ? await tx.vendorBranch.findUnique({
-              where: { id: data.vendorBranchId },
-              select: { isContracted: true, commissionRate: true },
-            })
-          : null;
-
-        if (data.isContracted === undefined) {
-          resolvedIsContracted =
-            liveBranch?.isContracted != null
-              ? liveBranch.isContracted
-              : liveVendor.isContracted;
-        }
-        if (data.commissionRate === undefined) {
-          if (liveBranch?.commissionRate != null) {
-            resolvedCommissionRate = Number(liveBranch.commissionRate);
-          } else if (liveVendor.commissionRate != null) {
-            resolvedCommissionRate = Number(liveVendor.commissionRate);
-          } else {
-            const settingsRow = await tx.platformSetting.findFirst({
-              select: { defaultCommissionRate: true },
-            });
-            resolvedCommissionRate = Number(
-              settingsRow?.defaultCommissionRate ?? 10,
-            );
-          }
-        }
-      }
-
-      // Generate the UUID in-process so the INSERT can return it to the caller
-      // without a second round-trip (the old flow re-read the row via
-      // findFirst just to learn the id the database had generated).
-      const orderId = randomUUID();
-      const initialOrderStatus = data.initialStatus ?? OrderStatus.PENDING;
-      const initialGroupStatus =
-        initialOrderStatus === OrderStatus.LOOKING_FOR_DRIVER
-          ? DeliveryGroupStatus.LOOKING_FOR_DRIVER
-          : DeliveryGroupStatus.PENDING;
-
-      // Raw SQL required for geometry field. ON CONFLICT (clientOrderKey) makes
-      // creation idempotent: a re-submitted Idempotency-Key inserts 0 rows and
-      // the existing order is returned instead of a duplicate.
-      const inserted = await tx.$executeRaw`
-        INSERT INTO orders (
-          id, "orderNumber", "clientOrderKey", type, "customerId", "zoneId",
-          status, "paymentMethod", "paymentStatus",
-          "pickupAddress", "pickupLocation",
-          "deliveryAddress", "deliveryLocation",
-          subtotal, "deliveryFee", "goldSurchargeAmount", "driverBonusFee", "serviceFee", tax, discount, "coinsUsed", "coinsEarned", "grandTotal", "upfrontAmount",
-          "itemDetails", "requestedVehicleType",
-          "specialRequest", "distanceKm", "updatedAt"
-        ) VALUES (
-          ${orderId},
-          ${data.orderNumber},
-          ${data.clientOrderKey ?? null},
-          ${data.type}::"OrderType",
-          ${data.customerId},
-          ${data.zoneId ?? null},
-          ${initialOrderStatus}::"OrderStatus",
-          ${data.paymentMethod}::"PaymentMethod",
-          ${data.grandTotal <= 0 ? Prisma.sql`'COMPLETED'::"PaymentStatus"` : Prisma.sql`'PENDING'::"PaymentStatus"`},
-          ${data.pickupAddress ?? null},
-          ${
-            data.pickupLng != null && data.pickupLat != null
-              ? Prisma.sql`ST_SetSRID(ST_MakePoint(${data.pickupLng}, ${data.pickupLat}), 4326)`
-              : Prisma.sql`NULL`
-          },
-          ${data.deliveryAddress},
-          ST_SetSRID(ST_MakePoint(${data.deliveryLng}, ${data.deliveryLat}), 4326),
-          ${Math.round(data.subtotal)},
-          ${Math.round(data.deliveryFee)},
-          ${Math.round(data.goldSurchargeAmount ?? 0)},
-          ${Math.round(data.driverBonusFee)},
-          ${Math.round(data.serviceFee)},
-          ${Math.round(data.tax)},
-          ${Math.round(data.discount ?? 0)},
-          ${Math.round(data.coinsUsed ?? 0)},
-          ${Math.round(data.coinsEarned ?? 0)},
-          ${Math.round(data.grandTotal)},
-          ${Math.round(data.upfrontAmount)},
-          ${data.itemDetails ?? null},
-          ${data.requestedVehicleType ? Prisma.sql`${data.requestedVehicleType}::"VehicleType"` : Prisma.sql`NULL`},
-          ${data.specialRequest ?? null},
-          ${data.distanceKm ?? null},
-          NOW()
-        )
-        ON CONFLICT ("clientOrderKey") DO NOTHING
-      `;
-
-      if (inserted === 0) {
-        // The caller re-used an Idempotency-Key that already created an order.
-        // Clashing inserts serialize on the unique arbiter, so by the time this
-        // INSERT resolves the winning row is committed and visible here. We
-        // short-circuit coins/items/events and hand back the existing order.
-        const existing = await tx.order.findUnique({
-          where: { clientOrderKey: data.clientOrderKey! },
-          select: { id: true, orderNumber: true, customerId: true },
-        });
-        if (!existing) {
-          throw new BadRequestException(OrderErrors.CONCURRENT_MODIFICATION);
-        }
-        if (existing.customerId !== data.customerId) {
-          throw new ForbiddenException(OrderErrors.NOT_AUTHORIZED_VIEW);
-        }
-        return {
-          id: existing.id,
-          orderNumber: existing.orderNumber,
-          created: false,
-        };
-      }
-
-      const created = {
-        id: orderId,
-        orderNumber: data.orderNumber,
-        created: true,
-      };
-
-      if (data.coinsUsed && data.coinsUsed > 0) {
-        const result = await tx.customer.updateMany({
-          where: { id: data.customerId, coinBalance: { gte: data.coinsUsed } },
-          data: { coinBalance: { decrement: data.coinsUsed } },
-        });
-
-        if (result.count === 0) {
-          throw new BadRequestException(
-            CustomerErrors.INSUFFICIENT_COIN_BALANCE,
-          );
-        }
-
-        // We need the new balance for the transaction record
-        const customer = await tx.customer.findUnique({
-          where: { id: data.customerId },
-          select: { coinBalance: true },
-        });
-
-        await tx.customerCoinTransaction.create({
-          data: {
-            customerId: data.customerId,
-            orderId: created.id,
-            type: 'SPENT',
-            amount: data.coinsUsed,
-            balanceAfter: customer!.coinBalance,
-            description: `Used coins for order ${data.orderNumber}`,
-          },
-        });
-      }
-
-      let singleFulfillmentId: string | null = null;
-      if (data.type === 'STANDARD' && data.vendorId) {
-        singleFulfillmentId = randomUUID();
-        await tx.orderVendorFulfillment.create({
-          data: {
-            id: singleFulfillmentId,
-            orderId: created.id,
-            vendorId: data.vendorId,
-            vendorBranchId: data.vendorBranchId ?? null,
-            status: OrderVendorFulfillmentStatus.PENDING,
-            subtotal: Math.round(data.subtotal),
-            commissionRate: resolvedCommissionRate,
-            isContracted: resolvedIsContracted,
-          },
-        });
-      }
-
-      const groupId = randomUUID();
-      await tx.orderDeliveryGroup.create({
-        data: {
-          id: groupId,
-          orderId: created.id,
-          sequence: 1,
-          status: initialGroupStatus,
-          distanceKm: data.distanceKm,
-          deliveryFee: Math.round(data.deliveryFee),
-          goldSurchargeAmount: Math.round(data.goldSurchargeAmount ?? 0),
-          isPaymentCollector: true,
-        },
-      });
-
-      if (singleFulfillmentId) {
-        await tx.orderDeliveryGroupItem.create({
-          data: {
-            deliveryGroupId: groupId,
-            fulfillmentId: singleFulfillmentId,
-            sequence: 1,
-          },
-        });
-      }
-
-      const orderItemsData: Prisma.OrderItemCreateManyInput[] = [];
-      const orderItemOptionsData: Prisma.OrderItemOptionCreateManyInput[] = [];
-
-      for (const item of items) {
-        const orderItemId = randomUUID();
-        orderItemsData.push({
-          id: orderItemId,
-          orderId: created.id,
-          fulfillmentId: singleFulfillmentId,
-          productId: item.productId,
-          variantId: item.variantId,
-          productName: item.productName,
-          variantName: item.variantName,
-          unitPrice: item.unitPrice,
-          quantity: item.quantity,
-          selectedUnit: item.selectedUnit,
-          baseUnitPrice: item.baseUnitPrice,
-          totalPrice: item.totalPrice,
-          specialRequest: item.specialRequest,
-        });
-
-        if (item.options.length > 0) {
-          for (const opt of item.options) {
-            orderItemOptionsData.push({
-              orderItemId: orderItemId,
-              optionId: opt.optionId,
-              optionName: opt.optionName,
-              groupName: opt.groupName,
-              priceAdded: opt.priceAdded,
+          if (singleFulfillmentId) {
+            await tx.orderDeliveryGroupItem.create({
+              data: {
+                deliveryGroupId: groupId,
+                fulfillmentId: singleFulfillmentId,
+                sequence: 1,
+              },
             });
           }
-        }
-      }
 
-      if (orderItemsData.length > 0) {
-        await tx.orderItem.createMany({ data: orderItemsData });
-      }
-      if (orderItemOptionsData.length > 0) {
-        await tx.orderItemOption.createMany({ data: orderItemOptionsData });
-      }
+          const orderItemsData: Prisma.OrderItemCreateManyInput[] = [];
+          const orderItemOptionsData: Prisma.OrderItemOptionCreateManyInput[] =
+            [];
 
-      // Aggregate stock decrements by distinct variant/product id. The old loop
-      // issued 2 round-trips (pre-check read + guarded UPDATE) per line item;
-      // with N cart lines that is O(2N) in the hot create-path. Following the
-      // aggregation we only hit the database once per distinct tracked id.
-      // Quantities are normalized to stock units first: strip lines consume
-      // whole packages (ceil), because stock is tracked in packages.
-      await this.stock.decrementForItems(tx, items);
+          for (const item of items) {
+            const orderItemId = randomUUID();
+            orderItemsData.push({
+              id: orderItemId,
+              orderId: created.id,
+              fulfillmentId: singleFulfillmentId,
+              productId: item.productId,
+              variantId: item.variantId,
+              productName: item.productName,
+              variantName: item.variantName,
+              unitPrice: item.unitPrice,
+              quantity: item.quantity,
+              selectedUnit: item.selectedUnit,
+              baseUnitPrice: item.baseUnitPrice,
+              totalPrice: item.totalPrice,
+              specialRequest: item.specialRequest,
+            });
 
-      const actorSnapshot = await resolveOrderActorSnapshot(
-        this.prisma,
-        actorUserId,
-        {
-          orderId: created.id,
+            if (item.options.length > 0) {
+              for (const opt of item.options) {
+                orderItemOptionsData.push({
+                  orderItemId: orderItemId,
+                  optionId: opt.optionId,
+                  optionName: opt.optionName,
+                  groupName: opt.groupName,
+                  priceAdded: opt.priceAdded,
+                });
+              }
+            }
+          }
+
+          if (orderItemsData.length > 0) {
+            await tx.orderItem.createMany({ data: orderItemsData });
+          }
+          if (orderItemOptionsData.length > 0) {
+            await tx.orderItemOption.createMany({ data: orderItemOptionsData });
+          }
+
+          await recordOrderStatusEventIdempotent(tx, {
+            orderId: created.id,
+            eventKey: `order_created:${created.id}`,
+            status: initialOrderStatus,
+            note:
+              initialOrderStatus === OrderStatus.LOOKING_FOR_DRIVER
+                ? 'Searching for a driver'
+                : undefined,
+            createdBy: actorUserId,
+            actor: actorSnapshot,
+          });
+
+          await this.outbox.record(tx, {
+            aggregateType: 'ORDER',
+            aggregateId: created.id,
+            version: 0,
+            eventType: EVENTS.ORDER_CREATED,
+            jobName: EVENT_JOBS.ORDER_CREATED,
+            dedupeKey: `notify:order_created:${created.id}`,
+            payload: {
+              orderId: created.id,
+              orderNumber: created.orderNumber,
+              customerId: data.customerId,
+              customerUserId: data.customerUserId ?? actorUserId,
+              actorUserId,
+              vendorId: data.vendorId ?? null,
+              vendorIds: data.vendorId ? [data.vendorId] : [],
+              grandTotal: data.grandTotal,
+              paymentMethod: data.paymentMethod,
+              orderType: data.type,
+              revision: 0,
+            },
+          });
+
+          return created;
         },
+        { maxWait: 10_000, timeout: 15_000 },
       );
-      await recordOrderStatusEventIdempotent(tx, {
-        orderId: created.id,
-        eventKey: `order_created:${created.id}`,
-        status: initialOrderStatus,
-        note:
-          initialOrderStatus === OrderStatus.LOOKING_FOR_DRIVER
-            ? 'Searching for a driver'
-            : undefined,
-        createdBy: actorUserId,
-        actor: actorSnapshot,
-      });
-
-      await this.outbox.record(tx, {
-        aggregateType: 'ORDER',
-        aggregateId: created.id,
-        version: 0,
-        eventType: EVENTS.ORDER_CREATED,
-        jobName: EVENT_JOBS.ORDER_CREATED,
-        dedupeKey: `notify:order_created:${created.id}`,
-        payload: {
-          orderId: created.id,
-          orderNumber: created.orderNumber,
-          customerId: data.customerId,
-          customerUserId: data.customerUserId ?? actorUserId,
-          actorUserId,
-          vendorId: data.vendorId ?? null,
-          vendorIds: data.vendorId ? [data.vendorId] : [],
-          grandTotal: data.grandTotal,
-          paymentMethod: data.paymentMethod,
-          orderType: data.type,
-          revision: 0,
-        },
-      });
-
-      return created;
     });
   }
 
@@ -1236,7 +1306,7 @@ export class OrdersRepository {
       const assignNote =
         `Driver manually assigned by admin. ${resolvedOrderStatus === OrderStatus.PENDING_PAYMENT ? 'Awaiting mobile wallet payment.' : ''}`.trim();
       const assignActor = await resolveOrderActorSnapshot(
-        this.prisma,
+        tx,
         actorUserId,
         {
           orderId,
@@ -1413,9 +1483,9 @@ export class OrdersRepository {
       this.logger.warn(
         `Failed to use database sequence 'order_number_seq', using fallback: ${e}`,
       );
-      // Fallback: ORD- + last 6 digits of timestamp + 4 random digits
+      // Fallback: ORD- + last 6 digits of timestamp + 6 crypto-random digits
       const timestamp = Date.now().toString().slice(-6);
-      const random = Math.floor(1000 + Math.random() * 9000).toString();
+      const random = randomInt(100000, 999999).toString();
       return `ORD-${timestamp}${random}`;
     }
   }

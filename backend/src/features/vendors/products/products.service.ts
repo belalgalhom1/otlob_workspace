@@ -14,7 +14,13 @@ import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { StorageService } from '../../../infrastructure/storage/storage.service';
 import { VendorCacheService } from '../helpers/vendor-cache.service';
 import { assertVendorExists } from '../helpers/vendor-lookup.helper';
-import { Prisma, ProductBranchAvailabilityMode } from '@prisma/client';
+import {
+  Permission,
+  Prisma,
+  ProductBranchAvailabilityMode,
+  Role,
+} from '@prisma/client';
+import type { JwtAccessPayload } from '../../../common/interfaces/jwt-payload.interface';
 import {
   CreateProductDto,
   UpdateProductDto,
@@ -129,8 +135,44 @@ export class ProductsService implements OnModuleInit {
 
   // ─── List products ────────────────────────────────────────────────────────
 
-  async findAll(vendorId: string, dto: QueryProductsDto) {
+  private async canViewInactiveCatalog(
+    vendorId: string,
+    actor?: JwtAccessPayload,
+  ): Promise<boolean> {
+    if (!actor?.sub) return false;
+    if (actor.role === Role.SUPER_ADMIN) return true;
+    if (actor.role === Role.ADMIN) {
+      const perms = actor.permissions ?? [];
+      return (
+        perms.includes(Permission.MANAGE_VENDORS) ||
+        perms.includes(Permission.MANAGE_PRODUCTS) ||
+        perms.includes(Permission.MANAGE_PROMOTIONS) ||
+        perms.includes(Permission.MANAGE_ORDERS)
+      );
+    }
+    if (
+      actor.role === Role.VENDOR_MEMBER &&
+      typeof this.prisma.vendorMember?.findFirst === 'function'
+    ) {
+      const member = await this.prisma.vendorMember.findFirst({
+        where: { vendorId, userId: actor.sub },
+        select: { id: true },
+      });
+      return Boolean(member);
+    }
+    return false;
+  }
+
+  async findAll(
+    vendorId: string,
+    dto: QueryProductsDto,
+    options?: { publicRequest?: boolean; actor?: JwtAccessPayload },
+  ) {
     await assertVendorExists(this.prisma, vendorId);
+
+    const canSeeInactive = options?.publicRequest
+      ? await this.canViewInactiveCatalog(vendorId, options.actor)
+      : true;
 
     const { page = 1, limit = 20 } = dto;
     const skip = (page - 1) * limit;
@@ -138,7 +180,11 @@ export class ProductsService implements OnModuleInit {
     const where: Prisma.ProductWhereInput = { vendorId, deletedAt: null };
 
     if (dto.categoryId !== undefined) where.categoryId = dto.categoryId;
-    if (dto.isActive !== undefined) where.isActive = dto.isActive;
+    if (!canSeeInactive) {
+      where.isActive = true;
+    } else if (dto.isActive !== undefined) {
+      where.isActive = dto.isActive;
+    }
     if (dto.isFeatured !== undefined) where.isFeatured = dto.isFeatured;
     if (dto.search) {
       where.OR = [
@@ -172,13 +218,17 @@ export class ProductsService implements OnModuleInit {
       ];
     }
 
+    const effectiveIncludeInactive = canSeeInactive
+      ? (dto.includeInactive ?? false)
+      : false;
+
     const [products, total] = await Promise.all([
       this.prisma.product.findMany({
         where,
         orderBy: { createdAt: 'desc' },
         skip,
         take: limit,
-        include: buildProductListInclude(dto.includeInactive ?? false),
+        include: buildProductListInclude(effectiveIncludeInactive),
       }),
       this.prisma.product.count({ where }),
     ]);
@@ -198,10 +248,21 @@ export class ProductsService implements OnModuleInit {
     vendorId: string,
     productId: string,
     includeInactive = false,
+    options?: { publicRequest?: boolean; actor?: JwtAccessPayload },
   ) {
+    const canSeeInactive = options?.publicRequest
+      ? await this.canViewInactiveCatalog(vendorId, options.actor)
+      : true;
+    const effectiveIncludeInactive = canSeeInactive ? includeInactive : false;
+
     const product = await this.prisma.product.findFirst({
-      where: { id: productId, vendorId, deletedAt: null },
-      include: buildProductDetailInclude(includeInactive),
+      where: {
+        id: productId,
+        vendorId,
+        deletedAt: null,
+        ...(!canSeeInactive ? { isActive: true } : {}),
+      },
+      include: buildProductDetailInclude(effectiveIncludeInactive),
     });
 
     if (!product) throw new NotFoundException(ProductErrors.NOT_FOUND);
@@ -227,6 +288,15 @@ export class ProductsService implements OnModuleInit {
     // Validate: simple product needs basePrice
     if (!dto.hasVariants && !dto.basePrice) {
       throw new BadRequestException(ProductErrors.PRICE_REQUIRED);
+    }
+
+    if (
+      dto.sellByStrip &&
+      Number(dto.stripsPerPackage ?? 0) >= 2 &&
+      dto.basePrice != null &&
+      Number(dto.basePrice) < Number(dto.stripsPerPackage)
+    ) {
+      throw new BadRequestException(ProductErrors.STRIP_PRICE_TOO_LOW);
     }
 
     if (dto.categoryId) {
@@ -302,9 +372,30 @@ export class ProductsService implements OnModuleInit {
   async update(vendorId: string, productId: string, dto: UpdateProductDto) {
     const exists = await this.prisma.product.findFirst({
       where: { id: productId, vendorId, deletedAt: null },
-      select: { id: true },
+      select: {
+        id: true,
+        basePrice: true,
+        sellByStrip: true,
+        stripsPerPackage: true,
+      },
     });
     if (!exists) throw new NotFoundException(ProductErrors.NOT_FOUND);
+
+    const nextSellByStrip = dto.sellByStrip ?? exists.sellByStrip ?? false;
+    const nextStripsPerPackage =
+      dto.stripsPerPackage !== undefined
+        ? dto.stripsPerPackage
+        : exists.stripsPerPackage;
+    const nextBasePrice =
+      dto.basePrice !== undefined ? dto.basePrice : exists.basePrice;
+    if (
+      nextSellByStrip &&
+      Number(nextStripsPerPackage ?? 0) >= 2 &&
+      nextBasePrice != null &&
+      Number(nextBasePrice) < Number(nextStripsPerPackage)
+    ) {
+      throw new BadRequestException(ProductErrors.STRIP_PRICE_TOO_LOW);
+    }
 
     if (dto.categoryId !== undefined && dto.categoryId !== null) {
       await this.assertCategoryBelongsToVendor(dto.categoryId, vendorId);
@@ -423,11 +514,13 @@ export class ProductsService implements OnModuleInit {
     });
 
     if (product.imageUrl) {
-      await this.storage.delete(product.imageUrl).catch((err) => {
-        this.logger.warn(
-          `Failed to delete old product image for ${productId}: ${(err as Error).message}`,
-        );
-      });
+      await this.storage
+        .delete(product.imageUrl, 'products/images')
+        .catch((err) => {
+          this.logger.warn(
+            `Failed to delete old product image for ${productId}: ${(err as Error).message}`,
+          );
+        });
     }
 
     this.logger.log(`Image uploaded for product ${productId}: ${imageUrl}`);
@@ -518,11 +611,7 @@ export class ProductsService implements OnModuleInit {
     variantId: string,
     dto: UpdateProductVariantDto,
   ) {
-    const existingVariant = await this.assertVariantBelongsToProduct(
-      variantId,
-      productId,
-      vendorId,
-    );
+    await this.assertVariantBelongsToProduct(variantId, productId, vendorId);
 
     const sku =
       dto.sku !== undefined
@@ -535,10 +624,6 @@ export class ProductsService implements OnModuleInit {
       await this.assertVariantSkuAvailable(sku, variantId);
     }
 
-    const clearImage =
-      dto.imageUrl !== undefined &&
-      (dto.imageUrl === null || dto.imageUrl.trim() === '');
-
     try {
       await this.prisma.productVariant.update({
         where: {
@@ -548,9 +633,6 @@ export class ProductsService implements OnModuleInit {
         data: {
           ...(dto.name !== undefined && { name: dto.name }),
           ...(dto.nameAr !== undefined && { nameAr: dto.nameAr }),
-          ...(clearImage
-            ? { imageUrl: null }
-            : dto.imageUrl !== undefined && { imageUrl: dto.imageUrl }),
           ...(sku !== undefined && { sku }),
           ...(dto.basePrice !== undefined && { basePrice: dto.basePrice }),
           ...(dto.comparePrice !== undefined && {
@@ -572,14 +654,6 @@ export class ProductsService implements OnModuleInit {
         throw new ConflictException(ProductErrors.CONCURRENT_MODIFICATION);
       }
       throw error;
-    }
-
-    if (clearImage && existingVariant.imageUrl) {
-      await this.storage.delete(existingVariant.imageUrl).catch((err) => {
-        this.logger.warn(
-          `Failed to delete cleared variant image for ${variantId}: ${(err as Error).message}`,
-        );
-      });
     }
 
     await this.invalidateVendorCaches(vendorId);
@@ -609,11 +683,13 @@ export class ProductsService implements OnModuleInit {
     });
 
     if (existingVariant.imageUrl) {
-      await this.storage.delete(existingVariant.imageUrl).catch((err) => {
-        this.logger.warn(
-          `Failed to delete old variant image for ${variantId}: ${(err as Error).message}`,
-        );
-      });
+      await this.storage
+        .delete(existingVariant.imageUrl, 'products/variants')
+        .catch((err) => {
+          this.logger.warn(
+            `Failed to delete old variant image for ${variantId}: ${(err as Error).message}`,
+          );
+        });
     }
 
     this.logger.log(
@@ -643,11 +719,13 @@ export class ProductsService implements OnModuleInit {
     });
 
     if (existingVariant.imageUrl) {
-      await this.storage.delete(existingVariant.imageUrl).catch((err) => {
-        this.logger.warn(
-          `Failed to delete removed variant image for ${variantId}: ${(err as Error).message}`,
-        );
-      });
+      await this.storage
+        .delete(existingVariant.imageUrl, 'products/variants')
+        .catch((err) => {
+          this.logger.warn(
+            `Failed to delete removed variant image for ${variantId}: ${(err as Error).message}`,
+          );
+        });
     }
 
     this.logger.log(
@@ -690,11 +768,13 @@ export class ProductsService implements OnModuleInit {
     });
 
     if (existingVariant.imageUrl) {
-      await this.storage.delete(existingVariant.imageUrl).catch((err) => {
-        this.logger.warn(
-          `Failed to delete variant image on delete for ${variantId}: ${(err as Error).message}`,
-        );
-      });
+      await this.storage
+        .delete(existingVariant.imageUrl, 'products/variants')
+        .catch((err) => {
+          this.logger.warn(
+            `Failed to delete variant image on delete for ${variantId}: ${(err as Error).message}`,
+          );
+        });
     }
 
     this.logger.log(`Variant ${variantId} deleted from product ${productId}`);

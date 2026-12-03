@@ -95,7 +95,7 @@ export class OrdersService {
         order: {
           customerId: customer.id,
           status: OrderStatus.DELIVERED,
-          orderType: OrderType.STANDARD,
+          type: OrderType.STANDARD,
         },
       },
       orderBy: { order: { createdAt: 'desc' } },

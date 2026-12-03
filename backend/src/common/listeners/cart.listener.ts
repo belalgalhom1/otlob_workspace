@@ -31,14 +31,19 @@ export class CartListener {
       `Catching ORDER_CREATED event for ${event.orderId}. Clearing customer's cart(s)...`,
     );
 
+    const orderedAt = new Date().toISOString();
     try {
       // The DELETE runs on the worker (EventsProcessor) via the events queue.
       await Promise.all(
         vendorIds.map((vendorId) =>
           this.eventsQueue.add(
             EVENT_JOBS.CLEAR_CART,
-            { customerUserId: event.customerUserId, vendorId },
-            { attempts: 1 },
+            { customerUserId: event.customerUserId, vendorId, orderedAt },
+            {
+              jobId: `clear_cart_${event.orderId}_${vendorId}`,
+              attempts: 3,
+              backoff: { type: 'exponential', delay: 2_000 },
+            },
           ),
         ),
       );

@@ -47,24 +47,33 @@ export class DriverShiftsController {
   @Post('admin/pools')
   @RequirePermissions(Permission.MANAGE_DRIVERS)
   @ApiOperation({ summary: '[Admin] Generate shift pools for a date range' })
-  generateShiftPools(@Body() dto: GenerateShiftPoolsDto) {
-    return this.shiftsService.generateShiftPools(dto);
+  generateShiftPools(
+    @CurrentUser() actor: JwtAccessPayload,
+    @Body() dto: GenerateShiftPoolsDto,
+  ) {
+    return this.shiftsService.generateShiftPools(dto, actor);
   }
 
   @ApiStandardResponse()
   @Get('admin/pools')
   @RequirePermissions(Permission.MANAGE_DRIVERS)
   @ApiOperation({ summary: '[Admin] Get shift pools' })
-  getShiftPools(@Query() dto: QueryShiftPoolsDto) {
-    return this.shiftsService.getShiftPools(dto);
+  getShiftPools(
+    @CurrentUser() actor: JwtAccessPayload,
+    @Query() dto: QueryShiftPoolsDto,
+  ) {
+    return this.shiftsService.getShiftPools(dto, actor);
   }
 
   @ApiStandardResponse()
   @Delete('admin/pools/:poolId')
   @RequirePermissions(Permission.MANAGE_DRIVERS)
   @ApiOperation({ summary: '[Admin] Terminate/Delete a shift pool' })
-  terminateShiftPool(@Param('poolId') poolId: string) {
-    return this.shiftsService.terminateShiftPool(poolId);
+  terminateShiftPool(
+    @CurrentUser() actor: JwtAccessPayload,
+    @Param('poolId') poolId: string,
+  ) {
+    return this.shiftsService.terminateShiftPool(poolId, actor);
   }
 
   @ApiStandardResponse()
@@ -124,8 +133,11 @@ export class DriverShiftsController {
   @Get('admin/pools/:poolId/waitlist')
   @RequirePermissions(Permission.MANAGE_DRIVERS)
   @ApiOperation({ summary: '[Admin] Get a pool waitlist (FIFO order)' })
-  getPoolWaitlist(@Param('poolId') poolId: string) {
-    return this.shiftsService.getPoolWaitlist(poolId);
+  getPoolWaitlist(
+    @CurrentUser() actor: JwtAccessPayload,
+    @Param('poolId') poolId: string,
+  ) {
+    return this.shiftsService.getPoolWaitlist(poolId, actor);
   }
 
   @ApiStandardResponse()

@@ -660,10 +660,13 @@ export class WalletService {
       }
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    let statusChangeEvent: DriverStatusChangedEvent | null = null;
+
+    const txRecord = await this.prisma.$transaction(async (tx) => {
       // Explicit row lock first to serialize concurrent manual adjustments and retries.
       const lockedRows: any = await tx.$queryRaw`
-        SELECT "walletBalance" FROM "drivers" WHERE "id" = ${driverId} FOR UPDATE
+        SELECT "walletBalance", "status", "hasUnpaidCommission", "ordersSinceSettlement", "userId"
+        FROM "drivers" WHERE "id" = ${driverId} FOR UPDATE
       `;
       if (dto.idempotencyKey) {
         const existingInTx = await tx.driverWalletTransaction.findUnique({
@@ -676,18 +679,34 @@ export class WalletService {
         });
         if (existingInTx) {
           return {
-            message: CommonSuccess.RESOURCE_UPDATED,
-            data: existingInTx,
+            earlyReturn: {
+              message: CommonSuccess.RESOURCE_UPDATED,
+              data: existingInTx,
+            },
           };
         }
       }
 
+      const lockedDriverRow = lockedRows?.[0];
+      const settings =
+        typeof tx.platformSetting?.findFirst === 'function'
+          ? await tx.platformSetting.findFirst({
+              select: {
+                maxNegativeDriverBalance: true,
+                driverSettlementOrderThreshold: true,
+              },
+            })
+          : null;
+      const maxNegative = Number(settings?.maxNegativeDriverBalance ?? 500);
+      const rawThreshold = settings?.driverSettlementOrderThreshold ?? 10;
+      const settlementThreshold = Number.isFinite(Number(rawThreshold))
+        ? Math.max(0, Number(rawThreshold))
+        : 10;
+
       if (dto.amount < 0) {
-        const currentBalance = Number(lockedRows?.[0]?.walletBalance ?? 0);
-        const settings = await tx.platformSetting.findFirst({
-          select: { maxNegativeDriverBalance: true },
-        });
-        const maxNegative = Number(settings?.maxNegativeDriverBalance ?? 500);
+        const currentBalance = Number(
+          lockedDriverRow?.walletBalance ?? driver.walletBalance ?? 0,
+        );
         if (currentBalance + dto.amount < -maxNegative) {
           throw new BadRequestException(WalletErrors.NEGATIVE_BALANCE_EXCEEDED);
         }
@@ -699,19 +718,88 @@ export class WalletService {
         select: { walletBalance: true },
       });
 
-      if (dto.amount < 0) {
-        const settings = await tx.platformSetting.findFirst({
-          select: { maxNegativeDriverBalance: true },
-        });
-        const maxNegative = Number(settings?.maxNegativeDriverBalance ?? 500);
-        if (Number(updatedDriver.walletBalance) < -maxNegative) {
-          throw new BadRequestException(WalletErrors.NEGATIVE_BALANCE_EXCEEDED);
+      const newBalance = Number(updatedDriver.walletBalance ?? 0);
+      if (dto.amount < 0 && newBalance < -maxNegative) {
+        throw new BadRequestException(WalletErrors.NEGATIVE_BALANCE_EXCEEDED);
+      }
+
+      const prevHasUnpaid = Boolean(
+        lockedDriverRow?.hasUnpaidCommission ??
+          (driver as { hasUnpaidCommission?: boolean }).hasUnpaidCommission ??
+          false,
+      );
+      const prevOrdersSinceSettlement = Number(
+        lockedDriverRow?.ordersSinceSettlement ??
+          (driver as { ordersSinceSettlement?: number })
+            .ordersSinceSettlement ??
+          0,
+      );
+      const prevStatus = (lockedDriverRow?.status ??
+        (driver as { status?: DriverStatus }).status) as
+        | DriverStatus
+        | undefined;
+      const driverUserId = (lockedDriverRow?.userId ??
+        (driver as { userId?: string }).userId ??
+        '') as string;
+
+      const exceedsMaxNegative = newBalance < -maxNegative;
+      const settlementDue =
+        settlementThreshold > 0 &&
+        prevOrdersSinceSettlement >= settlementThreshold &&
+        newBalance < 0;
+      const nextHasUnpaid =
+        newBalance >= 0
+          ? false
+          : exceedsMaxNegative ||
+            settlementDue ||
+            (prevHasUnpaid && dto.amount <= 0);
+
+      const syncData: Prisma.DriverUpdateInput = {};
+      if (nextHasUnpaid !== prevHasUnpaid) {
+        syncData.hasUnpaidCommission = nextHasUnpaid;
+      }
+      if (newBalance >= 0 && prevOrdersSinceSettlement > 0) {
+        syncData.ordersSinceSettlement = 0;
+      }
+      if (exceedsMaxNegative && prevStatus !== DriverStatus.SUSPENDED) {
+        syncData.status = DriverStatus.SUSPENDED;
+        if (driverUserId && prevStatus) {
+          statusChangeEvent = new DriverStatusChangedEvent(
+            driverId,
+            driverUserId,
+            prevStatus,
+            DriverStatus.SUSPENDED,
+            'MAX_NEGATIVE_BALANCE_EXCEEDED',
+          );
         }
+      } else if (
+        !exceedsMaxNegative &&
+        !nextHasUnpaid &&
+        prevHasUnpaid &&
+        prevStatus === DriverStatus.SUSPENDED
+      ) {
+        syncData.status = DriverStatus.OFFLINE;
+        if (driverUserId) {
+          statusChangeEvent = new DriverStatusChangedEvent(
+            driverId,
+            driverUserId,
+            DriverStatus.SUSPENDED,
+            DriverStatus.OFFLINE,
+            'UNPAID_COMMISSION_SETTLED',
+          );
+        }
+      }
+
+      if (Object.keys(syncData).length > 0) {
+        await tx.driver.update({
+          where: { id: driverId },
+          data: syncData,
+        });
       }
 
       const trimmedNote = (dto.note ?? dto.description)?.trim() || null;
 
-      return tx.driverWalletTransaction.create({
+      const createdTx = await tx.driverWalletTransaction.create({
         data: {
           driverId,
           type: type as WalletTransactionType,
@@ -725,7 +813,18 @@ export class WalletService {
           idempotencyKey: effectiveIdempotencyKey,
         },
       });
+      return { createdTx };
     });
+
+    if ('earlyReturn' in txRecord && txRecord.earlyReturn) {
+      return txRecord.earlyReturn;
+    }
+
+    if (statusChangeEvent) {
+      this.eventEmitter?.emit?.(EVENTS.DRIVER_STATUS_CHANGED, statusChangeEvent);
+    }
+
+    return txRecord.createdTx;
   }
 
   // ─── Transaction History ──────────────────────────────────────────────────

@@ -1,5 +1,16 @@
+import 'dart:math';
+
 import 'package:api/api.dart';
 import '../shared/response_parser.dart';
+
+final _adminIdempotencyRandom = Random.secure();
+
+String _generateAdminIdempotencyKey() {
+  final bytes =
+      List<int>.generate(12, (_) => _adminIdempotencyRandom.nextInt(256));
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return 'admin_${DateTime.now().microsecondsSinceEpoch}_$hex';
+}
 
 class AdminOrdersRepository {
   final OrdersApi _api;
@@ -12,7 +23,7 @@ class AdminOrdersRepository {
 
   Future<dynamic> ordersAdminPlaceDirectOrder(
       {required PlaceDirectOrderDto placeDirectOrderDto, String? idempotencyKey}) async {
-    final key = idempotencyKey ?? 'admin_${DateTime.now().microsecondsSinceEpoch}';
+    final key = idempotencyKey ?? _generateAdminIdempotencyKey();
     final response = await _api.ordersControllerAdminPlaceDirectOrder(
       idempotencyKey: key,
       placeDirectOrderDto: placeDirectOrderDto,

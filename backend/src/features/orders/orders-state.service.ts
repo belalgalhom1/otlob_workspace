@@ -245,13 +245,19 @@ export class OrdersStateService {
         if (!isMember && canManage && !dto.fulfillmentId) {
           return this.cancelOrder(actor, orderId, dto.note?.trim() || '');
         }
-        for (const f of targetFulfillments) {
-          if (f.status !== 'REJECTED' && f.status !== 'CANCELLED') {
-            await this.vendorDecisionService.reject(actor, f.id, {
-              code: 'VENDOR_CANCELLED',
-              reason: dto.note?.trim() || 'Cancelled by vendor',
-            });
-          }
+        const cancellableFulfillments = targetFulfillments.filter(
+          (f) => f.status !== 'REJECTED' && f.status !== 'CANCELLED',
+        );
+        if (cancellableFulfillments.length === 0) {
+          throw new BadRequestException(
+            OrderErrors.FULFILLMENT_ALREADY_DECIDED,
+          );
+        }
+        for (const f of cancellableFulfillments) {
+          await this.vendorDecisionService.reject(actor, f.id, {
+            code: 'VENDOR_CANCELLED',
+            reason: dto.note?.trim() || 'Cancelled by vendor',
+          });
         }
         return this.ordersRepository.findById(orderId);
       }

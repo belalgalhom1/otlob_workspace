@@ -7,12 +7,19 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   DriverShiftStatus,
+  Role,
   SwapRequestStatus,
 } from '@prisma/client';
 import { DriverErrors } from 'src/common/constants/response.constants';
-import { SHIFT_WARNING_WINDOW_MS } from 'src/common/drivers/driver-shift.helper';
+import { assertDriverManagerOwnsZone } from 'src/common/drivers/driver-manager-auth.helper';
+import {
+  assertDriverEligibleForShiftBooking,
+  isDriverEligibleForShiftBooking,
+  SHIFT_WARNING_WINDOW_MS,
+} from 'src/common/drivers/driver-shift.helper';
 import { ShiftSpotAvailableEvent } from 'src/common/events';
 import { EVENTS } from 'src/common/events/event-names';
+import type { JwtAccessPayload } from 'src/common/interfaces/jwt-payload.interface';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 
@@ -38,6 +45,7 @@ export class DriverShiftSwapWaitlistService {
 
     const driver = await this.prisma.driver.findUnique({ where: { userId } });
     if (!driver) throw new NotFoundException(DriverErrors.PROFILE_NOT_FOUND);
+    assertDriverEligibleForShiftBooking(driver);
     const driverId = driver.id;
 
     const shift = await this.prisma.driverShift.findUnique({
@@ -93,6 +101,7 @@ export class DriverShiftSwapWaitlistService {
 
     const me = await this.prisma.driver.findUnique({ where: { userId } });
     if (!me) throw new NotFoundException(DriverErrors.PROFILE_NOT_FOUND);
+    assertDriverEligibleForShiftBooking(me);
     const driverId = me.id;
 
     return this.prisma.shiftSwapRequest.findMany({
@@ -129,6 +138,7 @@ export class DriverShiftSwapWaitlistService {
 
     const me = await this.prisma.driver.findUnique({ where: { userId } });
     if (!me) throw new NotFoundException(DriverErrors.PROFILE_NOT_FOUND);
+    assertDriverEligibleForShiftBooking(me);
     const driverId = me.id;
 
     return this.prisma.$transaction(async (tx) => {
@@ -205,6 +215,7 @@ export class DriverShiftSwapWaitlistService {
 
     const driver = await this.prisma.driver.findUnique({ where: { userId } });
     if (!driver) throw new NotFoundException(DriverErrors.PROFILE_NOT_FOUND);
+    assertDriverEligibleForShiftBooking(driver);
 
     const pool = await this.prisma.shiftPool.findUnique({
       where: { id: poolId },
@@ -251,11 +262,14 @@ export class DriverShiftSwapWaitlistService {
     return { success: true };
   }
 
-  async getPoolWaitlist(poolId: string) {
+  async getPoolWaitlist(poolId: string, actor?: JwtAccessPayload) {
     const pool = await this.prisma.shiftPool.findUnique({
       where: { id: poolId },
     });
     if (!pool) throw new NotFoundException(DriverErrors.SHIFT_POOL_NOT_FOUND);
+    if (actor?.role === Role.DRIVER_MANAGER) {
+      await assertDriverManagerOwnsZone(this.prisma, actor.sub, pool.zoneId);
+    }
 
     const entries = await this.prisma.shiftPoolWaitlist.findMany({
       where: { shiftPoolId: poolId },
@@ -311,7 +325,18 @@ export class DriverShiftSwapWaitlistService {
         const entries = await tx.shiftPoolWaitlist.findMany({
           where: { shiftPoolId: poolId },
           orderBy: { createdAt: 'asc' },
-          include: { driver: { select: { id: true, userId: true } } },
+          include: {
+            driver: {
+              select: {
+                id: true,
+                userId: true,
+                status: true,
+                isApproved: true,
+                hasUnpaidCommission: true,
+                deletedAt: true,
+              },
+            },
+          },
         });
         if (entries.length === 0) return [];
 
@@ -341,6 +366,13 @@ export class DriverShiftSwapWaitlistService {
 
         for (const entry of entries) {
           if (promoted.length >= availableSeats) break;
+
+          if (!isDriverEligibleForShiftBooking(entry.driver)) {
+            if (entry.driver?.deletedAt != null) {
+              await tx.shiftPoolWaitlist.delete({ where: { id: entry.id } });
+            }
+            continue;
+          }
 
           let alreadyBooked = false;
           let overlapping = false;

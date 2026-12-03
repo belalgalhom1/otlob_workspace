@@ -208,6 +208,7 @@ export const VendorErrors = {
   CANNOT_MODIFY_GLOBAL_STATUS: 'vendor.error.cannot_modify_global_status',
   CANNOT_MODIFY_GLOBAL_LOGO: 'vendor.error.cannot_modify_global_logo',
   CANNOT_MODIFY_GLOBAL_COVER: 'vendor.error.cannot_modify_global_cover',
+  VENDOR_SUSPENDED: 'vendor.error.suspended',
 };
 
 export const VendorMemberErrors = {
@@ -254,6 +255,7 @@ export const ProductErrors = {
   BRANCH_NOT_IN_VENDOR: 'product.error.branch_not_in_vendor',
   BRANCH_AVAILABILITY_INVALID: 'product.error.branch_availability_invalid',
   INVALID_OPTION_GROUP_RANGE: 'product.error.invalid_option_group_range',
+  STRIP_PRICE_TOO_LOW: 'product.error.strip_price_too_low',
 };
 
 export const DriverErrors = {
@@ -424,6 +426,8 @@ export const CartErrors = {
   VARIANT_UNAVAILABLE: 'cart.error.variant_unavailable',
   REQUIRED_OPTION_MISSING: 'cart.error.required_option_missing',
   TOO_MANY_OPTIONS: 'cart.error.too_many_options',
+  OFFER_ALREADY_REDEEMED: 'cart.error.offer_already_redeemed',
+  OFFER_QUANTITY_EXCEEDED: 'cart.error.offer_quantity_exceeded',
 };
 
 export const PromotionErrors = {

@@ -9,3 +9,11 @@ export class OtpRequestedEvent {
       | 'EMAIL_CHANGE' = 'VERIFICATION',
   ) {}
 }
+
+export class EmailChangedAlertEvent {
+  constructor(
+    public readonly previousEmail: string,
+    public readonly newEmail: string,
+    public readonly googleUnlinked: boolean = false,
+  ) {}
+}

@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  ForbiddenException,
   Logger,
   Inject,
   Optional,
@@ -21,10 +22,18 @@ import {
   UpdateVendorStatusDto,
   QueryVendorsDto,
 } from './dto/vendor.dto';
-import { PlatformSetting, Prisma } from '@prisma/client';
+import {
+  Permission,
+  PlatformSetting,
+  Prisma,
+  Role,
+  VendorStatus,
+} from '@prisma/client';
 import { randomBytes, randomUUID } from 'crypto';
+import type { JwtAccessPayload } from 'src/common/interfaces/jwt-payload.interface';
 
 import {
+  CommonErrors,
   CommonSuccess,
   VendorErrors,
 } from 'src/common/constants/response.constants';
@@ -373,7 +382,9 @@ export class VendorsService {
     const pricingContext = await this.buildDeliveryPricingContext(vendors);
 
     return {
-      vendors: vendors.map((v) => this.mapVendorForApp(v, pricingContext)),
+      vendors: vendors.map((v) =>
+        this.sanitizeVendorForPublic(this.mapVendorForApp(v, pricingContext)),
+      ),
       total,
       page,
       limit,
@@ -429,7 +440,11 @@ export class VendorsService {
     };
   }
 
-  async findOne(id: string, branchId?: string) {
+  async findOne(
+    id: string,
+    branchId?: string,
+    options?: { sanitizePublic?: boolean; actor?: JwtAccessPayload },
+  ) {
     const cache =
       this.vendorCache ??
       new VendorCacheService(this.prisma, this.cacheManager);
@@ -442,10 +457,23 @@ export class VendorsService {
       const pricingContext = await this.buildDeliveryPricingContext([vendor]);
       return this.mapVendorForApp(vendor, pricingContext);
     });
-    return branchId ? this.filterVendorMenuForBranch(mapped, branchId) : mapped;
+    const scoped = branchId
+      ? this.filterVendorMenuForBranch(mapped, branchId)
+      : mapped;
+    if (
+      options?.sanitizePublic &&
+      !(await this.canViewVendorInternalFields(options.actor, id))
+    ) {
+      return this.sanitizeVendorForPublic(scoped);
+    }
+    return scoped;
   }
 
-  async findBySlug(slug: string, branchId?: string) {
+  async findBySlug(
+    slug: string,
+    branchId?: string,
+    options?: { sanitizePublic?: boolean; actor?: JwtAccessPayload },
+  ) {
     const cache =
       this.vendorCache ??
       new VendorCacheService(this.prisma, this.cacheManager);
@@ -458,7 +486,19 @@ export class VendorsService {
       const pricingContext = await this.buildDeliveryPricingContext([vendor]);
       return this.mapVendorForApp(vendor, pricingContext);
     });
-    return branchId ? this.filterVendorMenuForBranch(mapped, branchId) : mapped;
+    const scoped = branchId
+      ? this.filterVendorMenuForBranch(mapped, branchId)
+      : mapped;
+    if (
+      options?.sanitizePublic &&
+      !(await this.canViewVendorInternalFields(
+        options.actor,
+        (scoped as { id?: string }).id,
+      ))
+    ) {
+      return this.sanitizeVendorForPublic(scoped);
+    }
+    return scoped;
   }
 
   // ─── Admin: update ────────────────────────────────────────────────────────
@@ -602,9 +642,11 @@ export class VendorsService {
     for (const p of products) {
       if (!vendorMap.has(p.vendorId)) {
         vendorMap.set(p.vendorId, {
-          ...this.mapVendorForApp(
-            rawVendorsById.get(p.vendorId) ?? p.vendor,
-            pricingContext,
+          ...this.sanitizeVendorForPublic(
+            this.mapVendorForApp(
+              rawVendorsById.get(p.vendorId) ?? p.vendor,
+              pricingContext,
+            ),
           ),
           matchingProducts: [],
         });
@@ -635,9 +677,11 @@ export class VendorsService {
     for (const v of directVendors) {
       if (!vendorMap.has(v.id)) {
         vendorMap.set(v.id, {
-          ...this.mapVendorForApp(
-            rawVendorsById.get(v.id) ?? v,
-            pricingContext,
+          ...this.sanitizeVendorForPublic(
+            this.mapVendorForApp(
+              rawVendorsById.get(v.id) ?? v,
+              pricingContext,
+            ),
           ),
           matchingProducts: [],
         });
@@ -709,13 +753,32 @@ export class VendorsService {
     };
   }
 
-  async updateStatus(id: string, dto: UpdateVendorStatusDto) {
+  async updateStatus(
+    id: string,
+    dto: UpdateVendorStatusDto,
+    actor?: JwtAccessPayload,
+  ) {
     const vendor = await this.prisma.vendor.findUnique({
       where: { id },
-      select: { deletedAt: true, slug: true },
+      select: { deletedAt: true, slug: true, status: true },
     });
     if (!vendor || vendor.deletedAt)
       throw new NotFoundException(VendorErrors.NOT_FOUND);
+
+    const canAdminSuspend =
+      !actor ||
+      actor.role === Role.SUPER_ADMIN ||
+      (actor.role === Role.ADMIN &&
+        Boolean(actor.permissions?.includes(Permission.MANAGE_VENDORS)));
+
+    if (!canAdminSuspend) {
+      if (vendor.status === VendorStatus.SUSPENDED) {
+        throw new ForbiddenException(VendorErrors.VENDOR_SUSPENDED);
+      }
+      if (dto.status === VendorStatus.SUSPENDED) {
+        throw new ForbiddenException(CommonErrors.FORBIDDEN);
+      }
+    }
 
     const updated = await this.prisma.vendor.update({
       where: { id },
@@ -769,7 +832,7 @@ export class VendorsService {
     // Delete old asset only AFTER successful DB update to prevent orphans on crash
     const previousUrl = vendor[opts.field];
     if (previousUrl) {
-      await this.storage.delete(previousUrl).catch((err) => {
+      await this.storage.delete(previousUrl, opts.folder).catch((err) => {
         this.logger.warn(
           `Failed to delete old ${opts.label} for vendor ${id}: ${(err as Error).message}`,
         );
@@ -1382,5 +1445,82 @@ export class VendorsService {
       products: availableProducts,
       menu: filteredMenu,
     };
+  }
+
+  private async canViewVendorInternalFields(
+    actor?: JwtAccessPayload,
+    vendorId?: string | null,
+  ): Promise<boolean> {
+    if (!actor?.sub) return false;
+    if (actor.role === Role.SUPER_ADMIN) return true;
+    if (actor.role === Role.ADMIN) {
+      const perms = actor.permissions ?? [];
+      return (
+        perms.includes(Permission.MANAGE_VENDORS) ||
+        perms.includes(Permission.MANAGE_FINANCE) ||
+        perms.includes(Permission.VIEW_STATISTICS) ||
+        perms.includes(Permission.MANAGE_ORDERS) ||
+        perms.includes(Permission.MANAGE_PRODUCTS)
+      );
+    }
+    if (
+      actor.role === Role.VENDOR_MEMBER &&
+      vendorId &&
+      typeof this.prisma.vendorMember?.findFirst === 'function'
+    ) {
+      const membership = await this.prisma.vendorMember.findFirst({
+        where: { vendorId, userId: actor.sub },
+        select: { id: true },
+      });
+      return Boolean(membership);
+    }
+    return false;
+  }
+
+  private sanitizeBranchForPublic<T extends Record<string, any>>(
+    branch: T | null | undefined,
+  ): T | null | undefined {
+    if (!branch || typeof branch !== 'object') return branch;
+    const {
+      commissionRate: _commissionRate,
+      isContracted: _isContracted,
+      ...safeBranch
+    } = branch;
+    void _commissionRate;
+    void _isContracted;
+    return safeBranch as T;
+  }
+
+  private sanitizeVendorForPublic<T extends Record<string, any>>(vendor: T): T {
+    if (!vendor || typeof vendor !== 'object') return vendor;
+    const {
+      walletBalance: _walletBalance,
+      commissionRate: _commissionRate,
+      isContracted: _isContracted,
+      taxId: _taxId,
+      _count,
+      branches,
+      closestBranch,
+      ...rest
+    } = vendor;
+    void _walletBalance;
+    void _commissionRate;
+    void _isContracted;
+    void _taxId;
+    void _count;
+
+    return {
+      ...rest,
+      ...(Array.isArray(branches)
+        ? {
+            branches: branches.map((b: Record<string, any>) =>
+              this.sanitizeBranchForPublic(b),
+            ),
+          }
+        : {}),
+      ...(closestBranch !== undefined
+        ? { closestBranch: this.sanitizeBranchForPublic(closestBranch) }
+        : {}),
+    } as T;
   }
 }

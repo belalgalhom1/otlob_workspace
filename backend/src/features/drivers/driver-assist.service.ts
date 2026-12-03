@@ -15,10 +15,15 @@ import { DriverAssistMatchingService } from './driver-assist-matching.service';
 import { ConversationsService } from '../chat/conversations.service';
 import { DriverTrackingService } from '../location/driver-tracking.service';
 import {
+  CommonErrors,
   CustomerErrors,
   DriverErrors,
   OrderErrors,
 } from '../../common/constants/response.constants';
+import {
+  assertDriverManagerOwnsDriver,
+  ensureDriverManagerRecord,
+} from '../../common/drivers/driver-manager-auth.helper';
 import { EVENTS } from '../../common/events/event-names';
 import {
   DriverAssistAssignedEvent,
@@ -43,6 +48,7 @@ import {
   OrderStatus,
   OrderType,
   Prisma,
+  Role,
 } from '@prisma/client';
 import {
   buildVehicleAvailabilitySettings,
@@ -225,16 +231,48 @@ export class DriverAssistService {
     return rows.map((r) => this.formatAssistRequest(r));
   }
 
-  async listForOrder(orderId: string) {
+  private async resolveManagerScopedDriverIds(
+    actor?: JwtAccessPayload,
+  ): Promise<string[] | null> {
+    if (actor?.role !== Role.DRIVER_MANAGER) {
+      return null;
+    }
+    const manager = await ensureDriverManagerRecord(this.prisma, actor.sub);
+    if (!manager) {
+      throw new ForbiddenException(CommonErrors.FORBIDDEN);
+    }
+    if (manager.manageAllDrivers) {
+      return null;
+    }
+    const assignments =
+      typeof this.prisma.driverManagerAssignment?.findMany === 'function'
+        ? await this.prisma.driverManagerAssignment.findMany({
+            where: { driverManagerId: manager.id },
+            select: { driverId: true },
+          })
+        : [];
+    return assignments.map((a) => a.driverId);
+  }
+
+  async listForOrder(orderId: string, actor?: JwtAccessPayload) {
+    const managedDriverIds = await this.resolveManagerScopedDriverIds(actor);
+    const where: Prisma.DriverAssistRequestWhereInput = { orderId };
+    if (managedDriverIds !== null) {
+      where.OR = [
+        { driverId: { in: managedDriverIds } },
+        { assignedDriverId: { in: managedDriverIds } },
+      ];
+    }
     const rows = await this.prisma.driverAssistRequest.findMany({
-      where: { orderId },
+      where,
       orderBy: { createdAt: 'desc' },
       include: this.includeShape(),
     });
     return rows.map((r) => this.formatAssistRequest(r));
   }
 
-  async listPending() {
+  async listPending(actor?: JwtAccessPayload) {
+    const managedDriverIds = await this.resolveManagerScopedDriverIds(actor);
     const rows = await this.prisma.driverAssistRequest.findMany({
       where: {
         status: {
@@ -243,6 +281,9 @@ export class DriverAssistService {
             DriverAssistRequestStatus.APPROVED,
           ],
         },
+        ...(managedDriverIds !== null
+          ? { driverId: { in: managedDriverIds } }
+          : {}),
       },
       orderBy: { createdAt: 'asc' },
       take: 100,
@@ -259,6 +300,13 @@ export class DriverAssistService {
     dto: DecideAssistDto,
   ) {
     const request = await this.findById(requestId);
+    if (actor?.role === Role.DRIVER_MANAGER) {
+      await assertDriverManagerOwnsDriver(
+        this.prisma,
+        actor.sub,
+        request.driverId,
+      );
+    }
 
     if (request.status !== DriverAssistRequestStatus.PENDING) {
       throw new BadRequestException(DriverErrors.ASSIST_REQUEST_NOT_PENDING);
@@ -353,8 +401,23 @@ export class DriverAssistService {
     requestId: string,
     actor: JwtAccessPayload,
     dto: AssignAssistDriverDto,
+    options?: { skipCandidateOwnershipCheck?: boolean },
   ) {
     const request = await this.findById(requestId);
+    if (actor?.role === Role.DRIVER_MANAGER) {
+      await assertDriverManagerOwnsDriver(
+        this.prisma,
+        actor.sub,
+        request.driverId,
+      );
+      if (!options?.skipCandidateOwnershipCheck) {
+        await assertDriverManagerOwnsDriver(
+          this.prisma,
+          actor.sub,
+          dto.driverId,
+        );
+      }
+    }
 
     if (
       request.status !== DriverAssistRequestStatus.APPROVED &&
@@ -576,7 +639,16 @@ export class DriverAssistService {
 
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      select: { id: true, customerId: true, orderNumber: true, status: true },
+      select: {
+        id: true,
+        customerId: true,
+        orderNumber: true,
+        status: true,
+        paymentMethod: true,
+        paymentStatus: true,
+        grandTotal: true,
+        upfrontAmount: true,
+      },
     });
     if (!order || order.customerId !== customer.id) {
       throw new NotFoundException(OrderErrors.NOT_FOUND);
@@ -647,12 +719,39 @@ export class DriverAssistService {
         }
         // Charge the customer: add the assistant's fee to the order total so the
         // driver collects it (cash) / it becomes part of what is owed.
+        // If MOBILE_WALLET was already confirmed COMPLETED, preserve the already-paid
+        // wallet transfer in `upfrontAmount` so only `assistFee` is collected in cash
+        // at the door instead of over-debiting the primary driver at settlement.
         if (assistFee > 0) {
+          const liveOrder =
+            typeof tx.order?.findUnique === 'function'
+              ? await tx.order.findUnique({
+                  where: { id: orderId },
+                  select: {
+                    paymentMethod: true,
+                    paymentStatus: true,
+                    grandTotal: true,
+                    upfrontAmount: true,
+                  },
+                })
+              : order;
+          const isPrepaidMobileWallet =
+            liveOrder?.paymentMethod === 'MOBILE_WALLET' &&
+            liveOrder?.paymentStatus === 'COMPLETED';
+          const alreadyPaidWalletAmount = isPrepaidMobileWallet
+            ? Number(liveOrder?.upfrontAmount ?? 0) > 0
+              ? Number(liveOrder?.upfrontAmount ?? 0)
+              : Number(liveOrder?.grandTotal ?? 0)
+            : undefined;
+
           await tx.order.update({
             where: { id: orderId },
             data: {
               deliveryFee: { increment: assistFee },
               grandTotal: { increment: assistFee },
+              ...(alreadyPaidWalletAmount !== undefined
+                ? { upfrontAmount: alreadyPaidWalletAmount }
+                : {}),
               revision: { increment: 1 },
             },
           });
@@ -921,6 +1020,13 @@ export class DriverAssistService {
 
   async autoAssignAssistDriver(requestId: string, actor: JwtAccessPayload) {
     const request = await this.findById(requestId);
+    if (actor?.role === Role.DRIVER_MANAGER) {
+      await assertDriverManagerOwnsDriver(
+        this.prisma,
+        actor.sub,
+        request.driverId,
+      );
+    }
     if (
       request.status !== DriverAssistRequestStatus.APPROVED &&
       request.status !== DriverAssistRequestStatus.PENDING
@@ -928,7 +1034,12 @@ export class DriverAssistService {
       throw new BadRequestException(DriverErrors.ASSIST_REQUEST_NOT_PENDING);
     }
     const bestDriverId = await this.matchingService.findBestCandidate(request);
-    return this.assignDriver(requestId, actor, { driverId: bestDriverId });
+    return this.assignDriver(
+      requestId,
+      actor,
+      { driverId: bestDriverId },
+      { skipCandidateOwnershipCheck: true },
+    );
   }
 
   async offerAssistToNearest(
@@ -936,6 +1047,14 @@ export class DriverAssistService {
     actor: JwtAccessPayload,
     limit = 5,
   ) {
+    if (actor?.role === Role.DRIVER_MANAGER) {
+      const request = await this.findById(requestId);
+      await assertDriverManagerOwnsDriver(
+        this.prisma,
+        actor.sub,
+        request.driverId,
+      );
+    }
     return this.matchingService.offerAssistToNearest(requestId, actor, limit);
   }
 

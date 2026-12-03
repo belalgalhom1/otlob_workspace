@@ -150,7 +150,12 @@ export class OffersService {
   async create(dto: CreateOfferDto) {
     const product = await this.prisma.product.findFirst({
       where: { id: dto.productId, deletedAt: null },
-      select: { id: true, vendorId: true },
+      select: {
+        id: true,
+        vendorId: true,
+        sellByStrip: true,
+        stripsPerPackage: true,
+      },
     });
     if (!product || product.vendorId !== dto.vendorId) {
       throw new NotFoundException(ProductErrors.NOT_FOUND);
@@ -158,6 +163,14 @@ export class OffersService {
 
     if (dto.offerPrice >= dto.originalPrice) {
       throw new BadRequestException(CommonErrors.VALIDATION_ERROR);
+    }
+
+    if (
+      product.sellByStrip &&
+      Number(product.stripsPerPackage ?? 0) >= 2 &&
+      Number(dto.offerPrice) < Number(product.stripsPerPackage)
+    ) {
+      throw new BadRequestException(ProductErrors.STRIP_PRICE_TOO_LOW);
     }
 
     if (dto.variantId) {
@@ -196,6 +209,9 @@ export class OffersService {
   async update(id: string, dto: UpdateOfferDto) {
     const currentOffer = await this.prisma.offer.findUnique({
       where: { id },
+      include: {
+        product: { select: { sellByStrip: true, stripsPerPackage: true } },
+      },
     });
     if (!currentOffer) {
       throw new NotFoundException(PromotionErrors.NOT_FOUND);
@@ -205,6 +221,14 @@ export class OffersService {
     const nextOffer = dto.offerPrice ?? currentOffer.offerPrice;
     if (nextOffer >= nextOriginal) {
       throw new BadRequestException(CommonErrors.VALIDATION_ERROR);
+    }
+
+    if (
+      (currentOffer as any).product?.sellByStrip &&
+      Number((currentOffer as any).product?.stripsPerPackage ?? 0) >= 2 &&
+      Number(nextOffer) < Number((currentOffer as any).product.stripsPerPackage)
+    ) {
+      throw new BadRequestException(ProductErrors.STRIP_PRICE_TOO_LOW);
     }
 
     if (dto.variantId) {

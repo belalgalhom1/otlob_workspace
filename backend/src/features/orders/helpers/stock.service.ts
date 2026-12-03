@@ -47,7 +47,10 @@ export class StockService {
       trackedProductIds,
     } = await this.aggregateTrackedQuantities(tx, items);
 
-    for (const [variantId, qty] of variantQtyById) {
+    const sortedVariants = [...variantQtyById.entries()].sort(([a], [b]) =>
+      a.localeCompare(b),
+    );
+    for (const [variantId, qty] of sortedVariants) {
       if (qty <= 0 || !trackedVariantIds.has(variantId)) continue;
       const rows = await tx.$executeRaw`
         UPDATE product_variants
@@ -61,7 +64,10 @@ export class StockService {
       }
     }
 
-    for (const [productId, qty] of productPackageQtyById) {
+    const sortedProducts = [...productPackageQtyById.entries()].sort(
+      ([a], [b]) => a.localeCompare(b),
+    );
+    for (const [productId, qty] of sortedProducts) {
       if (qty <= 0 || !trackedProductIds.has(productId)) continue;
       const rows = await tx.$executeRaw`
         UPDATE products
@@ -93,7 +99,10 @@ export class StockService {
       trackedProductIds,
     } = await this.aggregateTrackedQuantities(tx, validItems);
 
-    for (const [variantId, qty] of variantQtyById) {
+    const sortedVariants = [...variantQtyById.entries()].sort(([a], [b]) =>
+      a.localeCompare(b),
+    );
+    for (const [variantId, qty] of sortedVariants) {
       if (qty <= 0 || !trackedVariantIds.has(variantId)) continue;
       await tx.$executeRaw`
         UPDATE product_variants
@@ -103,7 +112,10 @@ export class StockService {
       `;
     }
 
-    for (const [productId, qty] of productPackageQtyById) {
+    const sortedProducts = [...productPackageQtyById.entries()].sort(
+      ([a], [b]) => a.localeCompare(b),
+    );
+    for (const [productId, qty] of sortedProducts) {
       if (qty <= 0 || !trackedProductIds.has(productId)) continue;
       await tx.$executeRaw`
         UPDATE products

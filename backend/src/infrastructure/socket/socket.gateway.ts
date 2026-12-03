@@ -6,13 +6,14 @@ import {
   OnGatewayDisconnect,
   SubscribeMessage,
 } from '@nestjs/websockets';
-import { Inject, Logger } from '@nestjs/common';
+import { Inject, Logger, Optional } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
 import { JwtService } from '@nestjs/jwt';
 import { JWT_ACCESS_SERVICE } from 'src/common/constants/jwt.constants';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { EVENTS } from '../../common/events/event-names';
 import { SocketAuthService } from './socket-auth.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { isUserTokenRevoked } from '../../common/utils/token-revocation.util';
 
@@ -36,7 +37,17 @@ export class SocketGateway
     private readonly eventEmitter: EventEmitter2,
     private readonly socketAuthService: SocketAuthService,
     private readonly redis: RedisService,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
+
+  private readStrict(key: string): Promise<string | null> {
+    const strictFn = (
+      this.redis as unknown as { getStrict?: (k: string) => Promise<string | null> }
+    ).getStrict;
+    return typeof strictFn === 'function'
+      ? strictFn.call(this.redis, key)
+      : this.redis.get(key);
+  }
 
   afterInit(server: Server) {
     server.use((socket: Socket, next) => {
@@ -64,19 +75,49 @@ export class SocketGateway
 
       if (!payload?.sub) return next(new Error('Unauthorized'));
 
-      // Fast sub-millisecond check in Redis for banned users or revoked sessions
-      const [isBanned, isRevokedSession, revokedUserMarker] = await Promise.all([
-        this.redis.get(`banned:user:${payload.sub}`),
-        payload.sid ? this.redis.get(`revoked:session:${payload.sid}`) : null,
-        this.redis.get(`revoked:user:${payload.sub}`),
-      ]);
+      try {
+        // Fast sub-millisecond check in Redis for banned users or revoked sessions
+        const [isBanned, isRevokedSession, revokedUserMarker] =
+          await Promise.all([
+            this.readStrict(`banned:user:${payload.sub}`),
+            payload.sid
+              ? this.readStrict(`revoked:session:${payload.sid}`)
+              : Promise.resolve(null),
+            this.readStrict(`revoked:user:${payload.sub}`),
+          ]);
 
-      if (
-        isBanned ||
-        isRevokedSession ||
-        isUserTokenRevoked(revokedUserMarker, payload)
-      ) {
-        return next(new Error('Unauthorized'));
+        if (
+          isBanned ||
+          isRevokedSession ||
+          isUserTokenRevoked(revokedUserMarker, payload)
+        ) {
+          return next(new Error('Unauthorized'));
+        }
+      } catch {
+        // Fail-closed DB fallback when Redis is unavailable
+        if (!this.prisma) {
+          return next(new Error('Unauthorized'));
+        }
+        const [dbUser, dbSession] = await Promise.all([
+          this.prisma.user.findUnique({
+            where: { id: payload.sub },
+            select: { isBanned: true, deletedAt: true },
+          }),
+          payload.sid
+            ? this.prisma.session.findUnique({
+                where: { id: payload.sid },
+                select: { expiresAt: true },
+              })
+            : Promise.resolve(null),
+        ]);
+        if (
+          !dbUser ||
+          dbUser.deletedAt != null ||
+          dbUser.isBanned ||
+          (payload.sid && (!dbSession || dbSession.expiresAt <= new Date()))
+        ) {
+          return next(new Error('Unauthorized'));
+        }
       }
 
       // Enforce strict authorization rules based on user role and activity

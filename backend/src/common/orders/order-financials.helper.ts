@@ -120,9 +120,17 @@ export function allocateOrderCashCollection(params: {
   const remainingDoorDue = Math.max(0, safeGrandTotal - safeUpfront);
 
   if (isMobileWallet) {
+    const postConfirmUnpaidDue =
+      params.isOrderSettledPrepaid &&
+      safeUpfront > 0 &&
+      safeGrandTotal > safeUpfront
+        ? safeGrandTotal - safeUpfront
+        : 0;
     if (collectorGroup) {
       allocations.set(collectorGroup.id, {
-        doorCashToCollect: params.isOrderSettledPrepaid ? 0 : remainingDoorDue,
+        doorCashToCollect: params.isOrderSettledPrepaid
+          ? postConfirmUnpaidDue
+          : remainingDoorDue,
         totalCollectedByDriver: safeGrandTotal,
       });
     }
