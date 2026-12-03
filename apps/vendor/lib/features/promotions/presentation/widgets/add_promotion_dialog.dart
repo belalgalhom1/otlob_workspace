@@ -336,9 +336,10 @@ class _AddPromotionDialogState extends ConsumerState<AddPromotionDialog> {
                     widget.promotion!['imageUrl'].toString().trim().isNotEmpty)
                 ? ClipRRect(
                     borderRadius: BorderRadius.circular(13),
-                    child: Image.network(
-                      ImageUtils.formatImageUrl(widget.promotion!['imageUrl']),
-                      fit: BoxFit.cover,
+                    child: SmartBannerImage.network(
+                      imageUrl: ImageUtils.formatImageUrl(
+                        widget.promotion!['imageUrl'],
+                      ),
                     ),
                   )
                 : Column(

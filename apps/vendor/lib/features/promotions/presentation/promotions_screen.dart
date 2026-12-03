@@ -13,9 +13,99 @@ import 'package:vendor/core/widgets/dashboard_search_bar.dart';
 import 'package:vendor/generated/l10n/app_localizations.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:dio/dio.dart' as dio;
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:vendor/core/utils/error_utils.dart';
 import 'widgets/add_offer_dialog.dart';
+
+enum _BannerKindFilter { all, promotions, offers }
+
+/// Presentation metadata for a promotion or offer banner badge, derived strictly
+/// from backend `PromotionType` enum values and `Offer` records.
+class BannerTypeMeta {
+  final String labelAr;
+  final String labelEn;
+  final Color color;
+  final IconData icon;
+
+  const BannerTypeMeta({
+    required this.labelAr,
+    required this.labelEn,
+    required this.color,
+    required this.icon,
+  });
+
+  String label({required bool isArabic}) => isArabic ? labelAr : labelEn;
+}
+
+/// Resolves the localized banner type label, color, and icon for a promotion or
+/// offer item returned by the backend.
+BannerTypeMeta resolveBannerTypeMeta(dynamic promo) {
+  final isOffer = promo is Map && promo['_isOffer'] == true;
+  if (isOffer) {
+    return const BannerTypeMeta(
+      labelAr: 'بانر عرض خصم',
+      labelEn: 'Offer Banner',
+      color: Color(0xFFEA580C),
+      icon: LucideIcons.tag,
+    );
+  }
+
+  final rawType = ((promo is Map ? promo['type'] : null) ?? 'BANNER')
+      .toString()
+      .trim()
+      .toUpperCase();
+
+  switch (rawType) {
+    case 'BANNER':
+      return const BannerTypeMeta(
+        labelAr: 'بانر ترويجي',
+        labelEn: 'Promotion Banner',
+        color: AppColors.primary,
+        icon: LucideIcons.megaphone,
+      );
+    case 'VENDOR':
+      return const BannerTypeMeta(
+        labelAr: 'بانر متجر',
+        labelEn: 'Store Banner',
+        color: Color(0xFF2563EB),
+        icon: LucideIcons.store,
+      );
+    case 'PRODUCT':
+      return const BannerTypeMeta(
+        labelAr: 'بانر منتج',
+        labelEn: 'Product Banner',
+        color: Color(0xFF7C3AED),
+        icon: LucideIcons.package,
+      );
+    case 'EXTERNAL_LINK':
+      return const BannerTypeMeta(
+        labelAr: 'بانر رابط خارجي',
+        labelEn: 'Link Banner',
+        color: Color(0xFF0D9488),
+        icon: LucideIcons.externalLink,
+      );
+    case 'POPUP':
+      return const BannerTypeMeta(
+        labelAr: 'بانر منبثق',
+        labelEn: 'Popup Banner',
+        color: Color(0xFF4F46E5),
+        icon: LucideIcons.sparkles,
+      );
+    case 'NOTIFICATION':
+      return const BannerTypeMeta(
+        labelAr: 'إشعار ترويجي',
+        labelEn: 'Notification Promo',
+        color: Color(0xFFE11D48),
+        icon: LucideIcons.bell,
+      );
+    default:
+      return BannerTypeMeta(
+        labelAr: rawType,
+        labelEn: rawType,
+        color: AppColors.primary,
+        icon: LucideIcons.megaphone,
+      );
+  }
+}
 
 class PromotionsScreen extends ConsumerStatefulWidget {
   const PromotionsScreen({super.key});
@@ -30,6 +120,7 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
   String? _vendorId;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  _BannerKindFilter _kindFilter = _BannerKindFilter.all;
 
   @override
   void initState() {
@@ -71,6 +162,7 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
     final size = MediaQuery.of(context).size;
     final isMobile = size.width < 600;
     final l10n = AppLocalizations.of(context)!;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
     ref.listen<AsyncValue<List<dynamic>>>(promotionProvider, (previous, state) {
       if (state.hasError && !state.isLoading) {
@@ -91,250 +183,451 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
         ),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Header Section
-        Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: AppColors.primary.withValues(alpha: 0.03),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: AppColors.primary.withValues(alpha: 0.05),
-            ),
-          ),
-          child: Flex(
-            direction: isMobile ? Axis.vertical : Axis.horizontal,
-            crossAxisAlignment: isMobile
-                ? CrossAxisAlignment.start
-                : CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                flex: isMobile ? 0 : 1,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.promotions,
-                      style: TextStyle(
-                        fontSize: isMobile ? 24 : 32,
-                        fontWeight: FontWeight.w900,
-                        color: Theme.of(context).colorScheme.onSurface,
-                        letterSpacing:
-                            Localizations.localeOf(context).languageCode == 'ar'
-                            ? null
-                            : -1,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      l10n.manageBannersAndOffers,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header Section
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.03),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: AppColors.primary.withValues(alpha: 0.05),
                 ),
               ),
-              if (isMobile) const SizedBox(height: 24),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
+              child: Flex(
+                direction: isMobile ? Axis.vertical : Axis.horizontal,
+                crossAxisAlignment: isMobile
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.center,
                 children: [
-                  ElevatedButton.icon(
-                    onPressed: () => _showAddOfferDialog(context),
-                    icon: const Icon(LucideIcons.tag, size: 18),
-                    label: Text(l10n.addOffer),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: AppColors.onPrimary,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: isMobile ? 16 : 24,
-                        vertical: isMobile ? 14 : 18,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      elevation: 8,
-                      shadowColor: AppColors.primary.withValues(alpha: 0.4),
+                  Expanded(
+                    flex: isMobile ? 0 : 1,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.promotions,
+                          style: TextStyle(
+                            fontSize: isMobile ? 24 : 32,
+                            fontWeight: FontWeight.w900,
+                            color: Theme.of(context).colorScheme.onSurface,
+                            letterSpacing: isArabic ? null : -1,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          l10n.manageBannersAndOffers,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Theme.of(context).colorScheme.onSurface,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  ElevatedButton.icon(
-                    onPressed: () => _showAddPromotionDialog(context),
-                    icon: const Icon(LucideIcons.plus, size: 18),
-                    label: Text(l10n.addPromotion),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: AppColors.onPrimary,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: isMobile ? 16 : 24,
-                        vertical: isMobile ? 14 : 18,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      elevation: 8,
-                      shadowColor: AppColors.primary.withValues(alpha: 0.4),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-        DashboardSearchBar(
-          controller: _searchController,
-          hintText: Localizations.localeOf(context).languageCode == 'ar'
-              ? 'بحث في العروض والبانرات...'
-              : 'Search promotions and banners...',
-          onChanged: (val) {
-            setState(() {
-              _searchQuery = val.trim().toLowerCase();
-            });
-          },
-          onClear: () {
-            setState(() {
-              _searchQuery = '';
-            });
-          },
-        ),
-        const SizedBox(height: 24),
-
-        // List Grid
-        Consumer(
-          builder: (context, ref, child) {
-            final state = ref.watch(promotionProvider);
-            var promotions = state.value ?? [];
-            if ((_userRole == 'VENDOR_MEMBER' || _userRole == 'VENDOR') &&
-                _vendorId != null) {
-              promotions = promotions
-                  .where((p) => p['vendorId']?.toString() == _vendorId)
-                  .toList();
-            }
-
-            final totalCount = promotions.length;
-
-            if (_searchQuery.isNotEmpty) {
-              promotions = promotions.where((p) {
-                final title = (p['title'] ?? '').toString().toLowerCase();
-                final titleAr = (p['titleAr'] ?? '').toString().toLowerCase();
-                final desc = (p['description'] ?? '').toString().toLowerCase();
-                final descAr = (p['descriptionAr'] ?? '').toString().toLowerCase();
-                final type = (p['type'] ?? '').toString().toLowerCase();
-                final discount = (p['discountValue'] ?? '').toString().toLowerCase();
-                final product = p['product'] as Map?;
-                final productName = (product?['name'] ?? '').toString().toLowerCase();
-                final productNameAr = (product?['nameAr'] ?? '').toString().toLowerCase();
-                final vendor = p['vendor'] as Map?;
-                final vendorName = (vendor?['storeName'] ?? '').toString().toLowerCase();
-                final vendorNameAr = (vendor?['storeNameAr'] ?? '').toString().toLowerCase();
-                final vertical = p['vertical'] as Map?;
-                final verticalName = (vertical?['name'] ?? '').toString().toLowerCase();
-                final verticalNameAr = (vertical?['nameAr'] ?? '').toString().toLowerCase();
-                return title.contains(_searchQuery) ||
-                    titleAr.contains(_searchQuery) ||
-                    desc.contains(_searchQuery) ||
-                    descAr.contains(_searchQuery) ||
-                    type.contains(_searchQuery) ||
-                    discount.contains(_searchQuery) ||
-                    productName.contains(_searchQuery) ||
-                    productNameAr.contains(_searchQuery) ||
-                    vendorName.contains(_searchQuery) ||
-                    vendorNameAr.contains(_searchQuery) ||
-                    verticalName.contains(_searchQuery) ||
-                    verticalNameAr.contains(_searchQuery);
-              }).toList();
-            }
-
-            if (state.isLoading && totalCount == 0) {
-              return const SizedBox(
-                height: 400,
-                child: Center(child: CircularProgressIndicator()),
-              );
-            }
-
-            if (totalCount == 0) {
-              return _buildEmptyState(context, l10n);
-            }
-
-            if (promotions.isEmpty && totalCount > 0) {
-              final isAr = Localizations.localeOf(context).languageCode == 'ar';
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 48.0),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                  if (isMobile) const SizedBox(height: 24),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
                     children: [
-                      Container(
-                        width: 56,
-                        height: 56,
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          LucideIcons.searchX,
-                          size: 28,
-                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
+                      ElevatedButton.icon(
+                        onPressed: () => _showAddOfferDialog(context),
+                        icon: const Icon(LucideIcons.tag, size: 18),
+                        label: Text(l10n.addOffer),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: AppColors.onPrimary,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isMobile ? 16 : 24,
+                            vertical: isMobile ? 14 : 18,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          elevation: 8,
+                          shadowColor: AppColors.primary.withValues(alpha: 0.4),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        isAr
-                            ? 'لا توجد عروض أو بانرات تطابق بحثك'
-                            : 'No promotions or banners matching your search',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                      ),
-                      const SizedBox(height: 6),
-                      TextButton(
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _searchQuery = '');
-                        },
-                        child: Text(
-                          isAr ? 'مسح البحث' : 'Clear search',
+                      ElevatedButton.icon(
+                        onPressed: () => _showAddPromotionDialog(context),
+                        icon: const Icon(LucideIcons.plus, size: 18),
+                        label: Text(l10n.addPromotion),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: AppColors.onPrimary,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isMobile ? 16 : 24,
+                            vertical: isMobile ? 14 : 18,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          elevation: 8,
+                          shadowColor: AppColors.primary.withValues(alpha: 0.4),
                         ),
                       ),
                     ],
                   ),
-                ),
-              );
-            }
-
-            final textScale = MediaQuery.textScalerOf(
-              context,
-            ).scale(1.0).clamp(1.0, 2.0);
-            return GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: size.width > 1400
-                    ? 3
-                    : (size.width > 900 ? 2 : 1),
-                crossAxisSpacing: 24,
-                mainAxisSpacing: 24,
-                childAspectRatio: (size.width > 1400
-                        ? 1.5
-                        : (size.width > 900 ? 1.45 : 1.4)) /
-                    textScale,
+                ],
               ),
-              itemCount: promotions.length,
-              itemBuilder: (context, index) {
-                final promo = promotions[index];
-                return _buildPromotionCard(context, promo, l10n);
+            ),
+            const SizedBox(height: 20),
+            DashboardSearchBar(
+              controller: _searchController,
+              hintText: isArabic
+                  ? 'بحث في العروض والبانرات...'
+                  : 'Search promotions and banners...',
+              onChanged: (val) {
+                setState(() {
+                  _searchQuery = val.trim().toLowerCase();
+                });
               },
-            );
-          },
+              onClear: () {
+                setState(() {
+                  _searchQuery = '';
+                });
+              },
+            ),
+            const SizedBox(height: 16),
+
+            // List Grid
+            Consumer(
+              builder: (context, ref, child) {
+                final state = ref.watch(promotionProvider);
+                var allItems = state.value ?? [];
+                if ((_userRole == 'VENDOR_MEMBER' || _userRole == 'VENDOR') &&
+                    _vendorId != null) {
+                  allItems = allItems
+                      .where((p) => p['vendorId']?.toString() == _vendorId)
+                      .toList();
+                }
+
+                final totalCount = allItems.length;
+                final promoCount =
+                    allItems.where((p) => p['_isOffer'] != true).length;
+                final offerCount = totalCount - promoCount;
+
+                var promotions = allItems;
+                if (_kindFilter == _BannerKindFilter.promotions) {
+                  promotions =
+                      promotions.where((p) => p['_isOffer'] != true).toList();
+                } else if (_kindFilter == _BannerKindFilter.offers) {
+                  promotions =
+                      promotions.where((p) => p['_isOffer'] == true).toList();
+                }
+
+                if (_searchQuery.isNotEmpty) {
+                  promotions = promotions.where((p) {
+                    final typeMeta = resolveBannerTypeMeta(p);
+                    final title = (p['title'] ?? '').toString().toLowerCase();
+                    final titleAr =
+                        (p['titleAr'] ?? '').toString().toLowerCase();
+                    final desc =
+                        (p['description'] ?? '').toString().toLowerCase();
+                    final descAr =
+                        (p['descriptionAr'] ?? '').toString().toLowerCase();
+                    final type = (p['type'] ?? '').toString().toLowerCase();
+                    final discount =
+                        (p['discountValue'] ?? '').toString().toLowerCase();
+                    final product = p['product'] as Map?;
+                    final productName =
+                        (product?['name'] ?? '').toString().toLowerCase();
+                    final productNameAr =
+                        (product?['nameAr'] ?? '').toString().toLowerCase();
+                    final vendor = p['vendor'] as Map?;
+                    final vendorName =
+                        (vendor?['storeName'] ?? '').toString().toLowerCase();
+                    final vendorNameAr =
+                        (vendor?['storeNameAr'] ?? '').toString().toLowerCase();
+                    final vertical = p['vertical'] as Map?;
+                    final verticalName =
+                        (vertical?['name'] ?? '').toString().toLowerCase();
+                    final verticalNameAr =
+                        (vertical?['nameAr'] ?? '').toString().toLowerCase();
+                    return title.contains(_searchQuery) ||
+                        titleAr.contains(_searchQuery) ||
+                        desc.contains(_searchQuery) ||
+                        descAr.contains(_searchQuery) ||
+                        type.contains(_searchQuery) ||
+                        typeMeta.labelAr.toLowerCase().contains(_searchQuery) ||
+                        typeMeta.labelEn.toLowerCase().contains(_searchQuery) ||
+                        discount.contains(_searchQuery) ||
+                        productName.contains(_searchQuery) ||
+                        productNameAr.contains(_searchQuery) ||
+                        vendorName.contains(_searchQuery) ||
+                        vendorNameAr.contains(_searchQuery) ||
+                        verticalName.contains(_searchQuery) ||
+                        verticalNameAr.contains(_searchQuery);
+                  }).toList();
+                }
+
+                if (state.isLoading && totalCount == 0) {
+                  return const SizedBox(
+                    height: 400,
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+
+                if (totalCount == 0) {
+                  return _buildEmptyState(context, l10n);
+                }
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildKindFilterBar(
+                      context,
+                      isArabic: isArabic,
+                      totalCount: totalCount,
+                      promoCount: promoCount,
+                      offerCount: offerCount,
+                    ),
+                    const SizedBox(height: 20),
+                    if (promotions.isEmpty)
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 48.0),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 56,
+                                height: 56,
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurface
+                                      .withValues(alpha: 0.05),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  LucideIcons.searchX,
+                                  size: 28,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurface
+                                      .withValues(alpha: 0.4),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                isArabic
+                                    ? 'لا توجد عروض أو بانرات تطابق بحثك'
+                                    : 'No promotions or banners matching your filter',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              TextButton(
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() {
+                                    _searchQuery = '';
+                                    _kindFilter = _BannerKindFilter.all;
+                                  });
+                                },
+                                child: Text(
+                                  isArabic
+                                      ? 'إعادة ضبط الفلتر'
+                                      : 'Reset filters',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      _buildResponsiveBannerGrid(context, promotions, l10n),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 48),
+          ],
         ),
-        const SizedBox(height: 48),
-      ],
-    ),
       ),
+    );
+  }
+
+  Widget _buildKindFilterBar(
+    BuildContext context, {
+    required bool isArabic,
+    required int totalCount,
+    required int promoCount,
+    required int offerCount,
+  }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final colorScheme = theme.colorScheme;
+
+    Widget chip({
+      required _BannerKindFilter value,
+      required String label,
+      required int count,
+      required IconData icon,
+    }) {
+      final selected = _kindFilter == value;
+      final bg = selected
+          ? AppColors.primary
+          : (isDark
+              ? colorScheme.surfaceContainerHigh
+              : colorScheme.surfaceContainerHighest.withValues(alpha: 0.6));
+      final fg = selected ? AppColors.onPrimary : colorScheme.onSurface;
+      return Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          onTap: () => setState(() => _kindFilter = value),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: selected
+                    ? AppColors.primary
+                    : colorScheme.outlineVariant.withValues(alpha: 0.45),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 15, color: fg),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color: fg,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? AppColors.onPrimary.withValues(alpha: 0.14)
+                        : colorScheme.onSurface.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '$count',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: fg,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        chip(
+          value: _BannerKindFilter.all,
+          label: isArabic ? 'الكل' : 'All',
+          count: totalCount,
+          icon: LucideIcons.layoutGrid,
+        ),
+        chip(
+          value: _BannerKindFilter.promotions,
+          label: isArabic ? 'بانرات ترويجية' : 'Promotion Banners',
+          count: promoCount,
+          icon: LucideIcons.megaphone,
+        ),
+        chip(
+          value: _BannerKindFilter.offers,
+          label: isArabic ? 'بانرات العروض' : 'Offer Banners',
+          count: offerCount,
+          icon: LucideIcons.tag,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildResponsiveBannerGrid(
+    BuildContext context,
+    List<dynamic> promotions,
+    AppLocalizations l10n,
+  ) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth;
+        final columns = maxWidth >= 1240 ? 3 : (maxWidth >= 740 ? 2 : 1);
+        final gap = columns == 1 ? 18.0 : 20.0;
+
+        if (columns == 1) {
+          return Column(
+            children: [
+              for (var i = 0; i < promotions.length; i++) ...[
+                _buildBannerCardItem(context, promotions[i], l10n),
+                if (i < promotions.length - 1) SizedBox(height: gap),
+              ],
+            ],
+          );
+        }
+
+        final rowCount = (promotions.length / columns).ceil();
+        return Column(
+          children: [
+            for (var r = 0; r < rowCount; r++) ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var c = 0; c < columns; c++) ...[
+                    Expanded(
+                      child: (r * columns + c) < promotions.length
+                          ? _buildBannerCardItem(
+                              context,
+                              promotions[r * columns + c],
+                              l10n,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                    if (c < columns - 1) SizedBox(width: gap),
+                  ],
+                ],
+              ),
+              if (r < rowCount - 1) SizedBox(height: gap),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildBannerCardItem(
+    BuildContext context,
+    dynamic promo,
+    AppLocalizations l10n,
+  ) {
+    final isOffer = promo['_isOffer'] == true;
+    final keyId = '${isOffer ? 'offer' : 'promo'}_${promo['id'] ?? promo['_id'] ?? promo.hashCode}';
+    return _PromotionBannerCard(
+      key: ValueKey(keyId),
+      promo: promo,
+      l10n: l10n,
+      formatImageUrl: _formatImageUrl,
+      onEdit: () => isOffer
+          ? _showAddOfferDialog(context, offer: promo)
+          : _showAddPromotionDialog(context, promotion: promo),
+      onDelete: () => _confirmDelete(context, promo, l10n),
     );
   }
 
@@ -366,289 +659,11 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
             l10n.startCreatingBanners,
             style: TextStyle(
               fontSize: 16,
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface,
+              color: Theme.of(context).colorScheme.onSurface,
             ),
             textAlign: TextAlign.center,
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildPromotionCard(
-    BuildContext context,
-    dynamic promo,
-    AppLocalizations l10n,
-  ) {
-    final bool isOffer = promo['_isOffer'] == true;
-    final bool isActive = promo['isActive'] ?? true;
-    final String type = isOffer ? 'OFFER' : (promo['type'] ?? 'BANNER');
-    final bool isArabic = Localizations.localeOf(context).languageCode == 'ar';
-    final product = promo['product'] as Map?;
-    final variant = promo['variant'] as Map?;
-    final variantName = isArabic
-        ? (variant?['nameAr'] ?? variant?['name'])
-        : variant?['name'];
-    final productTitle = isOffer
-        ? (isArabic ? (product?['nameAr'] ?? '') : (product?['name'] ?? ''))
-        : ((isArabic && promo['titleAr'] != null)
-              ? promo['titleAr']
-              : promo['title']);
-    final title = (isOffer && variantName != null && variantName.toString().isNotEmpty)
-        ? '$productTitle ($variantName)'
-        : productTitle;
-
-    final String? imageUrl = isOffer
-        ? (product?['imageUrl'])
-        : (promo['imageUrl']);
-
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(30),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
-            blurRadius: 16,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(30),
-        child: Stack(
-          children: [
-            // Banner Image with Ken Burns-like zoom feel
-            Positioned.fill(
-              child: imageUrl != null && imageUrl.toString().isNotEmpty
-                  ? CachedNetworkImage(
-                      imageUrl: _formatImageUrl(imageUrl),
-                      memCacheWidth: 800,
-                      fit: BoxFit.cover,
-                      placeholder: (context, url) =>
-                          Container(color: Colors.grey.withValues(alpha: 0.05)),
-                      errorWidget: (context, url, error) => Container(
-                        color: Colors.grey.withValues(alpha: 0.1),
-                        child: const Icon(
-                          LucideIcons.image,
-                          color: Colors.grey,
-                        ),
-                      ),
-                    )
-                  : Container(
-                      color: isOffer
-                          ? Colors.orange.withValues(alpha: 0.05)
-                          : AppColors.primary.withValues(alpha: 0.05),
-                      child: Icon(
-                        isOffer ? LucideIcons.tag : LucideIcons.megaphone,
-                        color: isOffer ? Colors.orange : AppColors.primary,
-                        size: 40,
-                      ),
-                    ),
-            ),
-
-            // Deep Gradient Overlay for better text readability
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const [0.2, 1.0],
-                    colors: [
-                      Colors.black.withValues(alpha: 0.1),
-                      Colors.black.withValues(alpha: 0.9),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            // Content
-            Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      _buildBadge(
-                        isArabic
-                            ? (const {
-                                  'BANNER': 'إعلان',
-                                  'OFFER': 'عرض',
-                                  'PRODUCT': 'منتج',
-                                  'CUSTOM': 'مخصص',
-                                  'CATEGORY': 'فئة',
-                                  'VENDOR': 'متجر',
-                                }[type.toUpperCase()] ??
-                                type.toUpperCase())
-                            : type.toUpperCase(),
-                        AppColors.primary,
-                      ),
-                      if (isOffer && variantName != null && variantName.toString().isNotEmpty)
-                        _buildBadge(variantName.toString().toUpperCase(), Colors.purple),
-                      if (isOffer) ...[
-                        () {
-                          final vertical = promo['vertical'] as Map?;
-                          final verticalLabel = vertical != null
-                              ? (isArabic
-                                  ? (vertical['nameAr'] ?? vertical['name'] ?? '')
-                                      .toString()
-                                  : (vertical['name'] ?? vertical['nameAr'] ?? '')
-                                      .toString())
-                              : (isArabic ? 'الصفحة الرئيسية' : 'HOME');
-                          return _buildBadge(
-                            verticalLabel.isNotEmpty
-                                ? verticalLabel
-                                : (isArabic ? 'الصفحة الرئيسية' : 'HOME'),
-                            vertical != null ? Colors.indigo : Colors.teal,
-                          );
-                        }(),
-                      ],
-                      _buildBadge(
-                        isActive
-                            ? (isArabic ? 'نشط' : 'ACTIVE')
-                            : (isArabic ? 'غير نشط' : 'INACTIVE'),
-                        isActive ? AppColors.success : AppColors.error,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    title ?? (isArabic ? 'بدون عنوان' : 'Untitled'),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                      shadows: [Shadow(color: Colors.black87, blurRadius: 10)],
-                    ),
-                  ),
-                  if (promo['description'] != null && promo['description'].toString().isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        promo['description'].toString(),
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          fontSize: 13,
-                          height: 1.3,
-                        ),
-                        softWrap: true,
-                      ),
-                    ),
-                  if (isOffer ||
-                      (type == 'PRODUCT' &&
-                          (promo['offerPrice'] != null ||
-                              promo['originalPrice'] != null)))
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Row(
-                        children: [
-                          if (promo['offerPrice'] != null)
-                            Text(
-                              '${promo['offerPrice']} ${isArabic ? 'ج.م' : 'EGP'}',
-                              style: const TextStyle(
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 16,
-                              ),
-                            ),
-                          if (promo['originalPrice'] != null) ...[
-                            const SizedBox(width: 8),
-                            Text(
-                              '${promo['originalPrice']} ${isArabic ? 'ج.م' : 'EGP'}',
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                decoration: TextDecoration.lineThrough,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-
-            // Floating Actions
-            PositionedDirectional(
-              top: 16,
-              end: 16,
-              child: Row(
-                children: [
-                  _buildActionCircle(
-                    icon: LucideIcons.edit3,
-                    onTap: () => isOffer
-                        ? _showAddOfferDialog(context, offer: promo)
-                        : _showAddPromotionDialog(context, promotion: promo),
-                  ),
-                  const SizedBox(width: 10),
-                  _buildActionCircle(
-                    icon: LucideIcons.trash2,
-                    color: AppColors.error,
-                    onTap: () => _confirmDelete(context, promo, l10n),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBadge(String text, Color color) {
-    final foregroundColor =
-        ThemeData.estimateBrightnessForColor(color) == Brightness.light
-            ? Colors.black
-            : Colors.white;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(10),
-        boxShadow: [
-          BoxShadow(color: color.withValues(alpha: 0.3), blurRadius: 8),
-        ],
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: foregroundColor,
-          fontSize: 10,
-          fontWeight: FontWeight.w800,
-          letterSpacing: Localizations.localeOf(context).languageCode == 'ar' ? null : 0.5,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildActionCircle({
-    required IconData icon,
-    required VoidCallback onTap,
-    Color color = Colors.white,
-  }) {
-    return Material(
-      color: Colors.black.withValues(alpha: 0.4),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            border: Border.all(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.1)),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Icon(icon, size: 18, color: color),
-        ),
       ),
     );
   }
@@ -902,4 +917,632 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
 
   String _formatImageUrl(String? url) => ImageUtils.formatImageUrl(url);
 }
+
+class _PromotionBannerCard extends StatefulWidget {
+  final dynamic promo;
+  final AppLocalizations l10n;
+  final String Function(String?) formatImageUrl;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const _PromotionBannerCard({
+    super.key,
+    required this.promo,
+    required this.l10n,
+    required this.formatImageUrl,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  @override
+  State<_PromotionBannerCard> createState() => _PromotionBannerCardState();
+}
+
+class _PromotionBannerCardState extends State<_PromotionBannerCard> {
+  static const double _defaultAspectRatio = 16 / 9;
+  static const double _minAspectRatio = 1.45;
+  static const double _maxAspectRatio = 2.35;
+
+  double _aspectRatio = _defaultAspectRatio;
+
+  String? _resolveRawImageUrl() {
+    final promo = widget.promo;
+    final isOffer = promo['_isOffer'] == true;
+    if (isOffer) {
+      final variant = promo['variant'] as Map?;
+      final product = promo['product'] as Map?;
+      final variantImg = variant?['imageUrl']?.toString().trim() ?? '';
+      if (variantImg.isNotEmpty) return variantImg;
+      final productImg = product?['imageUrl']?.toString().trim() ?? '';
+      return productImg.isNotEmpty ? productImg : null;
+    }
+    final promoImg = promo['imageUrl']?.toString().trim() ?? '';
+    return promoImg.isNotEmpty ? promoImg : null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncCachedAspectRatio();
+  }
+
+  @override
+  void didUpdateWidget(covariant _PromotionBannerCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.promo != widget.promo) {
+      _syncCachedAspectRatio();
+    }
+  }
+
+  void _syncCachedAspectRatio() {
+    final raw = _resolveRawImageUrl();
+    if (raw == null || raw.isEmpty) {
+      _aspectRatio = _defaultAspectRatio;
+      return;
+    }
+    final formatted = widget.formatImageUrl(raw);
+    final cached = SmartBannerImage.cachedAspectRatio(
+      SmartBannerImage.networkMediaKey(formatted),
+    );
+    _aspectRatio = (cached ?? _defaultAspectRatio).clamp(
+      _minAspectRatio,
+      _maxAspectRatio,
+    );
+  }
+
+  String _formatPrice(dynamic raw) {
+    if (raw == null) return '';
+    final parsed = num.tryParse(raw.toString());
+    if (parsed == null) return raw.toString();
+    if (parsed == parsed.truncateToDouble()) {
+      return parsed.toInt().toString();
+    }
+    return parsed.toStringAsFixed(2);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final colorScheme = theme.colorScheme;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+
+    final promo = widget.promo;
+    final bool isOffer = promo['_isOffer'] == true;
+    final bool isActive = promo['isActive'] ?? true;
+    final typeMeta = resolveBannerTypeMeta(promo);
+    final typeLabel = typeMeta.label(isArabic: isArabic);
+
+    final product = promo['product'] as Map?;
+    final variant = promo['variant'] as Map?;
+    final vendor = promo['vendor'] as Map?;
+    final vertical = promo['vertical'] as Map?;
+
+    final variantName = (isArabic
+            ? (variant?['nameAr'] ?? variant?['name'])
+            : (variant?['name'] ?? variant?['nameAr']))
+        ?.toString()
+        .trim();
+
+    final rawTitle = isOffer
+        ? (isArabic
+            ? (product?['nameAr'] ?? product?['name'] ?? '')
+            : (product?['name'] ?? product?['nameAr'] ?? ''))
+        : (isArabic
+            ? ((promo['titleAr']?.toString().trim().isNotEmpty ?? false)
+                ? promo['titleAr']
+                : (promo['title'] ?? ''))
+            : ((promo['title']?.toString().trim().isNotEmpty ?? false)
+                ? promo['title']
+                : (promo['titleAr'] ?? '')));
+    final title = rawTitle.toString().trim();
+
+    final rawDescription = isArabic
+        ? ((promo['descriptionAr']?.toString().trim().isNotEmpty ?? false)
+            ? promo['descriptionAr']
+            : (promo['description'] ?? ''))
+        : ((promo['description']?.toString().trim().isNotEmpty ?? false)
+            ? promo['description']
+            : (promo['descriptionAr'] ?? ''));
+    final description = rawDescription.toString().trim();
+
+    final vendorName = (isArabic
+            ? (vendor?['storeNameAr'] ?? vendor?['storeName'])
+            : (vendor?['storeName'] ?? vendor?['storeNameAr']))
+        ?.toString()
+        .trim();
+
+    final verticalLabel = vertical != null
+        ? (isArabic
+            ? (vertical['nameAr'] ?? vertical['name'] ?? '')
+            : (vertical['name'] ?? vertical['nameAr'] ?? ''))
+            .toString()
+            .trim()
+        : '';
+    final placementLabel = verticalLabel.isNotEmpty
+        ? verticalLabel
+        : (isArabic ? 'الصفحة الرئيسية' : 'Home Screen');
+
+    final offerPriceNum = num.tryParse(promo['offerPrice']?.toString() ?? '');
+    final originalPriceNum =
+        num.tryParse(promo['originalPrice']?.toString() ?? '');
+    final int? discountPercent = (offerPriceNum != null &&
+            originalPriceNum != null &&
+            originalPriceNum > 0 &&
+            offerPriceNum < originalPriceNum)
+        ? (((originalPriceNum - offerPriceNum) / originalPriceNum) * 100)
+            .round()
+        : null;
+
+    final rawImageUrl = _resolveRawImageUrl();
+    final formattedImageUrl =
+        rawImageUrl != null ? widget.formatImageUrl(rawImageUrl) : null;
+
+    final typeForeground =
+        ThemeData.estimateBrightnessForColor(typeMeta.color) == Brightness.light
+            ? const Color(0xFF111827)
+            : Colors.white;
+
+    final cardBackground =
+        isDark ? colorScheme.surfaceContainerLow : colorScheme.surface;
+    final borderColor = colorScheme.outlineVariant.withValues(
+      alpha: isDark ? 0.35 : 0.6,
+    );
+
+    final hasPriceRow = (isOffer ||
+            (promo['type']?.toString().toUpperCase() == 'PRODUCT')) &&
+        (promo['offerPrice'] != null || promo['originalPrice'] != null);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: cardBackground,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.06),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Top: Pure unobstructed banner image (trimmed of any black bars)
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(19)),
+            child: AspectRatio(
+              aspectRatio: _aspectRatio,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (formattedImageUrl != null && formattedImageUrl.isNotEmpty)
+                    SmartBannerImage.network(
+                      imageUrl: formattedImageUrl,
+                      fit: BoxFit.contain,
+                      showBlurredBackdrop: true,
+                      onAspectRatioResolved: (resolvedRatio) {
+                        final clamped = resolvedRatio.clamp(
+                          _minAspectRatio,
+                          _maxAspectRatio,
+                        );
+                        if ((clamped - _aspectRatio).abs() > 0.03 && mounted) {
+                          setState(() => _aspectRatio = clamped);
+                        }
+                      },
+                      placeholder: _buildImageFallback(
+                        context,
+                        typeMeta: typeMeta,
+                        isDark: isDark,
+                        showIcon: false,
+                      ),
+                      errorWidget: _buildImageFallback(
+                        context,
+                        typeMeta: typeMeta,
+                        isDark: isDark,
+                        showIcon: true,
+                      ),
+                    )
+                  else
+                    _buildImageFallback(
+                      context,
+                      typeMeta: typeMeta,
+                      isDark: isDark,
+                      showIcon: true,
+                    ),
+
+                  // Banner Type Pill directly on the banner (top-start)
+                  PositionedDirectional(
+                    top: 12,
+                    start: 12,
+                    child: Container(
+                      key: ValueKey('banner_type_badge_${promo['id'] ?? promo['_id'] ?? promo.hashCode}'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: typeMeta.color,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.24),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.22),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            typeMeta.icon,
+                            size: 13,
+                            color: typeForeground,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            typeLabel,
+                            style: TextStyle(
+                              color: typeForeground,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              height: 1.15,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // Status Pill directly on the banner (top-end)
+                  PositionedDirectional(
+                    top: 12,
+                    end: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isActive
+                            ? const Color(0xFF15803D)
+                            : const Color(0xFFB91C1C),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.22),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.22),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            isActive
+                                ? (isArabic ? 'نشط' : 'Active')
+                                : (isArabic ? 'غير نشط' : 'Inactive'),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              height: 1.15,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Bottom: Clean metadata & actions panel
+          Container(
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(
+                  color: colorScheme.outlineVariant.withValues(
+                    alpha: isDark ? 0.28 : 0.45,
+                  ),
+                ),
+              ),
+            ),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          _buildMetaChip(
+                            context,
+                            icon: vertical != null
+                                ? LucideIcons.layoutGrid
+                                : LucideIcons.house,
+                            label: placementLabel,
+                            tint: vertical != null
+                                ? const Color(0xFF4F46E5)
+                                : const Color(0xFF0D9488),
+                            isDark: isDark,
+                          ),
+                          if (isOffer &&
+                              variantName != null &&
+                              variantName.isNotEmpty)
+                            _buildMetaChip(
+                              context,
+                              icon: LucideIcons.layers,
+                              label: variantName,
+                              tint: const Color(0xFF7C3AED),
+                              isDark: isDark,
+                            ),
+                          if (discountPercent != null && discountPercent > 0)
+                            _buildMetaChip(
+                              context,
+                              icon: LucideIcons.percent,
+                              label: isArabic
+                                  ? 'خصم $discountPercent%'
+                                  : '$discountPercent% OFF',
+                              tint: const Color(0xFFEA580C),
+                              isDark: isDark,
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _buildCardActionButton(
+                          context,
+                          icon: LucideIcons.pencil,
+                          tooltip: isOffer
+                              ? widget.l10n.editOffer
+                              : widget.l10n.editPromotion,
+                          color: colorScheme.onSurface,
+                          onTap: widget.onEdit,
+                        ),
+                        const SizedBox(width: 8),
+                        _buildCardActionButton(
+                          context,
+                          icon: LucideIcons.trash2,
+                          tooltip: widget.l10n.delete,
+                          color: AppColors.error,
+                          onTap: widget.onDelete,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                if (title.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colorScheme.onSurface,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+                if (vendorName != null && vendorName.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Icon(
+                        LucideIcons.store,
+                        size: 13.5,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          vendorName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: colorScheme.onSurfaceVariant,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (description.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colorScheme.onSurfaceVariant,
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+                if (hasPriceRow) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (promo['offerPrice'] != null)
+                        Text(
+                          '${_formatPrice(promo['offerPrice'])} ${isArabic ? 'ج.م' : 'EGP'}',
+                          style: TextStyle(
+                            color: isDark
+                                ? AppColors.primary
+                                : const Color(0xFFB45309),
+                            fontWeight: FontWeight.w900,
+                            fontSize: 16,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      if (promo['originalPrice'] != null)
+                        Text(
+                          '${_formatPrice(promo['originalPrice'])} ${isArabic ? 'ج.م' : 'EGP'}',
+                          style: TextStyle(
+                            color: colorScheme.onSurfaceVariant,
+                            decoration: TextDecoration.lineThrough,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildImageFallback(
+    BuildContext context, {
+    required BannerTypeMeta typeMeta,
+    required bool isDark,
+    required bool showIcon,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            typeMeta.color.withValues(alpha: isDark ? 0.2 : 0.12),
+            Theme.of(context)
+                .colorScheme
+                .surfaceContainerHighest
+                .withValues(alpha: isDark ? 0.5 : 0.65),
+          ],
+        ),
+      ),
+      child: showIcon
+          ? Center(
+              child: Icon(
+                typeMeta.icon,
+                color: typeMeta.color,
+                size: 40,
+              ),
+            )
+          : const SizedBox.shrink(),
+    );
+  }
+
+  Widget _buildMetaChip(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required Color tint,
+    required bool isDark,
+  }) {
+    final bgColor = tint.withValues(alpha: isDark ? 0.18 : 0.1);
+    final fgColor = isDark ? Color.lerp(tint, Colors.white, 0.45)! : tint;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: tint.withValues(alpha: isDark ? 0.35 : 0.22),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12.5, color: fgColor),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: fgColor,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                height: 1.15,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCardActionButton(
+    BuildContext context, {
+    required IconData icon,
+    required String tooltip,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final colorScheme = theme.colorScheme;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: isDark
+            ? colorScheme.surfaceContainerHigh
+            : colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            width: 36,
+            height: 36,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: colorScheme.outlineVariant.withValues(
+                  alpha: isDark ? 0.35 : 0.55,
+                ),
+              ),
+            ),
+            child: Icon(icon, size: 16, color: color),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 

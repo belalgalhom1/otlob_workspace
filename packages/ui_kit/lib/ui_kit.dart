@@ -14,6 +14,7 @@ export 'src/widgets/common/offline_status_banner.dart';
 export 'src/widgets/common/order_status_progress_line.dart';
 export 'src/widgets/common/night_sky_background.dart';
 export 'src/widgets/common/pull_to_refresh_state_box.dart';
+export 'src/widgets/common/smart_banner_image.dart';
 export 'src/widgets/common/typewriter_animated_hint.dart';
 export 'src/widgets/social_auth_button.dart';
 export 'src/widgets/custom_text_field.dart';
