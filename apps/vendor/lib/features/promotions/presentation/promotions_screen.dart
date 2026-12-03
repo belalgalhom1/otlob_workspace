@@ -941,7 +941,7 @@ class _PromotionBannerCard extends StatefulWidget {
 class _PromotionBannerCardState extends State<_PromotionBannerCard> {
   static const double _defaultAspectRatio = 16 / 9;
   static const double _minAspectRatio = 1.45;
-  static const double _maxAspectRatio = 2.35;
+  static const double _maxAspectRatio = 2.8;
 
   double _aspectRatio = _defaultAspectRatio;
 
@@ -1088,6 +1088,10 @@ class _PromotionBannerCardState extends State<_PromotionBannerCard> {
     final borderColor = colorScheme.outlineVariant.withValues(
       alpha: isDark ? 0.35 : 0.6,
     );
+    final hairlineDividerColor = colorScheme.outlineVariant.withValues(
+      alpha: isDark ? 0.28 : 0.45,
+    );
+    final promoKeySuffix = promo['id'] ?? promo['_id'] ?? promo.hashCode;
 
     final hasPriceRow = (isOffer ||
             (promo['type']?.toString().toUpperCase() == 'PRODUCT')) &&
@@ -1110,84 +1114,40 @@ class _PromotionBannerCardState extends State<_PromotionBannerCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Top: Pure unobstructed banner image (trimmed of any black bars)
-          ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(19)),
-            child: AspectRatio(
-              aspectRatio: _aspectRatio,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (formattedImageUrl != null && formattedImageUrl.isNotEmpty)
-                    SmartBannerImage.network(
-                      imageUrl: formattedImageUrl,
-                      fit: BoxFit.contain,
-                      showBlurredBackdrop: true,
-                      onAspectRatioResolved: (resolvedRatio) {
-                        final clamped = resolvedRatio.clamp(
-                          _minAspectRatio,
-                          _maxAspectRatio,
-                        );
-                        if ((clamped - _aspectRatio).abs() > 0.03 && mounted) {
-                          setState(() => _aspectRatio = clamped);
-                        }
-                      },
-                      placeholder: _buildImageFallback(
-                        context,
-                        typeMeta: typeMeta,
-                        isDark: isDark,
-                        showIcon: false,
-                      ),
-                      errorWidget: _buildImageFallback(
-                        context,
-                        typeMeta: typeMeta,
-                        isDark: isDark,
-                        showIcon: true,
-                      ),
-                    )
-                  else
-                    _buildImageFallback(
-                      context,
-                      typeMeta: typeMeta,
-                      isDark: isDark,
-                      showIcon: true,
+          // Top Header Bar: Banner Type + Active/Inactive Status (never covers artwork)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: hairlineDividerColor)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Container(
+                    key: ValueKey('banner_type_badge_$promoKeySuffix'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 5,
                     ),
-
-                  // Banner Type Pill directly on the banner (top-start)
-                  PositionedDirectional(
-                    top: 12,
-                    start: 12,
-                    child: Container(
-                      key: ValueKey('banner_type_badge_${promo['id'] ?? promo['_id'] ?? promo.hashCode}'),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: typeMeta.color,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.24),
+                    decoration: BoxDecoration(
+                      color: typeMeta.color,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          typeMeta.icon,
+                          size: 13,
+                          color: typeForeground,
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.22),
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            typeMeta.icon,
-                            size: 13,
-                            color: typeForeground,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
                             typeLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: typeForeground,
                               fontSize: 11.5,
@@ -1195,77 +1155,117 @@ class _PromotionBannerCardState extends State<_PromotionBannerCard> {
                               height: 1.15,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // Status Pill directly on the banner (top-end)
-                  PositionedDirectional(
-                    top: 12,
-                    end: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isActive
-                            ? const Color(0xFF15803D)
-                            : const Color(0xFFB91C1C),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.22),
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.22),
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            isActive
-                                ? (isArabic ? 'نشط' : 'Active')
-                                : (isArabic ? 'غير نشط' : 'Inactive'),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              height: 1.15,
-                            ),
-                          ),
-                        ],
-                      ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  key: ValueKey('banner_status_badge_$promoKeySuffix'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: (isActive
+                            ? const Color(0xFF16A34A)
+                            : const Color(0xFFDC2626))
+                        .withValues(alpha: isDark ? 0.2 : 0.12),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: (isActive
+                              ? const Color(0xFF16A34A)
+                              : const Color(0xFFDC2626))
+                          .withValues(alpha: isDark ? 0.5 : 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: isActive
+                              ? (isDark
+                                  ? const Color(0xFF4ADE80)
+                                  : const Color(0xFF15803D))
+                              : (isDark
+                                  ? const Color(0xFFF87171)
+                                  : const Color(0xFFB91C1C)),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        isActive
+                            ? (isArabic ? 'نشط' : 'Active')
+                            : (isArabic ? 'غير نشط' : 'Inactive'),
+                        style: TextStyle(
+                          color: isActive
+                              ? (isDark
+                                  ? const Color(0xFF4ADE80)
+                                  : const Color(0xFF15803D))
+                              : (isDark
+                                  ? const Color(0xFFF87171)
+                                  : const Color(0xFFB91C1C)),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          height: 1.15,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
+          ),
+
+          // Middle: 100% unobstructed banner artwork (trimmed of any black bars)
+          AspectRatio(
+            key: ValueKey('banner_image_frame_$promoKeySuffix'),
+            aspectRatio: _aspectRatio,
+            child: formattedImageUrl != null && formattedImageUrl.isNotEmpty
+                ? SmartBannerImage.network(
+                    imageUrl: formattedImageUrl,
+                    fit: BoxFit.contain,
+                    showBlurredBackdrop: true,
+                    onAspectRatioResolved: (resolvedRatio) {
+                      final clamped = resolvedRatio.clamp(
+                        _minAspectRatio,
+                        _maxAspectRatio,
+                      );
+                      if ((clamped - _aspectRatio).abs() > 0.03 && mounted) {
+                        setState(() => _aspectRatio = clamped);
+                      }
+                    },
+                    placeholder: _buildImageFallback(
+                      context,
+                      typeMeta: typeMeta,
+                      isDark: isDark,
+                      showIcon: false,
+                    ),
+                    errorWidget: _buildImageFallback(
+                      context,
+                      typeMeta: typeMeta,
+                      isDark: isDark,
+                      showIcon: true,
+                    ),
+                  )
+                : _buildImageFallback(
+                    context,
+                    typeMeta: typeMeta,
+                    isDark: isDark,
+                    showIcon: true,
+                  ),
           ),
 
           // Bottom: Clean metadata & actions panel
           Container(
             decoration: BoxDecoration(
               border: Border(
-                top: BorderSide(
-                  color: colorScheme.outlineVariant.withValues(
-                    alpha: isDark ? 0.28 : 0.45,
-                  ),
-                ),
+                top: BorderSide(color: hairlineDividerColor),
               ),
             ),
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),

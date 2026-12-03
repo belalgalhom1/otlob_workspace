@@ -220,9 +220,25 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const ValueKey('banner_type_badge_promo-1')), findsOneWidget);
+        final promo1TypeBadge = find.byKey(const ValueKey('banner_type_badge_promo-1'));
+        final promo1StatusBadge = find.byKey(const ValueKey('banner_status_badge_promo-1'));
+        final promo1ImageFrame = find.byKey(const ValueKey('banner_image_frame_promo-1'));
+
+        expect(promo1TypeBadge, findsOneWidget);
+        expect(promo1StatusBadge, findsOneWidget);
+        expect(promo1ImageFrame, findsOneWidget);
         expect(find.byKey(const ValueKey('banner_type_badge_promo-2')), findsOneWidget);
         expect(find.byKey(const ValueKey('banner_type_badge_offer-1')), findsOneWidget);
+
+        // Badges must sit strictly above the banner artwork (zero overlap with image text)
+        expect(
+          tester.getBottomLeft(promo1TypeBadge).dy,
+          lessThanOrEqualTo(tester.getTopLeft(promo1ImageFrame).dy),
+        );
+        expect(
+          tester.getBottomLeft(promo1StatusBadge).dy,
+          lessThanOrEqualTo(tester.getTopLeft(promo1ImageFrame).dy),
+        );
 
         expect(find.text('بانر ترويجي'), findsOneWidget);
         expect(find.text('بانر متجر'), findsOneWidget);
