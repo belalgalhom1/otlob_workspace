@@ -11,6 +11,7 @@ Name | Type | Description | Notes
 **week** | [**RankingWeekWindowDto**](RankingWeekWindowDto.md) |  | 
 **goldThreshold** | **num** |  | 
 **silverThreshold** | **num** |  | 
+**shiftGraceMinutes** | **num** |  | 
 **alreadyExecuted** | **bool** |  | 
 **totalDrivers** | **num** |  | 
 **promotedCount** | **num** |  | 

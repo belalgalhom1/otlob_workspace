@@ -94,6 +94,7 @@ class DriverRankingScreen extends ConsumerWidget {
                   progress: summary.currentWeekProgress!,
                   goldThreshold: summary.goldThreshold,
                   silverThreshold: summary.silverThreshold,
+                  shiftGraceMinutes: summary.shiftGraceMinutes,
                   isAr: isAr,
                 ),
                 const SizedBox(height: 24),
@@ -457,6 +458,7 @@ class _CurrentWeekProgressSection extends StatelessWidget {
   final DriverRankingPreviewItemDto progress;
   final num goldThreshold;
   final num silverThreshold;
+  final num shiftGraceMinutes;
   final bool isAr;
 
   const _CurrentWeekProgressSection({
@@ -464,6 +466,7 @@ class _CurrentWeekProgressSection extends StatelessWidget {
     required this.progress,
     this.goldThreshold = 95,
     this.silverThreshold = 85,
+    this.shiftGraceMinutes = 5,
     required this.isAr,
   });
 
@@ -734,8 +737,8 @@ class _CurrentWeekProgressSection extends StatelessWidget {
                     ? '3. معدل الانضباط في الورديات'
                     : '3. Shift Punctuality Rate',
                 subtitle: isAr
-                    ? 'الالتزام بالموعد (سماحية 10 دقائق) ÷ الورديات المحتسبة'
-                    : 'On-Time (10m grace) ÷ Eligible Shifts',
+                    ? 'الالتزام بالموعد (سماحية ${shiftGraceMinutes.toInt()} د) ÷ الورديات المحتسبة'
+                    : 'On-Time (${shiftGraceMinutes.toInt()}m grace) ÷ Eligible Shifts',
                 rate: progress.shiftPunctualityRate?.toDouble(),
                 goldThreshold: goldThreshold,
                 silverThreshold: silverThreshold,
@@ -746,7 +749,9 @@ class _CurrentWeekProgressSection extends StatelessWidget {
                     color: AppColors.success,
                   ),
                   _MetricChipData(
-                    label: isAr ? 'متأخرة (>10 د)' : 'Late (>10m)',
+                    label: isAr
+                        ? 'متأخرة (>${shiftGraceMinutes.toInt()} د)'
+                        : 'Late (>${shiftGraceMinutes.toInt()}m)',
                     value: '${snap.lateShifts.toInt()}',
                     color: AppColors.warning,
                   ),

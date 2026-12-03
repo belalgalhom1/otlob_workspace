@@ -24,7 +24,7 @@ Method | HTTP request | Description
 [**usersControllerDeleteAvatar**](UsersApi.md#userscontrollerdeleteavatar) | **DELETE** /users/me/avatar | Remove my avatar
 [**usersControllerGetNotificationSettings**](UsersApi.md#userscontrollergetnotificationsettings) | **GET** /users/me/notification-settings | Get my notification settings
 [**usersControllerGetUser**](UsersApi.md#userscontrollergetuser) | **GET** /users/me | Get my profile
-[**usersControllerRequestEmailChange**](UsersApi.md#userscontrollerrequestemailchange) | **POST** /users/me/email-change/request | Request an email change — automatically sends a 6-digit verification code to the new email
+[**usersControllerRequestEmailChange**](UsersApi.md#userscontrollerrequestemailchange) | **POST** /users/me/email-change/request | Request an email change — verifies password when set and sends a 6-digit verification code to the new email
 [**usersControllerSetPassword**](UsersApi.md#userscontrollersetpassword) | **POST** /users/me/set-password | Set a password for social-only accounts (no password yet)
 [**usersControllerUpdateNotificationSettings**](UsersApi.md#userscontrollerupdatenotificationsettings) | **PATCH** /users/me/notification-settings | Update my notification settings
 [**usersControllerUpdateUser**](UsersApi.md#userscontrollerupdateuser) | **PATCH** /users/me | Update my profile (name, email, phone, language)
@@ -648,7 +648,7 @@ This endpoint does not need any parameter.
 # **usersControllerRequestEmailChange**
 > ApiControllerRoot200Response usersControllerRequestEmailChange(requestEmailChangeDto)
 
-Request an email change — automatically sends a 6-digit verification code to the new email
+Request an email change — verifies password when set and sends a 6-digit verification code to the new email
 
 ### Example
 ```dart

@@ -302,6 +302,7 @@ class _DriverRankingAdminScreenState
         initialEvalTime: schedule.evalTime,
         initialGoldThreshold: schedule.goldThreshold.toInt(),
         initialSilverThreshold: schedule.silverThreshold.toInt(),
+        initialShiftGraceMinutes: schedule.shiftGraceMinutes.toInt(),
       ),
     );
     if (updated == true && mounted) {
@@ -1832,12 +1833,14 @@ class _ScheduleSettingsDialog extends ConsumerStatefulWidget {
   final String initialEvalTime;
   final int? initialGoldThreshold;
   final int? initialSilverThreshold;
+  final int? initialShiftGraceMinutes;
 
   const _ScheduleSettingsDialog({
     required this.initialEnabled,
     required this.initialEvalTime,
     this.initialGoldThreshold,
     this.initialSilverThreshold,
+    this.initialShiftGraceMinutes,
   });
 
   @override
@@ -1851,6 +1854,7 @@ class _ScheduleSettingsDialogState
   late TextEditingController _timeController;
   late TextEditingController _goldController;
   late TextEditingController _silverController;
+  late TextEditingController _graceController;
   bool _saving = false;
   String? _error;
 
@@ -1865,6 +1869,9 @@ class _ScheduleSettingsDialogState
     _silverController = TextEditingController(
       text: '${widget.initialSilverThreshold ?? 85}',
     );
+    _graceController = TextEditingController(
+      text: '${widget.initialShiftGraceMinutes ?? 5}',
+    );
   }
 
   @override
@@ -1872,6 +1879,7 @@ class _ScheduleSettingsDialogState
     _timeController.dispose();
     _goldController.dispose();
     _silverController.dispose();
+    _graceController.dispose();
     super.dispose();
   }
 
@@ -1889,6 +1897,7 @@ class _ScheduleSettingsDialogState
 
     final gold = int.tryParse(_goldController.text.trim());
     final silver = int.tryParse(_silverController.text.trim());
+    final graceMinutes = int.tryParse(_graceController.text.trim());
     if (gold == null || gold < 1 || gold > 100) {
       setState(() {
         _error = isAr
@@ -1913,6 +1922,14 @@ class _ScheduleSettingsDialogState
       });
       return;
     }
+    if (graceMinutes == null || graceMinutes < 0 || graceMinutes > 120) {
+      setState(() {
+        _error = isAr
+            ? 'مدة السماحية لبدء الوردية يجب أن تكون بين 0 و 120 دقيقة.'
+            : 'Shift start grace period must be between 0 and 120 minutes.';
+      });
+      return;
+    }
 
     setState(() {
       _saving = true;
@@ -1927,7 +1944,8 @@ class _ScheduleSettingsDialogState
                 ..driverRankingAutoEvalEnabled = _enabled
                 ..driverRankingEvalTime = timeStr
                 ..driverRankingGoldThreshold = gold
-                ..driverRankingSilverThreshold = silver,
+                ..driverRankingSilverThreshold = silver
+                ..driverShiftGraceMinutes = graceMinutes,
             ),
           );
       if (mounted) {
@@ -2050,6 +2068,24 @@ class _ScheduleSettingsDialogState
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 12),
+          AppFieldLabel(
+            label: isAr
+                ? 'مدة السماحية لبدء الوردية (دقائق)'
+                : 'Shift Start Grace Period (minutes)',
+            isRequired: true,
+          ),
+          TextField(
+            controller: _graceController,
+            enabled: !_saving,
+            keyboardType: TextInputType.number,
+            textDirection: TextDirection.ltr,
+            decoration: AppDialogStyles.inputDecoration(
+              context,
+              hintText: '5',
+              icon: LucideIcons.timer,
+            ),
           ),
         ],
       ),

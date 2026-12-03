@@ -132,6 +132,8 @@ Name | Type | Description | Notes
 **driverRankingEvalTime** | **String** | Monday evaluation wall-clock time (HH:mm in configured project timezone) | [optional] 
 **driverRankingGoldThreshold** | **num** | Minimum performance percentage (1-100) for GOLD driver tier. Must be strictly greater than silver threshold. Default 95. | [optional] 
 **driverRankingSilverThreshold** | **num** | Minimum performance percentage (0-99) for SILVER driver tier. Must be strictly less than gold threshold. Default 85. | [optional] 
+**driverShiftGraceMinutes** | **num** | Grace period in minutes after a shift scheduled start time during which starting counts as on-time. Starting after this grace window is still allowed until shift endTime but counts as late in weekly ranking. Default 5. | [optional] 
+**driverShiftEarlyStartMinutes** | **num** | How many minutes before a scheduled shift start time a driver is allowed to start their shift early. Default 30. | [optional] 
 **driverSettlementOrderThreshold** | **num** | Number of delivered orders after which a driver with a negative wallet balance must settle (transfer what they owe to the platform wallet) before receiving new orders. 0 disables. | [optional] 
 **maxBreakMinutesPerShift** | **num** | Max total break minutes allowed per shift | [optional] 
 **maxBreaksPerShift** | **num** | Max number of breaks allowed per shift | [optional] 

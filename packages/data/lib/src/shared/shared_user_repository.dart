@@ -35,10 +35,18 @@ class SharedUserRepository {
     return ResponseParser.parse(response);
   }
 
-  Future<dynamic> requestEmailChange(String newEmail) async {
+  Future<dynamic> requestEmailChange(
+    String newEmail, {
+    String? currentPassword,
+  }) async {
     final response = await _api.usersControllerRequestEmailChange(
       requestEmailChangeDto: RequestEmailChangeDto(
-        (b) => b..newEmail = newEmail,
+        (b) {
+          b.newEmail = newEmail;
+          if (currentPassword != null && currentPassword.isNotEmpty) {
+            b.currentPassword = currentPassword;
+          }
+        },
       ),
     );
     return ResponseParser.parse(response);

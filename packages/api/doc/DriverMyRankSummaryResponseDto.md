@@ -13,6 +13,7 @@ Name | Type | Description | Notes
 **timezone** | **String** |  | 
 **goldThreshold** | **num** |  | 
 **silverThreshold** | **num** |  | 
+**shiftGraceMinutes** | **num** |  | 
 **nextEvaluationAt** | [**DateTime**](DateTime.md) |  | 
 **currentWeek** | [**RankingWeekWindowDto**](RankingWeekWindowDto.md) |  | 
 **currentWeekProgress** | [**DriverRankingPreviewItemDto**](DriverRankingPreviewItemDto.md) |  | [optional] 

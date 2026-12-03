@@ -20,6 +20,7 @@ part 'driver_ranking_schedule_status_dto.g.dart';
 /// * [timezone] 
 /// * [goldThreshold] 
 /// * [silverThreshold] 
+/// * [shiftGraceMinutes] 
 /// * [nextEvaluationAt] 
 /// * [currentWeek] 
 /// * [lastCompletedWeek] 
@@ -47,6 +48,9 @@ abstract class DriverRankingScheduleStatusDto implements Built<DriverRankingSche
 
   @BuiltValueField(wireName: r'silverThreshold')
   num get silverThreshold;
+
+  @BuiltValueField(wireName: r'shiftGraceMinutes')
+  num get shiftGraceMinutes;
 
   @BuiltValueField(wireName: r'nextEvaluationAt')
   DateTime get nextEvaluationAt;
@@ -119,6 +123,11 @@ class _$DriverRankingScheduleStatusDtoSerializer implements PrimitiveSerializer<
     yield r'silverThreshold';
     yield serializers.serialize(
       object.silverThreshold,
+      specifiedType: const FullType(num),
+    );
+    yield r'shiftGraceMinutes';
+    yield serializers.serialize(
+      object.shiftGraceMinutes,
       specifiedType: const FullType(num),
     );
     yield r'nextEvaluationAt';
@@ -221,6 +230,13 @@ class _$DriverRankingScheduleStatusDtoSerializer implements PrimitiveSerializer<
             specifiedType: const FullType(num),
           ) as num;
           result.silverThreshold = valueDes;
+          break;
+        case r'shiftGraceMinutes':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(num),
+          ) as num;
+          result.shiftGraceMinutes = valueDes;
           break;
         case r'nextEvaluationAt':
           final valueDes = serializers.deserialize(

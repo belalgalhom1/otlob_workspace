@@ -13,7 +13,6 @@ part 'update_product_variant_dto.g.dart';
 /// Properties:
 /// * [name] 
 /// * [nameAr] 
-/// * [imageUrl] 
 /// * [sku] 
 /// * [basePrice] 
 /// * [comparePrice] 
@@ -28,9 +27,6 @@ abstract class UpdateProductVariantDto implements Built<UpdateProductVariantDto,
 
   @BuiltValueField(wireName: r'nameAr')
   String? get nameAr;
-
-  @BuiltValueField(wireName: r'imageUrl')
-  String? get imageUrl;
 
   @BuiltValueField(wireName: r'sku')
   String? get sku;
@@ -87,13 +83,6 @@ class _$UpdateProductVariantDtoSerializer implements PrimitiveSerializer<UpdateP
       yield r'nameAr';
       yield serializers.serialize(
         object.nameAr,
-        specifiedType: const FullType.nullable(String),
-      );
-    }
-    if (object.imageUrl != null) {
-      yield r'imageUrl';
-      yield serializers.serialize(
-        object.imageUrl,
         specifiedType: const FullType.nullable(String),
       );
     }
@@ -183,14 +172,6 @@ class _$UpdateProductVariantDtoSerializer implements PrimitiveSerializer<UpdateP
           ) as String?;
           if (valueDes == null) continue;
           result.nameAr = valueDes;
-          break;
-        case r'imageUrl':
-          final valueDes = serializers.deserialize(
-            value,
-            specifiedType: const FullType.nullable(String),
-          ) as String?;
-          if (valueDes == null) continue;
-          result.imageUrl = valueDes;
           break;
         case r'sku':
           final valueDes = serializers.deserialize(

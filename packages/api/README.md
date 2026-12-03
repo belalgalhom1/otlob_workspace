@@ -327,7 +327,7 @@ Class | Method | HTTP request | Description
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerDeleteAvatar**](doc/UsersApi.md#userscontrollerdeleteavatar) | **DELETE** /users/me/avatar | Remove my avatar
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerGetNotificationSettings**](doc/UsersApi.md#userscontrollergetnotificationsettings) | **GET** /users/me/notification-settings | Get my notification settings
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerGetUser**](doc/UsersApi.md#userscontrollergetuser) | **GET** /users/me | Get my profile
-[*UsersApi*](doc/UsersApi.md) | [**usersControllerRequestEmailChange**](doc/UsersApi.md#userscontrollerrequestemailchange) | **POST** /users/me/email-change/request | Request an email change — automatically sends a 6-digit verification code to the new email
+[*UsersApi*](doc/UsersApi.md) | [**usersControllerRequestEmailChange**](doc/UsersApi.md#userscontrollerrequestemailchange) | **POST** /users/me/email-change/request | Request an email change — verifies password when set and sends a 6-digit verification code to the new email
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerSetPassword**](doc/UsersApi.md#userscontrollersetpassword) | **POST** /users/me/set-password | Set a password for social-only accounts (no password yet)
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerUpdateNotificationSettings**](doc/UsersApi.md#userscontrollerupdatenotificationsettings) | **PATCH** /users/me/notification-settings | Update my notification settings
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerUpdateUser**](doc/UsersApi.md#userscontrollerupdateuser) | **PATCH** /users/me | Update my profile (name, email, phone, language)

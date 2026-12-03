@@ -80,6 +80,7 @@ class _FakeRankingRepo extends Fake implements AdminDriverRankingRepository {
         ..timezone = 'Africa/Cairo'
         ..goldThreshold = 95
         ..silverThreshold = 85
+        ..shiftGraceMinutes = 5
         ..nextEvaluationAt = DateTime.utc(2026, 11, 23, 0, 5)
         ..currentWeek.replace(w)
         ..lastCompletedWeek.replace(w),
@@ -152,6 +153,7 @@ class _FakeRankingRepo extends Fake implements AdminDriverRankingRepository {
         )
         ..goldThreshold = 95
         ..silverThreshold = 85
+        ..shiftGraceMinutes = 5
         ..alreadyExecuted = false
         ..totalDrivers = filtered.length
         ..promotedCount = filtered

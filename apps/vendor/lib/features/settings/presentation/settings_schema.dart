@@ -986,6 +986,26 @@ const List<SettingsSection> platformSettingsSections = [
         helpEn: 'Enable/disable the driver shifts system.',
       ),
       SettingsField(
+        key: 'driverShiftEarlyStartMinutes',
+        kind: SettingsFieldKind.number,
+        labelAr: 'البدء المبكر للوردية (دقائق)',
+        labelEn: 'Early Shift Start Window (minutes)',
+        helpAr:
+            'عدد الدقائق المسموح بها للمندوب لبدء ورديته قبل موعدها المجدول (افتراضياً 30 دقيقة).',
+        helpEn:
+            'Minutes before scheduled start time that drivers are allowed to start their shift early (default 30 min).',
+      ),
+      SettingsField(
+        key: 'driverShiftGraceMinutes',
+        kind: SettingsFieldKind.number,
+        labelAr: 'سماحية التأخير في بدء الوردية (دقائق)',
+        labelEn: 'Shift Late-Start Grace Period (minutes)',
+        helpAr:
+            'عدد الدقائق بعد موعد بدء الوردية التي يُحسب خلالها البدء في الموعد. البدء بعد هذه المدة يظل مسموحاً حتى نهاية الوردية ويؤثر فقط على تقييم الانضباط الأسبوعي (افتراضياً 5 دقائق).',
+        helpEn:
+            'Minutes after scheduled start that still count as on-time. Starting later remains allowed until shift end and only affects weekly punctuality ranking (default 5 min).',
+      ),
+      SettingsField(
         key: 'driverBonusActive',
         kind: SettingsFieldKind.toggle,
         labelAr: 'تفعيل بونص المندوب',

@@ -18,6 +18,7 @@ part 'driver_ranking_preview_response_dto.g.dart';
 /// * [week] 
 /// * [goldThreshold] 
 /// * [silverThreshold] 
+/// * [shiftGraceMinutes] 
 /// * [alreadyExecuted] 
 /// * [totalDrivers] 
 /// * [promotedCount] 
@@ -36,6 +37,9 @@ abstract class DriverRankingPreviewResponseDto implements Built<DriverRankingPre
 
   @BuiltValueField(wireName: r'silverThreshold')
   num get silverThreshold;
+
+  @BuiltValueField(wireName: r'shiftGraceMinutes')
+  num get shiftGraceMinutes;
 
   @BuiltValueField(wireName: r'alreadyExecuted')
   bool get alreadyExecuted;
@@ -97,6 +101,11 @@ class _$DriverRankingPreviewResponseDtoSerializer implements PrimitiveSerializer
     yield r'silverThreshold';
     yield serializers.serialize(
       object.silverThreshold,
+      specifiedType: const FullType(num),
+    );
+    yield r'shiftGraceMinutes';
+    yield serializers.serialize(
+      object.shiftGraceMinutes,
       specifiedType: const FullType(num),
     );
     yield r'alreadyExecuted';
@@ -182,6 +191,13 @@ class _$DriverRankingPreviewResponseDtoSerializer implements PrimitiveSerializer
             specifiedType: const FullType(num),
           ) as num;
           result.silverThreshold = valueDes;
+          break;
+        case r'shiftGraceMinutes':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(num),
+          ) as num;
+          result.shiftGraceMinutes = valueDes;
           break;
         case r'alreadyExecuted':
           final valueDes = serializers.deserialize(

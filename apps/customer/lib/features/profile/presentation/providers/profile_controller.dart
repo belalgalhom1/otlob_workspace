@@ -260,10 +260,16 @@ class Profile extends _$Profile {
     }
   }
 
-  Future<Map<String, dynamic>> requestEmailChange(String newEmail) async {
+  Future<Map<String, dynamic>> requestEmailChange(
+    String newEmail, {
+    String? currentPassword,
+  }) async {
     final userRepo = ref.read(sharedUserRepositoryProvider);
     try {
-      final raw = await userRepo.requestEmailChange(newEmail.trim());
+      final raw = await userRepo.requestEmailChange(
+        newEmail.trim(),
+        currentPassword: currentPassword,
+      );
       if (raw is Map<String, dynamic>) return raw;
       if (raw is Map) return Map<String, dynamic>.from(raw);
       return {'pendingEmail': newEmail.trim().toLowerCase()};

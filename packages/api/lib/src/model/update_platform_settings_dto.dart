@@ -135,6 +135,8 @@ part 'update_platform_settings_dto.g.dart';
 /// * [driverRankingEvalTime] - Monday evaluation wall-clock time (HH:mm in configured project timezone)
 /// * [driverRankingGoldThreshold] - Minimum performance percentage (1-100) for GOLD driver tier. Must be strictly greater than silver threshold. Default 95.
 /// * [driverRankingSilverThreshold] - Minimum performance percentage (0-99) for SILVER driver tier. Must be strictly less than gold threshold. Default 85.
+/// * [driverShiftGraceMinutes] - Grace period in minutes after a shift scheduled start time during which starting counts as on-time. Starting after this grace window is still allowed until shift endTime but counts as late in weekly ranking. Default 5.
+/// * [driverShiftEarlyStartMinutes] - How many minutes before a scheduled shift start time a driver is allowed to start their shift early. Default 30.
 /// * [driverSettlementOrderThreshold] - Number of delivered orders after which a driver with a negative wallet balance must settle (transfer what they owe to the platform wallet) before receiving new orders. 0 disables.
 /// * [maxBreakMinutesPerShift] - Max total break minutes allowed per shift
 /// * [maxBreaksPerShift] - Max number of breaks allowed per shift
@@ -570,6 +572,14 @@ abstract class UpdatePlatformSettingsDto implements Built<UpdatePlatformSettings
   /// Minimum performance percentage (0-99) for SILVER driver tier. Must be strictly less than gold threshold. Default 85.
   @BuiltValueField(wireName: r'driverRankingSilverThreshold')
   num? get driverRankingSilverThreshold;
+
+  /// Grace period in minutes after a shift scheduled start time during which starting counts as on-time. Starting after this grace window is still allowed until shift endTime but counts as late in weekly ranking. Default 5.
+  @BuiltValueField(wireName: r'driverShiftGraceMinutes')
+  num? get driverShiftGraceMinutes;
+
+  /// How many minutes before a scheduled shift start time a driver is allowed to start their shift early. Default 30.
+  @BuiltValueField(wireName: r'driverShiftEarlyStartMinutes')
+  num? get driverShiftEarlyStartMinutes;
 
   /// Number of delivered orders after which a driver with a negative wallet balance must settle (transfer what they owe to the platform wallet) before receiving new orders. 0 disables.
   @BuiltValueField(wireName: r'driverSettlementOrderThreshold')
@@ -1479,6 +1489,20 @@ class _$UpdatePlatformSettingsDtoSerializer implements PrimitiveSerializer<Updat
       yield r'driverRankingSilverThreshold';
       yield serializers.serialize(
         object.driverRankingSilverThreshold,
+        specifiedType: const FullType(num),
+      );
+    }
+    if (object.driverShiftGraceMinutes != null) {
+      yield r'driverShiftGraceMinutes';
+      yield serializers.serialize(
+        object.driverShiftGraceMinutes,
+        specifiedType: const FullType(num),
+      );
+    }
+    if (object.driverShiftEarlyStartMinutes != null) {
+      yield r'driverShiftEarlyStartMinutes';
+      yield serializers.serialize(
+        object.driverShiftEarlyStartMinutes,
         specifiedType: const FullType(num),
       );
     }
@@ -2407,6 +2431,20 @@ class _$UpdatePlatformSettingsDtoSerializer implements PrimitiveSerializer<Updat
             specifiedType: const FullType(num),
           ) as num;
           result.driverRankingSilverThreshold = valueDes;
+          break;
+        case r'driverShiftGraceMinutes':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(num),
+          ) as num;
+          result.driverShiftGraceMinutes = valueDes;
+          break;
+        case r'driverShiftEarlyStartMinutes':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(num),
+          ) as num;
+          result.driverShiftEarlyStartMinutes = valueDes;
           break;
         case r'driverSettlementOrderThreshold':
           final valueDes = serializers.deserialize(

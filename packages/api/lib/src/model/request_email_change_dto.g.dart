@@ -9,12 +9,15 @@ part of 'request_email_change_dto.dart';
 class _$RequestEmailChangeDto extends RequestEmailChangeDto {
   @override
   final String newEmail;
+  @override
+  final String? currentPassword;
 
   factory _$RequestEmailChangeDto([
     void Function(RequestEmailChangeDtoBuilder)? updates,
   ]) => (RequestEmailChangeDtoBuilder()..update(updates))._build();
 
-  _$RequestEmailChangeDto._({required this.newEmail}) : super._();
+  _$RequestEmailChangeDto._({required this.newEmail, this.currentPassword})
+    : super._();
   @override
   RequestEmailChangeDto rebuild(
     void Function(RequestEmailChangeDtoBuilder) updates,
@@ -27,22 +30,26 @@ class _$RequestEmailChangeDto extends RequestEmailChangeDto {
   @override
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
-    return other is RequestEmailChangeDto && newEmail == other.newEmail;
+    return other is RequestEmailChangeDto &&
+        newEmail == other.newEmail &&
+        currentPassword == other.currentPassword;
   }
 
   @override
   int get hashCode {
     var _$hash = 0;
     _$hash = $jc(_$hash, newEmail.hashCode);
+    _$hash = $jc(_$hash, currentPassword.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
 
   @override
   String toString() {
-    return (newBuiltValueToStringHelper(
-      r'RequestEmailChangeDto',
-    )..add('newEmail', newEmail)).toString();
+    return (newBuiltValueToStringHelper(r'RequestEmailChangeDto')
+          ..add('newEmail', newEmail)
+          ..add('currentPassword', currentPassword))
+        .toString();
   }
 }
 
@@ -54,6 +61,11 @@ class RequestEmailChangeDtoBuilder
   String? get newEmail => _$this._newEmail;
   set newEmail(String? newEmail) => _$this._newEmail = newEmail;
 
+  String? _currentPassword;
+  String? get currentPassword => _$this._currentPassword;
+  set currentPassword(String? currentPassword) =>
+      _$this._currentPassword = currentPassword;
+
   RequestEmailChangeDtoBuilder() {
     RequestEmailChangeDto._defaults(this);
   }
@@ -62,6 +74,7 @@ class RequestEmailChangeDtoBuilder
     final $v = _$v;
     if ($v != null) {
       _newEmail = $v.newEmail;
+      _currentPassword = $v.currentPassword;
       _$v = null;
     }
     return this;
@@ -89,6 +102,7 @@ class RequestEmailChangeDtoBuilder
             r'RequestEmailChangeDto',
             'newEmail',
           ),
+          currentPassword: currentPassword,
         );
     replace(_$result);
     return _$result;

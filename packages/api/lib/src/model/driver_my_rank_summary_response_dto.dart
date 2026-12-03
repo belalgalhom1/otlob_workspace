@@ -21,6 +21,7 @@ part 'driver_my_rank_summary_response_dto.g.dart';
 /// * [timezone] 
 /// * [goldThreshold] 
 /// * [silverThreshold] 
+/// * [shiftGraceMinutes] 
 /// * [nextEvaluationAt] 
 /// * [currentWeek] 
 /// * [currentWeekProgress] 
@@ -43,6 +44,9 @@ abstract class DriverMyRankSummaryResponseDto implements Built<DriverMyRankSumma
 
   @BuiltValueField(wireName: r'silverThreshold')
   num get silverThreshold;
+
+  @BuiltValueField(wireName: r'shiftGraceMinutes')
+  num get shiftGraceMinutes;
 
   @BuiltValueField(wireName: r'nextEvaluationAt')
   DateTime get nextEvaluationAt;
@@ -105,6 +109,11 @@ class _$DriverMyRankSummaryResponseDtoSerializer implements PrimitiveSerializer<
     yield r'silverThreshold';
     yield serializers.serialize(
       object.silverThreshold,
+      specifiedType: const FullType(num),
+    );
+    yield r'shiftGraceMinutes';
+    yield serializers.serialize(
+      object.shiftGraceMinutes,
       specifiedType: const FullType(num),
     );
     yield r'nextEvaluationAt';
@@ -193,6 +202,13 @@ class _$DriverMyRankSummaryResponseDtoSerializer implements PrimitiveSerializer<
             specifiedType: const FullType(num),
           ) as num;
           result.silverThreshold = valueDes;
+          break;
+        case r'shiftGraceMinutes':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(num),
+          ) as num;
+          result.shiftGraceMinutes = valueDes;
           break;
         case r'nextEvaluationAt':
           final valueDes = serializers.deserialize(

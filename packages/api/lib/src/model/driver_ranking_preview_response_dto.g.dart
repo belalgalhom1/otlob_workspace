@@ -15,6 +15,8 @@ class _$DriverRankingPreviewResponseDto
   @override
   final num silverThreshold;
   @override
+  final num shiftGraceMinutes;
+  @override
   final bool alreadyExecuted;
   @override
   final num totalDrivers;
@@ -39,6 +41,7 @@ class _$DriverRankingPreviewResponseDto
     required this.week,
     required this.goldThreshold,
     required this.silverThreshold,
+    required this.shiftGraceMinutes,
     required this.alreadyExecuted,
     required this.totalDrivers,
     required this.promotedCount,
@@ -64,6 +67,7 @@ class _$DriverRankingPreviewResponseDto
         week == other.week &&
         goldThreshold == other.goldThreshold &&
         silverThreshold == other.silverThreshold &&
+        shiftGraceMinutes == other.shiftGraceMinutes &&
         alreadyExecuted == other.alreadyExecuted &&
         totalDrivers == other.totalDrivers &&
         promotedCount == other.promotedCount &&
@@ -80,6 +84,7 @@ class _$DriverRankingPreviewResponseDto
     _$hash = $jc(_$hash, week.hashCode);
     _$hash = $jc(_$hash, goldThreshold.hashCode);
     _$hash = $jc(_$hash, silverThreshold.hashCode);
+    _$hash = $jc(_$hash, shiftGraceMinutes.hashCode);
     _$hash = $jc(_$hash, alreadyExecuted.hashCode);
     _$hash = $jc(_$hash, totalDrivers.hashCode);
     _$hash = $jc(_$hash, promotedCount.hashCode);
@@ -98,6 +103,7 @@ class _$DriverRankingPreviewResponseDto
           ..add('week', week)
           ..add('goldThreshold', goldThreshold)
           ..add('silverThreshold', silverThreshold)
+          ..add('shiftGraceMinutes', shiftGraceMinutes)
           ..add('alreadyExecuted', alreadyExecuted)
           ..add('totalDrivers', totalDrivers)
           ..add('promotedCount', promotedCount)
@@ -132,6 +138,11 @@ class DriverRankingPreviewResponseDtoBuilder
   num? get silverThreshold => _$this._silverThreshold;
   set silverThreshold(num? silverThreshold) =>
       _$this._silverThreshold = silverThreshold;
+
+  num? _shiftGraceMinutes;
+  num? get shiftGraceMinutes => _$this._shiftGraceMinutes;
+  set shiftGraceMinutes(num? shiftGraceMinutes) =>
+      _$this._shiftGraceMinutes = shiftGraceMinutes;
 
   bool? _alreadyExecuted;
   bool? get alreadyExecuted => _$this._alreadyExecuted;
@@ -182,6 +193,7 @@ class DriverRankingPreviewResponseDtoBuilder
       _week = $v.week.toBuilder();
       _goldThreshold = $v.goldThreshold;
       _silverThreshold = $v.silverThreshold;
+      _shiftGraceMinutes = $v.shiftGraceMinutes;
       _alreadyExecuted = $v.alreadyExecuted;
       _totalDrivers = $v.totalDrivers;
       _promotedCount = $v.promotedCount;
@@ -224,6 +236,11 @@ class DriverRankingPreviewResponseDtoBuilder
               silverThreshold,
               r'DriverRankingPreviewResponseDto',
               'silverThreshold',
+            ),
+            shiftGraceMinutes: BuiltValueNullFieldError.checkNotNull(
+              shiftGraceMinutes,
+              r'DriverRankingPreviewResponseDto',
+              'shiftGraceMinutes',
             ),
             alreadyExecuted: BuiltValueNullFieldError.checkNotNull(
               alreadyExecuted,

@@ -256,6 +256,10 @@ class _$UpdatePlatformSettingsDto extends UpdatePlatformSettingsDto {
   @override
   final num? driverRankingSilverThreshold;
   @override
+  final num? driverShiftGraceMinutes;
+  @override
+  final num? driverShiftEarlyStartMinutes;
+  @override
   final num? driverSettlementOrderThreshold;
   @override
   final num? maxBreakMinutesPerShift;
@@ -395,6 +399,8 @@ class _$UpdatePlatformSettingsDto extends UpdatePlatformSettingsDto {
     this.driverRankingEvalTime,
     this.driverRankingGoldThreshold,
     this.driverRankingSilverThreshold,
+    this.driverShiftGraceMinutes,
+    this.driverShiftEarlyStartMinutes,
     this.driverSettlementOrderThreshold,
     this.maxBreakMinutesPerShift,
     this.maxBreaksPerShift,
@@ -547,6 +553,8 @@ class _$UpdatePlatformSettingsDto extends UpdatePlatformSettingsDto {
         driverRankingEvalTime == other.driverRankingEvalTime &&
         driverRankingGoldThreshold == other.driverRankingGoldThreshold &&
         driverRankingSilverThreshold == other.driverRankingSilverThreshold &&
+        driverShiftGraceMinutes == other.driverShiftGraceMinutes &&
+        driverShiftEarlyStartMinutes == other.driverShiftEarlyStartMinutes &&
         driverSettlementOrderThreshold ==
             other.driverSettlementOrderThreshold &&
         maxBreakMinutesPerShift == other.maxBreakMinutesPerShift &&
@@ -682,6 +690,8 @@ class _$UpdatePlatformSettingsDto extends UpdatePlatformSettingsDto {
     _$hash = $jc(_$hash, driverRankingEvalTime.hashCode);
     _$hash = $jc(_$hash, driverRankingGoldThreshold.hashCode);
     _$hash = $jc(_$hash, driverRankingSilverThreshold.hashCode);
+    _$hash = $jc(_$hash, driverShiftGraceMinutes.hashCode);
+    _$hash = $jc(_$hash, driverShiftEarlyStartMinutes.hashCode);
     _$hash = $jc(_$hash, driverSettlementOrderThreshold.hashCode);
     _$hash = $jc(_$hash, maxBreakMinutesPerShift.hashCode);
     _$hash = $jc(_$hash, maxBreaksPerShift.hashCode);
@@ -845,6 +855,8 @@ class _$UpdatePlatformSettingsDto extends UpdatePlatformSettingsDto {
           ..add('driverRankingEvalTime', driverRankingEvalTime)
           ..add('driverRankingGoldThreshold', driverRankingGoldThreshold)
           ..add('driverRankingSilverThreshold', driverRankingSilverThreshold)
+          ..add('driverShiftGraceMinutes', driverShiftGraceMinutes)
+          ..add('driverShiftEarlyStartMinutes', driverShiftEarlyStartMinutes)
           ..add(
             'driverSettlementOrderThreshold',
             driverSettlementOrderThreshold,
@@ -1495,6 +1507,16 @@ class UpdatePlatformSettingsDtoBuilder
   set driverRankingSilverThreshold(num? driverRankingSilverThreshold) =>
       _$this._driverRankingSilverThreshold = driverRankingSilverThreshold;
 
+  num? _driverShiftGraceMinutes;
+  num? get driverShiftGraceMinutes => _$this._driverShiftGraceMinutes;
+  set driverShiftGraceMinutes(num? driverShiftGraceMinutes) =>
+      _$this._driverShiftGraceMinutes = driverShiftGraceMinutes;
+
+  num? _driverShiftEarlyStartMinutes;
+  num? get driverShiftEarlyStartMinutes => _$this._driverShiftEarlyStartMinutes;
+  set driverShiftEarlyStartMinutes(num? driverShiftEarlyStartMinutes) =>
+      _$this._driverShiftEarlyStartMinutes = driverShiftEarlyStartMinutes;
+
   num? _driverSettlementOrderThreshold;
   num? get driverSettlementOrderThreshold =>
       _$this._driverSettlementOrderThreshold;
@@ -1657,6 +1679,8 @@ class UpdatePlatformSettingsDtoBuilder
       _driverRankingEvalTime = $v.driverRankingEvalTime;
       _driverRankingGoldThreshold = $v.driverRankingGoldThreshold;
       _driverRankingSilverThreshold = $v.driverRankingSilverThreshold;
+      _driverShiftGraceMinutes = $v.driverShiftGraceMinutes;
+      _driverShiftEarlyStartMinutes = $v.driverShiftEarlyStartMinutes;
       _driverSettlementOrderThreshold = $v.driverSettlementOrderThreshold;
       _maxBreakMinutesPerShift = $v.maxBreakMinutesPerShift;
       _maxBreaksPerShift = $v.maxBreaksPerShift;
@@ -1813,6 +1837,8 @@ class UpdatePlatformSettingsDtoBuilder
           driverRankingEvalTime: driverRankingEvalTime,
           driverRankingGoldThreshold: driverRankingGoldThreshold,
           driverRankingSilverThreshold: driverRankingSilverThreshold,
+          driverShiftGraceMinutes: driverShiftGraceMinutes,
+          driverShiftEarlyStartMinutes: driverShiftEarlyStartMinutes,
           driverSettlementOrderThreshold: driverSettlementOrderThreshold,
           maxBreakMinutesPerShift: maxBreakMinutesPerShift,
           maxBreaksPerShift: maxBreaksPerShift,

@@ -1360,7 +1360,7 @@ class UsersApi {
     );
   }
 
-  /// Request an email change — automatically sends a 6-digit verification code to the new email
+  /// Request an email change — verifies password when set and sends a 6-digit verification code to the new email
   /// 
   ///
   /// Parameters:

@@ -78,6 +78,7 @@ class _SpyProfile extends Profile {
   final bool isArabic;
   int updateCalls = 0;
   String? requestedNewEmail;
+  String? requestedCurrentPassword;
   String? verifiedEmail;
   String? verifiedCode;
   bool failNextVerify = false;
@@ -109,8 +110,12 @@ class _SpyProfile extends Profile {
   }
 
   @override
-  Future<Map<String, dynamic>> requestEmailChange(String newEmail) async {
+  Future<Map<String, dynamic>> requestEmailChange(
+    String newEmail, {
+    String? currentPassword,
+  }) async {
     requestedNewEmail = newEmail.trim().toLowerCase();
+    requestedCurrentPassword = currentPassword;
     return {
       'pendingEmail': requestedNewEmail,
       'expiresInSeconds': 900,
@@ -225,18 +230,27 @@ void main() {
       expect(find.byType(EmailChangeNoticeBanner), findsOneWidget);
       expect(find.textContaining('Google'), findsWidgets);
 
-      // Enter a new email and tap Save
+      // Enter a new email, confirm current password, and tap Save
       await tester.enterText(
         find.byKey(const ValueKey('edit_profile_email_field')),
         'fresh@example.com',
       );
+      await tester.pumpAndSettle();
+
+      final passwordField = find.byKey(
+        const ValueKey('edit_profile_current_password_field'),
+      );
+      expect(passwordField, findsOneWidget);
+      await tester.enterText(passwordField, 'CurrentPass123!');
+
       await tester.tap(find.byKey(const ValueKey('edit_profile_save_btn')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
-      // Must NOT have called direct updateProfileData; must have auto-requested OTP
+      // Must NOT have called direct updateProfileData; must have auto-requested OTP with currentPassword
       expect(spyProfile.updateCalls, 0);
       expect(spyProfile.requestedNewEmail, 'fresh@example.com');
+      expect(spyProfile.requestedCurrentPassword, 'CurrentPass123!');
 
       // VerifyEmailChangeDialog is now visible with the new email & Google-unlink note
       expect(find.byType(VerifyEmailChangeDialog), findsOneWidget);

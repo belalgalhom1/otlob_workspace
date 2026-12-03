@@ -12,10 +12,15 @@ part 'request_email_change_dto.g.dart';
 ///
 /// Properties:
 /// * [newEmail] 
+/// * [currentPassword] - Required when the account has a password set (except when resending OTP to the same already-authorized pending email)
 @BuiltValue()
 abstract class RequestEmailChangeDto implements Built<RequestEmailChangeDto, RequestEmailChangeDtoBuilder> {
   @BuiltValueField(wireName: r'newEmail')
   String get newEmail;
+
+  /// Required when the account has a password set (except when resending OTP to the same already-authorized pending email)
+  @BuiltValueField(wireName: r'currentPassword')
+  String? get currentPassword;
 
   RequestEmailChangeDto._();
 
@@ -45,6 +50,13 @@ class _$RequestEmailChangeDtoSerializer implements PrimitiveSerializer<RequestEm
       object.newEmail,
       specifiedType: const FullType(String),
     );
+    if (object.currentPassword != null) {
+      yield r'currentPassword';
+      yield serializers.serialize(
+        object.currentPassword,
+        specifiedType: const FullType(String),
+      );
+    }
   }
 
   @override
@@ -74,6 +86,13 @@ class _$RequestEmailChangeDtoSerializer implements PrimitiveSerializer<RequestEm
             specifiedType: const FullType(String),
           ) as String;
           result.newEmail = valueDes;
+          break;
+        case r'currentPassword':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(String),
+          ) as String;
+          result.currentPassword = valueDes;
           break;
         default:
           unhandled.add(key);

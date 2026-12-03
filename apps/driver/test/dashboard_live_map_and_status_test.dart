@@ -192,6 +192,9 @@ DriverMyRankSummaryResponseDto _makeFakeRank() {
       ..driverId = 'drv-1'
       ..currentTier = DriverTier.GOLD
       ..timezone = 'Africa/Cairo'
+      ..goldThreshold = 95
+      ..silverThreshold = 85
+      ..shiftGraceMinutes = 5
       ..nextEvaluationAt = DateTime.now().add(const Duration(days: 3))
       ..currentWeek = RankingWeekWindowDto(
         (w) => w

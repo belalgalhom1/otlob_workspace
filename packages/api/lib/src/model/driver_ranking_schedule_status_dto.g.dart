@@ -22,6 +22,8 @@ class _$DriverRankingScheduleStatusDto extends DriverRankingScheduleStatusDto {
   @override
   final num silverThreshold;
   @override
+  final num shiftGraceMinutes;
+  @override
   final DateTime nextEvaluationAt;
   @override
   final RankingWeekWindowDto currentWeek;
@@ -44,6 +46,7 @@ class _$DriverRankingScheduleStatusDto extends DriverRankingScheduleStatusDto {
     required this.timezone,
     required this.goldThreshold,
     required this.silverThreshold,
+    required this.shiftGraceMinutes,
     required this.nextEvaluationAt,
     required this.currentWeek,
     required this.lastCompletedWeek,
@@ -70,6 +73,7 @@ class _$DriverRankingScheduleStatusDto extends DriverRankingScheduleStatusDto {
         timezone == other.timezone &&
         goldThreshold == other.goldThreshold &&
         silverThreshold == other.silverThreshold &&
+        shiftGraceMinutes == other.shiftGraceMinutes &&
         nextEvaluationAt == other.nextEvaluationAt &&
         currentWeek == other.currentWeek &&
         lastCompletedWeek == other.lastCompletedWeek &&
@@ -87,6 +91,7 @@ class _$DriverRankingScheduleStatusDto extends DriverRankingScheduleStatusDto {
     _$hash = $jc(_$hash, timezone.hashCode);
     _$hash = $jc(_$hash, goldThreshold.hashCode);
     _$hash = $jc(_$hash, silverThreshold.hashCode);
+    _$hash = $jc(_$hash, shiftGraceMinutes.hashCode);
     _$hash = $jc(_$hash, nextEvaluationAt.hashCode);
     _$hash = $jc(_$hash, currentWeek.hashCode);
     _$hash = $jc(_$hash, lastCompletedWeek.hashCode);
@@ -106,6 +111,7 @@ class _$DriverRankingScheduleStatusDto extends DriverRankingScheduleStatusDto {
           ..add('timezone', timezone)
           ..add('goldThreshold', goldThreshold)
           ..add('silverThreshold', silverThreshold)
+          ..add('shiftGraceMinutes', shiftGraceMinutes)
           ..add('nextEvaluationAt', nextEvaluationAt)
           ..add('currentWeek', currentWeek)
           ..add('lastCompletedWeek', lastCompletedWeek)
@@ -154,6 +160,11 @@ class DriverRankingScheduleStatusDtoBuilder
   set silverThreshold(num? silverThreshold) =>
       _$this._silverThreshold = silverThreshold;
 
+  num? _shiftGraceMinutes;
+  num? get shiftGraceMinutes => _$this._shiftGraceMinutes;
+  set shiftGraceMinutes(num? shiftGraceMinutes) =>
+      _$this._shiftGraceMinutes = shiftGraceMinutes;
+
   DateTime? _nextEvaluationAt;
   DateTime? get nextEvaluationAt => _$this._nextEvaluationAt;
   set nextEvaluationAt(DateTime? nextEvaluationAt) =>
@@ -198,6 +209,7 @@ class DriverRankingScheduleStatusDtoBuilder
       _timezone = $v.timezone;
       _goldThreshold = $v.goldThreshold;
       _silverThreshold = $v.silverThreshold;
+      _shiftGraceMinutes = $v.shiftGraceMinutes;
       _nextEvaluationAt = $v.nextEvaluationAt;
       _currentWeek = $v.currentWeek.toBuilder();
       _lastCompletedWeek = $v.lastCompletedWeek.toBuilder();
@@ -261,6 +273,11 @@ class DriverRankingScheduleStatusDtoBuilder
               silverThreshold,
               r'DriverRankingScheduleStatusDto',
               'silverThreshold',
+            ),
+            shiftGraceMinutes: BuiltValueNullFieldError.checkNotNull(
+              shiftGraceMinutes,
+              r'DriverRankingScheduleStatusDto',
+              'shiftGraceMinutes',
             ),
             nextEvaluationAt: BuiltValueNullFieldError.checkNotNull(
               nextEvaluationAt,

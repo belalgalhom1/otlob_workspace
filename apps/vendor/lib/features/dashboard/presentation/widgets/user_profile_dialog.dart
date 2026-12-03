@@ -29,12 +29,20 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
+  final _currentPasswordController = TextEditingController();
   final _phoneController = TextEditingController();
 
   bool _isLoading = true;
   bool _isSaving = false;
   bool _isUploadingAvatar = false;
+  bool _obscureCurrentPassword = true;
   bool _hasPassword = true;
+
+  bool get _isEmailChanged {
+    final newEmail = _emailController.text.trim();
+    return newEmail.isNotEmpty &&
+        newEmail.toLowerCase() != _initialEmail.trim().toLowerCase();
+  }
   List<String> _linkedProviders = const [];
   String _initialName = '';
   String _initialEmail = '';
@@ -53,6 +61,7 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
+    _currentPasswordController.dispose();
     _phoneController.dispose();
     super.dispose();
   }
@@ -263,6 +272,16 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
       return;
     }
 
+    final currentPassword = _currentPasswordController.text;
+    if (emailChanged && _hasPassword && currentPassword.isEmpty) {
+      setState(() {
+        _errorMessage = isAr
+            ? 'يرجى إدخال كلمة المرور الحالية لتأكيد تغيير البريد الإلكتروني.'
+            : 'Please enter your current password to confirm changing your email.';
+      });
+      return;
+    }
+
     setState(() {
       _isSaving = true;
       _errorMessage = null;
@@ -286,7 +305,10 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
       }
 
       if (emailChanged) {
-        final rawReq = await userRepo.requestEmailChange(newEmail);
+        final rawReq = await userRepo.requestEmailChange(
+          newEmail,
+          currentPassword: _hasPassword ? currentPassword : null,
+        );
         final reqData = rawReq is Map
             ? Map<String, dynamic>.from(rawReq)
             : <String, dynamic>{};
@@ -691,12 +713,54 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
                     textDirection: TextDirection.ltr,
                     textInputAction: TextInputAction.next,
                     keyboardType: TextInputType.emailAddress,
+                    onChanged: (_) => setState(() {}),
                     decoration: AppDialogStyles.inputDecoration(
                       context,
                       hintText: l10n.emailAddress,
                       icon: LucideIcons.mail,
                     ),
                   ),
+                  if (_hasPassword && _isEmailChanged) ...[
+                    const SizedBox(height: 16),
+                    AppFieldLabel(
+                      label: isAr ? 'كلمة المرور الحالية' : 'Current Password',
+                      isRequired: true,
+                    ),
+                    TextFormField(
+                      key: const ValueKey(
+                        'vendor_profile_current_password_field',
+                      ),
+                      controller: _currentPasswordController,
+                      enabled: !_isSaving,
+                      obscureText: _obscureCurrentPassword,
+                      textInputAction: TextInputAction.next,
+                      decoration: AppDialogStyles.inputDecoration(
+                        context,
+                        hintText: isAr
+                            ? 'أدخل كلمة المرور الحالية لتأكيد تغيير البريد'
+                            : 'Enter current password to confirm email change',
+                        icon: LucideIcons.lock,
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscureCurrentPassword
+                                ? LucideIcons.eye
+                                : LucideIcons.eyeOff,
+                            size: 18,
+                          ),
+                          onPressed: () => setState(
+                            () => _obscureCurrentPassword =
+                                !_obscureCurrentPassword,
+                          ),
+                        ),
+                      ),
+                      validator: (val) =>
+                          (_hasPassword &&
+                              _isEmailChanged &&
+                              (val == null || val.isEmpty))
+                          ? l10n.requiredField
+                          : null,
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   EmailChangeNoticeBanner(
                     hasGoogleLinked: _linkedProviders.contains('GOOGLE'),

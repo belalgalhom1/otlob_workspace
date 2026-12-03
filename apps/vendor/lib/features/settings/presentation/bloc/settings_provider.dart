@@ -226,6 +226,10 @@ class SettingsNotifier extends _$SettingsNotifier {
       if (settings.containsKey('driverSettlementOrderThreshold')) b.driverSettlementOrderThreshold = parseNum(settings['driverSettlementOrderThreshold']);
       if (settings.containsKey('driverRankingAutoEvalEnabled')) b.driverRankingAutoEvalEnabled = parseBool(settings['driverRankingAutoEvalEnabled']);
       if (settings.containsKey('driverRankingEvalTime')) b.driverRankingEvalTime = settings['driverRankingEvalTime']?.toString().trim();
+      if (settings.containsKey('driverRankingGoldThreshold')) b.driverRankingGoldThreshold = parseNum(settings['driverRankingGoldThreshold']);
+      if (settings.containsKey('driverRankingSilverThreshold')) b.driverRankingSilverThreshold = parseNum(settings['driverRankingSilverThreshold']);
+      if (settings.containsKey('driverShiftGraceMinutes')) b.driverShiftGraceMinutes = parseNum(settings['driverShiftGraceMinutes']);
+      if (settings.containsKey('driverShiftEarlyStartMinutes')) b.driverShiftEarlyStartMinutes = parseNum(settings['driverShiftEarlyStartMinutes']);
       if (settings.containsKey('allowBicycle')) b.allowBicycle = parseBool(settings['allowBicycle']);
       if (settings.containsKey('allowMotorcycle')) b.allowMotorcycle = parseBool(settings['allowMotorcycle']);
       if (settings.containsKey('allowCar')) b.allowCar = parseBool(settings['allowCar']);

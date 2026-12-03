@@ -999,14 +999,24 @@ class _EditProfileSheet extends ConsumerStatefulWidget {
 class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _emailCtrl;
+  late final TextEditingController _currentPasswordCtrl;
   late final TextEditingController _phoneCtrl;
   bool _isSaving = false;
+  bool _obscureCurrentPassword = true;
+
+  bool get _isEmailChanged {
+    final newEmail = _emailCtrl.text.trim();
+    final oldEmail = widget.profileState.email.trim();
+    return newEmail.isNotEmpty &&
+        newEmail.toLowerCase() != oldEmail.toLowerCase();
+  }
 
   @override
   void initState() {
     super.initState();
     _nameCtrl = TextEditingController(text: widget.profileState.name);
     _emailCtrl = TextEditingController(text: widget.profileState.email);
+    _currentPasswordCtrl = TextEditingController();
     _phoneCtrl = TextEditingController(text: widget.profileState.phone);
   }
 
@@ -1014,6 +1024,7 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
   void dispose() {
     _nameCtrl.dispose();
     _emailCtrl.dispose();
+    _currentPasswordCtrl.dispose();
     _phoneCtrl.dispose();
     super.dispose();
   }
@@ -1046,6 +1057,23 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
       return;
     }
 
+    final currentPassword = _currentPasswordCtrl.text;
+    if (emailChanged &&
+        profileState.hasPassword &&
+        currentPassword.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.isArabic
+                ? 'يرجى إدخال كلمة المرور الحالية لتأكيد تغيير البريد الإلكتروني.'
+                : 'Please enter your current password to confirm changing your email.',
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
     setState(() => _isSaving = true);
     try {
       final nameOrPhoneChanged = newName != profileState.name.trim() ||
@@ -1060,7 +1088,12 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
 
       if (emailChanged) {
         final reqData =
-            await ref.read(profileProvider.notifier).requestEmailChange(newEmail);
+            await ref.read(profileProvider.notifier).requestEmailChange(
+                  newEmail,
+                  currentPassword: profileState.hasPassword
+                      ? currentPassword
+                      : null,
+                );
         final pendingEmail =
             reqData['pendingEmail']?.toString().trim().isNotEmpty == true
                 ? reqData['pendingEmail'].toString().trim()
@@ -1159,6 +1192,7 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
               controller: _emailCtrl,
               keyboardType: TextInputType.emailAddress,
               textDirection: TextDirection.ltr,
+              onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: s.emailAddress,
                 prefixIcon: const Icon(Icons.email_outlined),
@@ -1167,6 +1201,38 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
                 ),
               ),
             ),
+            if (widget.profileState.hasPassword && _isEmailChanged) ...[
+              const SizedBox(height: 16),
+              TextField(
+                key: const ValueKey('edit_profile_current_password_field'),
+                controller: _currentPasswordCtrl,
+                obscureText: _obscureCurrentPassword,
+                enabled: !_isSaving,
+                decoration: InputDecoration(
+                  labelText: s.isArabic
+                      ? 'كلمة المرور الحالية'
+                      : 'Current Password',
+                  helperText: s.isArabic
+                      ? 'مطلوبة لتأكيد تغيير البريد الإلكتروني'
+                      : 'Required to confirm your email change',
+                  prefixIcon: const Icon(Icons.lock_outline),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscureCurrentPassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                    onPressed: () => setState(
+                      () =>
+                          _obscureCurrentPassword = !_obscureCurrentPassword,
+                    ),
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 10),
             EmailChangeNoticeBanner(
               hasGoogleLinked: hasGoogleLinked,
