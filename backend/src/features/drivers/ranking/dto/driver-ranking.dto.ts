@@ -263,6 +263,9 @@ export class DriverRankingScheduleStatusDto {
   @ApiProperty({ example: 85 })
   silverThreshold!: number;
 
+  @ApiProperty({ example: 5 })
+  shiftGraceMinutes!: number;
+
   @ApiProperty({ type: Date })
   nextEvaluationAt!: Date;
 
@@ -382,6 +385,9 @@ export class DriverRankingPreviewResponseDto {
 
   @ApiProperty({ example: 85 })
   silverThreshold!: number;
+
+  @ApiProperty({ example: 5 })
+  shiftGraceMinutes!: number;
 
   @ApiProperty()
   alreadyExecuted!: boolean;
@@ -561,6 +567,9 @@ export class DriverMyRankSummaryResponseDto {
 
   @ApiProperty({ example: 85 })
   silverThreshold!: number;
+
+  @ApiProperty({ example: 5 })
+  shiftGraceMinutes!: number;
 
   @ApiProperty({ type: Date })
   nextEvaluationAt!: Date;

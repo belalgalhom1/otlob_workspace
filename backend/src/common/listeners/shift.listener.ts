@@ -66,9 +66,9 @@ export class ShiftListener {
       userId: event.driverUserId,
       title: 'Shift Missed',
       titleAr: 'تغيب عن الوردية',
-      body: 'You missed starting your scheduled shift on time. This will be reflected in your weekly ranking evaluation.',
+      body: 'You missed your scheduled shift without starting it. This will be reflected in your weekly ranking evaluation.',
       bodyAr:
-        'فاتك بدء ورديتك المجدولة في الوقت المحدد. سيؤثر ذلك على تقييم مستواك الأسبوعي.',
+        'فاتتك ورديتك المجدولة دون بدئها. سيؤثر ذلك على تقييم مستواك الأسبوعي.',
       type: NotificationType.SYSTEM,
       data: { shiftId: event.shiftId, type: 'SHIFT_MISSED' },
     });

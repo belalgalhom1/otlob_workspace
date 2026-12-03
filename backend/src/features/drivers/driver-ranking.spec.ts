@@ -741,6 +741,7 @@ describe('Weekly Driver Ranking System', () => {
         service,
         rankingRepository,
         incidentsService,
+        platformSettings,
         prisma,
         drivers,
         runs,
@@ -925,11 +926,21 @@ describe('Weekly Driver Ranking System', () => {
           .mockResolvedValue({ ...h.drivers[0] });
         h.prisma.driverRankHistory.findMany = jest.fn().mockResolvedValue([]);
         h.prisma.driverShift.findMany = jest.fn().mockResolvedValue([
-          // Earlier Tuesday shift missed (>5m past 08:00 UTC / 10:00 Cairo)
+          // Earlier Tuesday shift ended without ever starting -> missed
           {
             driverId: 'drv-1',
             status: DriverShiftStatus.SCHEDULED,
-            startTime: new Date('2026-11-10T08:00:00.000Z'),
+            startTime: new Date('2026-11-10T06:00:00.000Z'),
+            endTime: new Date('2026-11-10T09:00:00.000Z'),
+            actualStart: null,
+            isExcused: false,
+          },
+          // In-progress Tuesday shift (started 20m ago, ends 2h from now) -> still startable late, NOT missed yet
+          {
+            driverId: 'drv-1',
+            status: DriverShiftStatus.SCHEDULED,
+            startTime: new Date('2026-11-10T09:40:00.000Z'),
+            endTime: new Date('2026-11-10T12:00:00.000Z'),
             actualStart: null,
             isExcused: false,
           },
@@ -938,6 +949,7 @@ describe('Weekly Driver Ranking System', () => {
             driverId: 'drv-1',
             status: DriverShiftStatus.SCHEDULED,
             startTime: new Date('2026-11-11T08:00:00.000Z'),
+            endTime: new Date('2026-11-11T16:00:00.000Z'),
             actualStart: null,
             isExcused: false,
           },
@@ -945,6 +957,7 @@ describe('Weekly Driver Ranking System', () => {
             driverId: 'drv-1',
             status: DriverShiftStatus.SCHEDULED,
             startTime: new Date('2026-11-12T08:00:00.000Z'),
+            endTime: new Date('2026-11-12T16:00:00.000Z'),
             actualStart: null,
             isExcused: false,
           },
@@ -953,6 +966,55 @@ describe('Weekly Driver Ranking System', () => {
         const summary = await h.service.getMyRankSummary('u-1');
         expect(summary.currentWeekProgress?.metricsSnapshot.missedShifts).toBe(1);
         expect(summary.currentWeekProgress?.metricsSnapshot.eligibleShifts).toBe(1);
+        expect(summary.shiftGraceMinutes).toBe(5);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('uses configurable driverShiftGraceMinutes from PlatformSetting to classify on-time vs late shifts', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-11-10T14:00:00.000Z'));
+      try {
+        const h = makeRankingServiceHarness();
+        h.platformSettings.getSettings.mockResolvedValue({
+          driverRankingAutoEvalEnabled: true,
+          driverRankingEvalTime: '00:05',
+          driverShiftGraceMinutes: 10,
+        });
+        h.prisma.driver.findUnique = jest
+          .fn()
+          .mockResolvedValue({ ...h.drivers[0] });
+        h.prisma.driverRankHistory.findMany = jest.fn().mockResolvedValue([]);
+        h.prisma.driverShift.findMany = jest.fn().mockResolvedValue([
+          // Started 8 minutes after scheduled start -> ON TIME under 10-minute grace
+          {
+            driverId: 'drv-1',
+            status: DriverShiftStatus.COMPLETED,
+            startTime: new Date('2026-11-09T08:00:00.000Z'),
+            endTime: new Date('2026-11-09T12:00:00.000Z'),
+            actualStart: new Date('2026-11-09T08:08:00.000Z'),
+            isExcused: false,
+          },
+          // Started 12 minutes after scheduled start -> LATE under 10-minute grace
+          {
+            driverId: 'drv-1',
+            status: DriverShiftStatus.ACTIVE,
+            startTime: new Date('2026-11-10T08:00:00.000Z'),
+            endTime: new Date('2026-11-10T16:00:00.000Z'),
+            actualStart: new Date('2026-11-10T08:12:00.000Z'),
+            isExcused: false,
+          },
+        ]);
+
+        const summary = await h.service.getMyRankSummary('u-1');
+        expect(summary.shiftGraceMinutes).toBe(10);
+        expect(summary.currentWeekProgress?.metricsSnapshot.onTimeShifts).toBe(1);
+        expect(summary.currentWeekProgress?.metricsSnapshot.lateShifts).toBe(1);
+        expect(summary.currentWeekProgress?.metricsSnapshot.missedShifts).toBe(0);
+        expect(summary.currentWeekProgress?.shiftPunctualityRate).toBe(50);
+
+        const schedule = await h.service.getScheduleStatus();
+        expect(schedule.shiftGraceMinutes).toBe(10);
       } finally {
         jest.useRealTimers();
       }
@@ -1261,19 +1323,20 @@ describe('Weekly Driver Ranking System', () => {
       });
     });
 
-    it('DriverShiftsService.handle5MinLateCheck marks MISSED without mutating tier', async () => {
+    it('DriverShiftsService.handle5MinLateCheck marks MISSED only after endTime without mutating tier', async () => {
       const driverUpdateMock = jest.fn();
+      const shiftFindManyMock = jest.fn().mockResolvedValue([
+        {
+          id: 'sh-1',
+          driverId: 'drv-1',
+          driver: { tier: DriverTier.GOLD, user: { id: 'u-1' } },
+        },
+      ]);
       const shiftUpdateManyMock = jest.fn().mockResolvedValue({ count: 1 });
       const emitMock = jest.fn();
       const prisma: any = {
         driverShift: {
-          findMany: jest.fn().mockResolvedValue([
-            {
-              id: 'sh-1',
-              driverId: 'drv-1',
-              driver: { tier: DriverTier.GOLD, user: { id: 'u-1' } },
-            },
-          ]),
+          findMany: shiftFindManyMock,
           updateMany: shiftUpdateManyMock,
         },
         driver: { update: driverUpdateMock },
@@ -1289,6 +1352,15 @@ describe('Weekly Driver Ranking System', () => {
       } as any);
       await svc.handle5MinLateCheck();
 
+      expect(shiftFindManyMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: DriverShiftStatus.SCHEDULED,
+            endTime: { lte: expect.any(Date) },
+            actualStart: null,
+          }),
+        }),
+      );
       expect(shiftUpdateManyMock).toHaveBeenCalled();
       expect(driverUpdateMock).not.toHaveBeenCalled();
       expect(emitMock).toHaveBeenCalledWith(

@@ -1126,6 +1126,32 @@ export class UpdatePlatformSettingsDto {
   @Type(() => Number)
   driverRankingSilverThreshold?: number;
 
+  @ApiProperty({
+    example: 5,
+    required: false,
+    description:
+      'Grace period in minutes after a shift scheduled start time during which starting counts as on-time. Starting after this grace window is still allowed until shift endTime but counts as late in weekly ranking. Default 5.',
+  })
+  @IsInt()
+  @Min(0)
+  @Max(120)
+  @IsOptional()
+  @Type(() => Number)
+  driverShiftGraceMinutes?: number;
+
+  @ApiProperty({
+    example: 30,
+    required: false,
+    description:
+      'How many minutes before a scheduled shift start time a driver is allowed to start their shift early. Default 30.',
+  })
+  @IsInt()
+  @Min(0)
+  @Max(180)
+  @IsOptional()
+  @Type(() => Number)
+  driverShiftEarlyStartMinutes?: number;
+
   // ─── Driver Settlement ────────────────────────────────────────────────────
   @ApiProperty({
     example: 10,

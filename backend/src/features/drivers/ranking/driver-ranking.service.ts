@@ -35,6 +35,7 @@ import {
   DriverWeeklyEvaluationResult,
   evaluateDriverWeeklyMetrics,
   RankingThresholds,
+  resolveShiftGraceMinutes,
   summarizeRankTransitions,
 } from './driver-ranking.calculator';
 import {
@@ -94,6 +95,9 @@ export class DriverRankingService {
       timezone: tz,
       goldThreshold: Number(settings.driverRankingGoldThreshold ?? 95),
       silverThreshold: Number(settings.driverRankingSilverThreshold ?? 85),
+      shiftGraceMinutes: resolveShiftGraceMinutes(
+        settings.driverShiftGraceMinutes,
+      ),
       nextEvaluationAt,
       currentWeek: {
         periodKey: currentWeek.periodKey,
@@ -123,6 +127,9 @@ export class DriverRankingService {
       goldMinPercentage: settings.driverRankingGoldThreshold,
       silverMinPercentage: settings.driverRankingSilverThreshold,
     };
+    const shiftGraceMinutes = resolveShiftGraceMinutes(
+      settings.driverShiftGraceMinutes,
+    );
 
     const [existingRun, results] = await Promise.all([
       this.rankingRepository.findRunByPeriodKey(week.periodKey),
@@ -132,6 +139,7 @@ export class DriverRankingService {
         scopedDriverIds,
         now,
         thresholds,
+        shiftGraceMinutes,
       ),
     ]);
 
@@ -176,6 +184,7 @@ export class DriverRankingService {
       },
       goldThreshold: Number(settings.driverRankingGoldThreshold ?? 95),
       silverThreshold: Number(settings.driverRankingSilverThreshold ?? 85),
+      shiftGraceMinutes,
       alreadyExecuted: existingRun?.status === DriverRankingRunStatus.COMPLETED,
       ...counts,
       drivers: pagedResults,
@@ -345,6 +354,9 @@ export class DriverRankingService {
         goldMinPercentage: settings.driverRankingGoldThreshold,
         silverMinPercentage: settings.driverRankingSilverThreshold,
       };
+      const shiftGraceMinutes = resolveShiftGraceMinutes(
+        settings.driverShiftGraceMinutes,
+      );
       const [alreadyCommittedDriverIds, results] = await Promise.all([
         this.rankingRepository.findCommittedDriverIds(run.id),
         this.collectAndEvaluatePeriod(
@@ -353,6 +365,7 @@ export class DriverRankingService {
           null,
           now,
           thresholds,
+          shiftGraceMinutes,
         ),
       ]);
 
@@ -586,6 +599,10 @@ export class DriverRankingService {
     const currentWeek = getCairoWeekBounds(now, tz);
     const lastCompletedWeek = getPreviousCompletedCairoWeek(now, tz);
 
+    const shiftGraceMinutes = resolveShiftGraceMinutes(
+      settings.driverShiftGraceMinutes,
+    );
+
     const [lastCompletedWeekRun, historyRows, progressResults] =
       await Promise.all([
         this.rankingRepository.findRunByPeriodKey(lastCompletedWeek.periodKey),
@@ -599,6 +616,7 @@ export class DriverRankingService {
             goldMinPercentage: settings.driverRankingGoldThreshold,
             silverMinPercentage: settings.driverRankingSilverThreshold,
           },
+          shiftGraceMinutes,
         ),
       ]);
 
@@ -622,6 +640,9 @@ export class DriverRankingService {
       timezone: tz,
       goldThreshold: Number(settings.driverRankingGoldThreshold ?? 95),
       silverThreshold: Number(settings.driverRankingSilverThreshold ?? 85),
+      shiftGraceMinutes: resolveShiftGraceMinutes(
+        settings.driverShiftGraceMinutes,
+      ),
       nextEvaluationAt,
       currentWeek: {
         periodKey: currentWeek.periodKey,
@@ -642,12 +663,14 @@ export class DriverRankingService {
     scopedDriverIds: string[] | null,
     asOf: Date = new Date(),
     thresholds?: RankingThresholds,
+    graceMinutes?: number,
   ): Promise<DriverWeeklyEvaluationResult[]> {
     const inputs = await this.rankingRepository.collectWeeklyMetricInputs(
       periodStart,
       periodEnd,
       asOf,
       scopedDriverIds,
+      graceMinutes,
     );
     return inputs.map((input) =>
       evaluateDriverWeeklyMetrics(input, thresholds),

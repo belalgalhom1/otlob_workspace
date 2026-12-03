@@ -526,6 +526,15 @@ export class DriversRepository {
         return null;
       }
 
+      // Cancel any pending swap request on this shift (e.g. driver started
+      // up to 30m early before the 1-minute warning cron swept pending swaps).
+      if (typeof tx.shiftSwapRequest?.updateMany === 'function') {
+        await tx.shiftSwapRequest.updateMany({
+          where: { driverShiftId: shiftId, status: 'PENDING' },
+          data: { status: 'CANCELLED' },
+        });
+      }
+
       return tx.driverShift.findUnique({ where: { id: shiftId } });
     });
   }

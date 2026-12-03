@@ -4,19 +4,21 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DriverShiftStatus, DriverStatus } from '@prisma/client';
 import { DriverErrors } from 'src/common/constants/response.constants';
 import {
   createScheduledDriverShift,
-  SHIFT_EARLY_START_WINDOW_MS,
+  resolveShiftEarlyStartWindowMs,
 } from 'src/common/drivers/driver-shift.helper';
 import { DriverStatusChangedEvent } from 'src/common/events';
 import { EVENTS } from 'src/common/events/event-names';
 import { StorageService } from '../../infrastructure/storage/storage.service';
 import { DriverTrackingService } from '../location/driver-tracking.service';
 import { LocationRepository } from '../location/location.repository';
+import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 import { DriverBreaksService } from './driver-breaks.service';
 import { requireDriverByUserId } from './driver-lookup.helper';
 import { DriversRepository } from './drivers.repository';
@@ -33,6 +35,7 @@ export class DriverShiftExecutionService {
     private readonly driverTracking: DriverTrackingService,
     private readonly driverBreaksService: DriverBreaksService,
     private readonly eventEmitter: EventEmitter2,
+    @Optional() private readonly platformSettings?: PlatformSettingsService,
   ) {}
 
   async createShift(userId: string, dto: CreateDriverShiftDto) {
@@ -75,9 +78,15 @@ export class DriverShiftExecutionService {
     }
 
     const now = new Date();
+    const settings = this.platformSettings
+      ? await this.platformSettings.getSettings()
+      : null;
+    const earlyStartWindowMs = resolveShiftEarlyStartWindowMs(
+      settings?.driverShiftEarlyStartMinutes,
+    );
     if (
       shift.startTime &&
-      now.getTime() < shift.startTime.getTime() - SHIFT_EARLY_START_WINDOW_MS
+      now.getTime() < shift.startTime.getTime() - earlyStartWindowMs
     ) {
       throw new BadRequestException(DriverErrors.SHIFT_TOO_EARLY);
     }
@@ -128,8 +137,9 @@ export class DriverShiftExecutionService {
       throw error;
     }
 
-    // Late start (> 5 minutes after scheduled start) is preserved in `actualStart`
-    // and scored by the scheduled weekly ranking evaluation rather than mutating tier immediately.
+    // Late start (> configured driverShiftGraceMinutes after scheduled start) is preserved
+    // in `actualStart` and scored by the scheduled weekly ranking evaluation rather than
+    // blocking shift start or mutating tier immediately.
     if (
       startedShift &&
       !('startPhotoUrl' in startedShift && startedShift.startPhotoUrl) &&

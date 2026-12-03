@@ -6,8 +6,21 @@ import {
 import { DriverStatus } from '@prisma/client';
 import { DriverErrors } from '../constants/response.constants';
 
-export const SHIFT_EARLY_START_WINDOW_MS = 15 * 60 * 1000;
+export const DEFAULT_SHIFT_EARLY_START_MINUTES = 30;
+export const SHIFT_EARLY_START_WINDOW_MS =
+  DEFAULT_SHIFT_EARLY_START_MINUTES * 60 * 1000;
 export const SHIFT_WARNING_WINDOW_MS = 30 * 60 * 1000;
+
+export function resolveShiftEarlyStartMinutes(value?: number | null): number {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+    return Math.floor(value);
+  }
+  return DEFAULT_SHIFT_EARLY_START_MINUTES;
+}
+
+export function resolveShiftEarlyStartWindowMs(value?: number | null): number {
+  return resolveShiftEarlyStartMinutes(value) * 60 * 1000;
+}
 
 export interface ShiftEligibilityDriverSnapshot {
   deletedAt?: Date | null;

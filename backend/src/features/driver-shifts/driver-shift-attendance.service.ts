@@ -9,7 +9,6 @@ import {
 } from 'src/common/events';
 import { EVENTS } from 'src/common/events/event-names';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
-import { SHIFT_GRACE_MINUTES } from '../drivers/ranking/driver-ranking.calculator';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 
 @Injectable()
@@ -84,30 +83,37 @@ export class DriverShiftAttendanceService {
     }
   }
 
+  /**
+   * Sweeps scheduled shifts that ended without ever being started and marks them
+   * MISSED. Drivers are allowed to start late at any time before `endTime` (late
+   * starts are recorded in `actualStart` and affect weekly ranking/punctuality
+   * only, rather than blocking shift start).
+   */
   async handle5MinLateCheck(): Promise<void> {
     try {
       const settings = await this.platformSettings.getSettings();
       if (!settings.driverShiftsEnabled) return;
 
       const now = new Date();
-      const graceCutoff = new Date(
-        now.getTime() - SHIFT_GRACE_MINUTES * 60 * 1000,
-      );
 
-      const lateShifts = await this.prisma.driverShift.findMany({
+      const endedUnstartedShifts = await this.prisma.driverShift.findMany({
         where: {
           status: DriverShiftStatus.SCHEDULED,
-          startTime: { lte: graceCutoff },
+          endTime: { lte: now },
           actualStart: null,
         },
         include: { driver: { include: { user: true } } },
         take: 100,
-        orderBy: { startTime: 'asc' },
+        orderBy: { endTime: 'asc' },
       });
 
-      for (const shift of lateShifts) {
+      for (const shift of endedUnstartedShifts) {
         const claimed = await this.prisma.driverShift.updateMany({
-          where: { id: shift.id, status: DriverShiftStatus.SCHEDULED },
+          where: {
+            id: shift.id,
+            status: DriverShiftStatus.SCHEDULED,
+            actualStart: null,
+          },
           data: { status: DriverShiftStatus.MISSED },
         });
         if (claimed.count === 0) continue;

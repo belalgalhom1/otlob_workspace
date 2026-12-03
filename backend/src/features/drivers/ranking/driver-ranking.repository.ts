@@ -17,6 +17,7 @@ import {
   DriverRankingOutcome,
   DriverWeeklyEvaluationResult,
   DriverWeeklyMetricInput,
+  resolveShiftGraceMinutes,
   SHIFT_GRACE_MINUTES,
 } from './driver-ranking.calculator';
 
@@ -32,6 +33,7 @@ export class DriverRankingRepository {
     periodEnd: Date,
     asOf: Date,
     scopedDriverIds: string[] | null,
+    graceMinutes: number = SHIFT_GRACE_MINUTES,
   ): Promise<DriverWeeklyMetricInput[]> {
     if (scopedDriverIds && scopedDriverIds.length === 0) {
       return [];
@@ -91,6 +93,7 @@ export class DriverRankingRepository {
             driverId: true,
             status: true,
             startTime: true,
+            endTime: true,
             actualStart: true,
             isExcused: true,
           },
@@ -175,7 +178,7 @@ export class DriverRankingRepository {
     }
 
     const effectiveEndMs = Math.min(periodEnd.getTime(), asOf.getTime());
-    const graceMs = SHIFT_GRACE_MINUTES * 60_000;
+    const graceMs = resolveShiftGraceMinutes(graceMinutes) * 60_000;
     for (const shift of shifts) {
       const target = inputByDriver.get(shift.driverId);
       if (!target) continue;

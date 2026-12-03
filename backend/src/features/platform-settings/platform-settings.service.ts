@@ -111,7 +111,11 @@ export class PlatformSettingsService {
       typeof (cached as unknown as Record<string, unknown>)
         .allowQuarterTruck === 'boolean' &&
       typeof (cached as unknown as Record<string, unknown>).allowHalfTruck ===
-        'boolean'
+        'boolean' &&
+      typeof (cached as unknown as Record<string, unknown>)
+        .driverShiftGraceMinutes === 'number' &&
+      typeof (cached as unknown as Record<string, unknown>)
+        .driverShiftEarlyStartMinutes === 'number'
     ) {
       return cached;
     }
@@ -244,6 +248,10 @@ export class PlatformSettingsService {
       driverBonusPaidByCustomer: s.driverBonusPaidByCustomer,
       goldTierBonusPerOrder: Number(s.goldTierBonusPerOrder ?? 0),
       driverShiftsEnabled: s.driverShiftsEnabled,
+      driverShiftGraceMinutes: Number(s.driverShiftGraceMinutes ?? 5),
+      driverShiftEarlyStartMinutes: Number(
+        s.driverShiftEarlyStartMinutes ?? 30,
+      ),
       driverSearchRadiusKm: s.driverSearchRadiusKm,
       driverSearchRadiusStepKm: s.driverSearchRadiusStepKm,
       driverSearchRadiusMaxKm: s.driverSearchRadiusMaxKm,

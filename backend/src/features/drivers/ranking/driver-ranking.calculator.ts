@@ -14,7 +14,15 @@ export const DEFAULT_GOLD_MIN_PERCENTAGE = 95;
 export const DEFAULT_SILVER_MIN_PERCENTAGE = 85;
 export const GOLD_MIN_PERCENTAGE = DEFAULT_GOLD_MIN_PERCENTAGE;
 export const SILVER_MIN_PERCENTAGE = DEFAULT_SILVER_MIN_PERCENTAGE;
-export const SHIFT_GRACE_MINUTES = 5;
+export const DEFAULT_SHIFT_GRACE_MINUTES = 5;
+export const SHIFT_GRACE_MINUTES = DEFAULT_SHIFT_GRACE_MINUTES;
+
+export function resolveShiftGraceMinutes(value?: number | null): number {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+    return Math.floor(value);
+  }
+  return DEFAULT_SHIFT_GRACE_MINUTES;
+}
 
 export interface RankingThresholds {
   goldMinPercentage?: number | null;
@@ -157,6 +165,7 @@ export function classifyShiftForRanking(
   shift: {
     status: DriverShiftStatus;
     startTime: Date;
+    endTime?: Date | null;
     actualStart: Date | null;
     isExcused: boolean;
   },
@@ -177,11 +186,15 @@ export function classifyShiftForRanking(
       : 'late';
   }
 
-  if (
-    shift.status === DriverShiftStatus.SCHEDULED &&
-    shift.startTime.getTime() + graceMs <= effectiveEndMs
-  ) {
-    return 'missed';
+  // Unstarted SCHEDULED shifts remain startable late until `endTime`, so only
+  // classify them as missed once the shift window itself has ended.
+  if (shift.status === DriverShiftStatus.SCHEDULED) {
+    const missedCutoffMs = shift.endTime
+      ? shift.endTime.getTime()
+      : shift.startTime.getTime() + graceMs;
+    if (missedCutoffMs <= effectiveEndMs) {
+      return 'missed';
+    }
   }
 
   return 'upcoming';

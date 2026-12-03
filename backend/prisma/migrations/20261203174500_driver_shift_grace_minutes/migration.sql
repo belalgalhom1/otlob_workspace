@@ -1,0 +1,3 @@
+ALTER TABLE "platform_settings"
+  ADD COLUMN IF NOT EXISTS "driverShiftGraceMinutes" INTEGER NOT NULL DEFAULT 5,
+  ADD COLUMN IF NOT EXISTS "driverShiftEarlyStartMinutes" INTEGER NOT NULL DEFAULT 30;

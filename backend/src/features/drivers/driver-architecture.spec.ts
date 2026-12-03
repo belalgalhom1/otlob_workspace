@@ -615,6 +615,124 @@ describe('Drivers & Assist Clean Architecture', () => {
       expect(deleteUploaded).toHaveBeenCalledWith('https://cdn/start.jpg');
     });
 
+    it('allows starting a shift up to 30m early and late before endTime, but blocks >30m early or after endTime', async () => {
+      const makeExecHarness = (
+        startOffsetMin: number,
+        endOffsetMin: number,
+        earlyStartMinutes?: number,
+      ) => {
+        const now = Date.now();
+        const startTime = new Date(now + startOffsetMin * 60_000);
+        const endTime = new Date(now + endOffsetMin * 60_000);
+        const repo: any = {
+          findByUserId: jest.fn().mockResolvedValue({
+            id: 'drv-1',
+            userId: 'drv-user-1',
+            status: DriverStatus.OFFLINE,
+            isApproved: true,
+          }),
+          findShiftById: jest.fn().mockResolvedValue({
+            id: 'shift-1',
+            driverId: 'drv-1',
+            status: DriverShiftStatus.SCHEDULED,
+            startTime,
+            endTime,
+            zoneId: null,
+          }),
+          startShiftSafely: jest.fn().mockResolvedValue({
+            id: 'shift-1',
+            driverId: 'drv-1',
+            status: DriverShiftStatus.ACTIVE,
+            actualStart: new Date(now),
+            startPhotoUrl: 'https://cdn/start.jpg',
+          }),
+          findById: jest.fn().mockResolvedValue({
+            id: 'drv-1',
+            userId: 'drv-user-1',
+            status: DriverStatus.OFFLINE,
+          }),
+          updateStatus: jest.fn().mockResolvedValue(undefined),
+        };
+        const platformSettingsMock =
+          earlyStartMinutes !== undefined
+            ? ({
+                getSettings: jest.fn().mockResolvedValue({
+                  driverShiftEarlyStartMinutes: earlyStartMinutes,
+                }),
+              } as any)
+            : undefined;
+        const execService = new DriverShiftExecutionService(
+          repo,
+          {
+            upload: jest.fn().mockResolvedValue('https://cdn/start.jpg'),
+            delete: jest.fn().mockResolvedValue(undefined),
+          } as any,
+          {} as any,
+          { trackDriverLocation: jest.fn() } as any,
+          {} as any,
+          { emit: jest.fn() } as any,
+          platformSettingsMock,
+        );
+        return { execService, repo };
+      };
+
+      // 31 minutes early -> blocked
+      const tooEarly = makeExecHarness(31, 270);
+      await expect(
+        tooEarly.execService.startShift('drv-user-1', 'shift-1', {
+          buffer: Buffer.from('img'),
+        } as any),
+      ).rejects.toThrow(new BadRequestException(DriverErrors.SHIFT_TOO_EARLY));
+
+      // 29 minutes early (within 30m early window) -> allowed
+      const earlyOk = makeExecHarness(29, 270);
+      const earlyStarted = await earlyOk.execService.startShift(
+        'drv-user-1',
+        'shift-1',
+        { buffer: Buffer.from('img') } as any,
+      );
+      expect(earlyStarted.status).toBe(DriverShiftStatus.ACTIVE);
+      expect(earlyOk.repo.updateStatus).toHaveBeenCalledWith(
+        'drv-1',
+        DriverStatus.ONLINE,
+      );
+
+      // 45 minutes late (well past grace period, before endTime) -> allowed
+      const lateOk = makeExecHarness(-45, 195);
+      const lateStarted = await lateOk.execService.startShift(
+        'drv-user-1',
+        'shift-1',
+        { buffer: Buffer.from('img') } as any,
+      );
+      expect(lateStarted.status).toBe(DriverShiftStatus.ACTIVE);
+
+      // After shift endTime -> blocked
+      const alreadyEnded = makeExecHarness(-240, -1);
+      await expect(
+        alreadyEnded.execService.startShift('drv-user-1', 'shift-1', {
+          buffer: Buffer.from('img'),
+        } as any),
+      ).rejects.toThrow(
+        new BadRequestException(DriverErrors.SHIFT_ALREADY_ENDED),
+      );
+
+      // Custom driverShiftEarlyStartMinutes (45m) -> 40m early allowed, 46m early blocked
+      const customAllowed = makeExecHarness(40, 270, 45);
+      const customStarted = await customAllowed.execService.startShift(
+        'drv-user-1',
+        'shift-1',
+        { buffer: Buffer.from('img') } as any,
+      );
+      expect(customStarted.status).toBe(DriverShiftStatus.ACTIVE);
+
+      const customBlocked = makeExecHarness(46, 270, 45);
+      await expect(
+        customBlocked.execService.startShift('drv-user-1', 'shift-1', {
+          buffer: Buffer.from('img'),
+        } as any),
+      ).rejects.toThrow(new BadRequestException(DriverErrors.SHIFT_TOO_EARLY));
+    });
+
     it('DriverManagersService.assertManagesDriver authorizes in O(1) without scanning all drivers', async () => {
       const driverFindMany = jest.fn();
       const prisma: any = {
