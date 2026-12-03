@@ -41,11 +41,15 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  final GlobalKey _nightSkyKey = GlobalKey();
   final GlobalKey _searchFieldKey = GlobalKey();
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   Timer? _searchDebounce;
   String _debouncedSearchQuery = '';
+  Offset? _searchMoonAnchor;
+  bool _moonAnchorSyncScheduled = false;
+  double _homeScrollOffset = 0.0;
 
   static const double _refreshTriggerDistance = 54.0;
   static const double _maxPullDistance = 82.0;
@@ -67,6 +71,39 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (prev != null && (prev - ratio).abs() < 0.01) return;
     if (!mounted) return;
     setState(() => _bannerAspectRatios[mediaKey] = ratio);
+    _scheduleSearchMoonAnchorSync();
+  }
+
+  void _scheduleSearchMoonAnchorSync() {
+    if (_moonAnchorSyncScheduled) return;
+    _moonAnchorSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _moonAnchorSyncScheduled = false;
+      if (!mounted) return;
+      if (_searchController.text.trim().isNotEmpty || _homeScrollOffset > 1.0) {
+        return;
+      }
+      final searchCtx = _searchFieldKey.currentContext;
+      final skyCtx = _nightSkyKey.currentContext;
+      if (searchCtx == null || skyCtx == null) return;
+      final searchBox = searchCtx.findRenderObject() as RenderBox?;
+      final skyBox = skyCtx.findRenderObject() as RenderBox?;
+      if (searchBox == null ||
+          skyBox == null ||
+          !searchBox.hasSize ||
+          !skyBox.hasSize) {
+        return;
+      }
+      final globalCenter = searchBox.localToGlobal(
+        Offset(searchBox.size.width * 0.5, searchBox.size.height * 0.5),
+      );
+      final localCenter = skyBox.globalToLocal(globalCenter);
+      if (localCenter.dy < 100.0) return;
+      final prev = _searchMoonAnchor;
+      if (prev == null || (prev - localCenter).distance > 1.0) {
+        setState(() => _searchMoonAnchor = localCenter);
+      }
+    });
   }
 
   @override
@@ -223,25 +260,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final palette = isDark ? HomePalette.nightSky : HomePalette.light;
     final homeState = ref.watch(homeControllerProvider);
 
+    if (palette.isDark && homeState.hasValue) {
+      _scheduleSearchMoonAnchorSync();
+    }
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: palette.systemOverlayStyle,
       child: HomePaletteScope(
         palette: palette,
         child: NightSkyBackground(
+          key: _nightSkyKey,
           enabled: palette.isDark,
           moonPositionBuilder: (size, topSafeInset, textDirection) {
+            final measured = _searchMoonAnchor;
+            if (measured != null) {
+              return measured;
+            }
             final bannerWidth = (size.width - 28.0).clamp(280.0, 600.0);
-            final bannerApproxHeight = (bannerWidth / 2.74).clamp(115.0, 155.0);
-            final catCount =
-                (homeState.asData?.value.categories.length ?? 5).clamp(2, 6);
-            final slotWidth = (size.width - 28.0) / catCount;
-            final x = textDirection == TextDirection.rtl
-                ? size.width - 14.0 - slotWidth
-                : 14.0 + slotWidth;
-            final y = (topSafeInset + 162.0 + bannerApproxHeight).clamp(
-              size.height * 0.34,
-              size.height * 0.50,
-            );
+            final innerWidth = (bannerWidth - 2.0).clamp(240.0, 600.0);
+            final bannerApproxHeight =
+                ((innerWidth / 2.0) + 2.0).clamp(104.0, 260.0);
+            final x = size.width * 0.5;
+            final y =
+                (topSafeInset + 54.0 + 6.0 + bannerApproxHeight + 10.0 + 22.0)
+                    .clamp(size.height * 0.22, size.height * 0.44);
             return Offset(x, y);
           },
           child: Scaffold(
@@ -401,8 +443,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             backgroundColor: palette.cardSurface1,
                             onRefresh: () =>
                                 _handleHomeRefresh(showHeaderIndicator: false),
-                            child: CustomScrollView(
-                              key: const ValueKey('home_body_scroll_view'),
+                            child: NotificationListener<ScrollNotification>(
+                              onNotification: (notification) {
+                                if (notification.depth == 0 &&
+                                    notification.metrics.axis == Axis.vertical) {
+                                  _homeScrollOffset =
+                                      notification.metrics.pixels;
+                                }
+                                return false;
+                              },
+                              child: CustomScrollView(
+                                key: const ValueKey('home_body_scroll_view'),
                               physics: const AlwaysScrollableScrollPhysics(
                                 parent: BouncingScrollPhysics(),
                               ),
@@ -527,7 +578,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       ),
                                     ),
                                   ),
-                              ],
+                                ],
+                              ),
                             ),
                           );
                         },
@@ -1003,6 +1055,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           key: const ValueKey('home_promo_banner_container'),
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
+          onEnd: _scheduleSearchMoonAnchorSync,
           height: bannerHeight,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),

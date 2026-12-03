@@ -26,6 +26,7 @@ import 'package:otlob_customer/features/profile/presentation/providers/coin_hist
 import 'package:otlob_customer/features/profile/presentation/providers/delivery_address_provider.dart';
 import 'package:otlob_customer/features/profile/presentation/providers/profile_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ui_kit/ui_kit.dart' show NightSkyBackground;
 
 class _TestAssetLoader extends AssetLoader {
   const _TestAssetLoader();
@@ -613,6 +614,22 @@ void main() {
     final darkScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
     expect(darkScaffold.backgroundColor, Colors.transparent);
     expect(find.byKey(const ValueKey('night_sky_canvas')), findsOneWidget);
+    final nightSky = tester.widget<NightSkyBackground>(
+      find.byType(NightSkyBackground),
+    );
+    expect(nightSky.moonPositionBuilder, isNotNull);
+    final moonPos = nightSky.moonPositionBuilder!(
+      const Size(390, 844),
+      47,
+      Directionality.of(tester.element(find.byType(NightSkyBackground))),
+    );
+    final searchRect = tester.getRect(find.byType(TextField));
+    final allTileRect = tester.getRect(
+      find.byKey(const ValueKey('home_all_category_tile')),
+    );
+    expect(moonPos.dx, closeTo(searchRect.center.dx, 6.0));
+    expect(moonPos.dy, closeTo(searchRect.center.dy, 6.0));
+    expect((moonPos.dy - allTileRect.center.dy).abs(), greaterThan(30.0));
     final darkAllLabel = tester.widget<Text>(find.text('الكل'));
     expect(darkAllLabel.style?.color, const Color(0xFFFFFFFF));
 
