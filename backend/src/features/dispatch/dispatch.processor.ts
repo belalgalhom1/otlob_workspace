@@ -17,6 +17,7 @@ import { DeliveryGroupStatus, OrderStatus } from '@prisma/client';
 import { DISPATCH_ORDER_WORKFLOW_PORT } from '../../common/orders/order-dispatch.ports';
 import type { DispatchOrderWorkflowPort } from '../../common/orders/order-dispatch.ports';
 import { OrderWorkflowDispatcher } from '../../common/orders/order-workflow.dispatcher';
+import { enqueueDispatchWaveSafely } from '../../common/orders/dispatch-wave.helper';
 import {
   DEFAULT_STALE_ORDER_ALERT_INTERVAL_MINS,
   StaleOrderAlertService,
@@ -238,6 +239,14 @@ export class DispatchProcessor extends WorkerHost implements OnModuleInit {
       );
 
       const delaySecs = Number(settings.driverAcceptTimeoutSecs ?? 30);
+      const scope = deliveryGroupId ?? orderId;
+      const nextAttempt = attempt + 1;
+      await this.dispatchRepository.saveDispatchState?.(
+        scope,
+        { attempt: nextAttempt, excludeDriverIds },
+        delaySecs * 60,
+      );
+
       const nextAttemptAt = new Date(Date.now() + delaySecs * 1000);
       const nextRadiusKm = Math.min(
         Number(settings.driverSearchRadiusKm ?? 3) +
@@ -249,7 +258,7 @@ export class DispatchProcessor extends WorkerHost implements OnModuleInit {
         orderNumber,
         orderStatus: order.status,
         phase: DriverSearchPhase.NO_DRIVERS_IN_WAVE,
-        attempt: attempt + 1,
+        attempt: nextAttempt,
         maxAttempts,
         radiusKm: nextRadiusKm,
         maxRadiusKm: Number(settings.driverSearchRadiusMaxKm ?? nextRadiusKm),
@@ -258,17 +267,22 @@ export class DispatchProcessor extends WorkerHost implements OnModuleInit {
         searchTimeoutSecs: delaySecs,
       });
 
-      // Enqueue next attempt manually to ensure 'attempt' increments, triggering dynamic radius expansion
-      await this.queue.add(
-        ORDER_JOBS.DISPATCH,
+      // Enqueue next attempt with deterministic jobId per (scope, attempt) so
+      // StuckOrderMonitor cannot spawn parallel duplicate search chains.
+      await enqueueDispatchWaveSafely(
+        this.queue,
         {
           orderId,
           orderNumber,
-          attempt: attempt + 1,
+          attempt: nextAttempt,
           excludeDriverIds,
           ...(deliveryGroupId ? { deliveryGroupId } : {}),
         },
-        { delay: delaySecs * 1000 },
+        {
+          delay: delaySecs * 1000,
+          jobId: `dispatch-wave-${scope}-${nextAttempt}`,
+          removeOnComplete: true,
+        },
       );
 
       return { noDriversFound: true, retryingNextAttempt: true };
@@ -330,8 +344,10 @@ export class DispatchProcessor extends WorkerHost implements OnModuleInit {
         continue;
       }
 
-      await this.queue.add(ORDER_JOBS.DISPATCH, payload, {
+      await enqueueDispatchWaveSafely(this.queue, payload, {
         delay: 500,
+        jobId: `dispatch-wave-${scope}-1`,
+        removeOnComplete: true,
         attempts: 5,
         backoff: { type: 'fixed', delay: 60_000 },
       });

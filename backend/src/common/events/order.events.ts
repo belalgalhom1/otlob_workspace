@@ -36,6 +36,8 @@ export class OrderStatusChangedEvent {
     // Stable discriminator when ONE order revision legitimately emits multiple
     // status events (per-stop pickup, per-delivery completion).
     public readonly dedupeKey?: string,
+    // Replaced driver ID on admin reassignment so live-tracking cache & WS state are evicted immediately.
+    public readonly previousDriverId?: string | null,
   ) {}
 }
 

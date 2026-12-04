@@ -33,6 +33,7 @@ import {
   isVehicleTypeAllowedForOrderType,
 } from '../location/driver-geo-search.service';
 import { OrderWorkflowDispatcher } from '../../common/orders/order-workflow.dispatcher';
+import { enqueueDispatchWaveSafely } from '../../common/orders/dispatch-wave.helper';
 import { DriverWorkloadHelper } from '../../common/orders/driver-workload.helper';
 import { requiresActiveShiftForOrderType } from '../../common/orders/money.helper';
 import { OrderErrors } from '../../common/constants/response.constants';
@@ -169,13 +170,20 @@ export class DispatchLifecycleService {
       searchTimeoutSecs: Number(settings.driverAcceptTimeoutSecs ?? 30),
     });
 
-    await this.dispatchQueue.add(ORDER_JOBS.DISPATCH, {
-      orderId,
-      orderNumber,
-      attempt: attempt + 1,
-      excludeDriverIds,
-      deliveryGroupId: groupScope,
-    });
+    await enqueueDispatchWaveSafely(
+      this.dispatchQueue,
+      {
+        orderId,
+        orderNumber,
+        attempt: attempt + 1,
+        excludeDriverIds,
+        deliveryGroupId: groupScope,
+      },
+      {
+        jobId: `dispatch-wave-${expiryScope}-${attempt + 1}`,
+        removeOnComplete: true,
+      },
+    );
   }
 
   // ─── Handle acceptance ────────────────────────────────────────────────────
@@ -293,7 +301,14 @@ export class DispatchLifecycleService {
     );
     if (added === 0) {
       const existing = await this.prisma.orderDispatch.findFirst({
-        where: { orderId, driverId, status: DispatchStatus.REJECTED },
+        where: {
+          orderId,
+          ...(candidate.deliveryGroupId
+            ? { deliveryGroupId: candidate.deliveryGroupId }
+            : {}),
+          driverId,
+          status: DispatchStatus.REJECTED,
+        },
       });
       if (existing) return;
     }
@@ -324,10 +339,17 @@ export class DispatchLifecycleService {
     });
 
     if (candidate.driverShiftId) {
-      await this.prisma.driverShift.update({
-        where: { id: candidate.driverShiftId },
-        data: { rejectedDispatches: { increment: 1 } },
-      });
+      if (typeof this.prisma.driverShift.updateMany === 'function') {
+        await this.prisma.driverShift.updateMany({
+          where: { id: candidate.driverShiftId },
+          data: { rejectedDispatches: { increment: 1 } },
+        });
+      } else {
+        await this.prisma.driverShift.update({
+          where: { id: candidate.driverShiftId },
+          data: { rejectedDispatches: { increment: 1 } },
+        });
+      }
     }
 
     this.logger.log(
@@ -755,12 +777,14 @@ export class DispatchLifecycleService {
       return null;
     }
 
-    const dispatchContext =
-      await this.locationRepository.getOrderLocationContext(order.id);
+    const [dispatchContext, pickup] = await Promise.all([
+      this.locationRepository.getOrderLocationContext(order.id),
+      order.type === OrderType.STANDARD
+        ? this.locationRepository.getDeliveryGroupPickupLocation(groupId)
+        : Promise.resolve(null),
+    ]);
     if (!dispatchContext) return null;
 
-    const pickup =
-      await this.locationRepository.getDeliveryGroupPickupLocation(groupId);
     const pickupLng = pickup?.lng ?? dispatchContext.lng;
     const pickupLat = pickup?.lat ?? dispatchContext.lat;
 
@@ -998,30 +1022,20 @@ export class DispatchLifecycleService {
           }
         }
 
-        if (candidate.driverShiftId) {
+        let resolvedShiftId = candidate.driverShiftId ?? null;
+        if (resolvedShiftId) {
           const shift = await tx.driverShift.findUnique({
-            where: { id: candidate.driverShiftId },
-            select: { status: true },
+            where: { id: resolvedShiftId },
+            select: { status: true, driverId: true },
           });
-          if (!shift || shift.status !== 'ACTIVE') {
+          if (
+            !shift ||
+            shift.status !== 'ACTIVE' ||
+            (shift.driverId && shift.driverId !== driverId)
+          ) {
             throw new Error(OrderErrors.DRIVER_ALREADY_ON_ORDER);
           }
         }
-
-        await tx.orderDispatch.create({
-          data: {
-            id: dispatchId,
-            orderId: order.id,
-            driverId,
-            driverShiftId: candidate.driverShiftId,
-            deliveryGroupId: groupId,
-            type: dispatchData.type,
-            distanceKm: candidate.distanceKm,
-            estimatedEarnings: candidate.estimatedEarnings,
-            status: DispatchStatus.ACCEPTED,
-            expiresAt: new Date(dispatchData.expiresAt),
-          },
-        });
 
         const assignedDriver =
           typeof tx.driver?.findUnique === 'function'
@@ -1037,6 +1051,11 @@ export class DispatchLifecycleService {
               })
             : null;
 
+        const effectiveRequestedVehicleType =
+          order.requestedVehicleType ??
+          dispatchData.requestedVehicleType ??
+          null;
+
         if (assignedDriver) {
           if (
             assignedDriver.deletedAt != null ||
@@ -1046,11 +1065,6 @@ export class DispatchLifecycleService {
             throw new Error(OrderErrors.ALREADY_ASSIGNED_OR_CANCELLED);
           }
 
-          const effectiveOrderType = order.type ?? dispatchData.type;
-          const effectiveRequestedVehicleType =
-            order.requestedVehicleType ??
-            dispatchData.requestedVehicleType ??
-            null;
           const vehicleSettings = buildVehicleAvailabilitySettings(settings);
           const effectiveDistanceKm =
             orderDistanceKm > 0
@@ -1073,6 +1087,40 @@ export class DispatchLifecycleService {
           }
         }
 
+        if (
+          !resolvedShiftId &&
+          requiresActiveShiftForOrderType(
+            settings.driverShiftsEnabled,
+            effectiveOrderType,
+            assignedDriver?.vehicleType ?? effectiveRequestedVehicleType,
+          ) &&
+          typeof tx.driverShift?.findFirst === 'function'
+        ) {
+          const activeShift = await tx.driverShift.findFirst({
+            where: { driverId, status: DriverShiftStatus.ACTIVE },
+            select: { id: true },
+          });
+          if (!activeShift) {
+            throw new Error(OrderErrors.DRIVER_ALREADY_ON_ORDER);
+          }
+          resolvedShiftId = activeShift.id;
+        }
+
+        await tx.orderDispatch.create({
+          data: {
+            id: dispatchId,
+            orderId: order.id,
+            driverId,
+            driverShiftId: resolvedShiftId,
+            deliveryGroupId: groupId,
+            type: dispatchData.type,
+            distanceKm: candidate.distanceKm,
+            estimatedEarnings: candidate.estimatedEarnings,
+            status: DispatchStatus.ACCEPTED,
+            expiresAt: new Date(dispatchData.expiresAt),
+          },
+        });
+
         const groupClaimed = await tx.orderDeliveryGroup.updateMany({
           where: {
             id: groupId,
@@ -1086,7 +1134,7 @@ export class DispatchLifecycleService {
           },
           data: {
             primaryDriverId: driverId,
-            primaryDriverShiftId: candidate.driverShiftId,
+            primaryDriverShiftId: resolvedShiftId,
             ...(assignedDriver?.tier
               ? { primaryDriverTierSnapshot: assignedDriver.tier }
               : {}),
@@ -1360,13 +1408,20 @@ export class DispatchLifecycleService {
         waveExpiresAt: null,
       });
 
-      await this.dispatchQueue.add(ORDER_JOBS.DISPATCH, {
-        orderId,
-        orderNumber: expiryJob.data.orderNumber,
-        attempt: expiryJob.data.attempt + 1,
-        excludeDriverIds: expiryJob.data.excludeDriverIds,
-        deliveryGroupId: groupScope,
-      });
+      await enqueueDispatchWaveSafely(
+        this.dispatchQueue,
+        {
+          orderId,
+          orderNumber: expiryJob.data.orderNumber,
+          attempt: expiryJob.data.attempt + 1,
+          excludeDriverIds: expiryJob.data.excludeDriverIds,
+          deliveryGroupId: groupScope,
+        },
+        {
+          jobId: `dispatch-wave-${rejectScope}-${expiryJob.data.attempt + 1}`,
+          removeOnComplete: true,
+        },
+      );
       return;
     }
 
@@ -1376,15 +1431,30 @@ export class DispatchLifecycleService {
     if (!order) return;
 
     const state = await this.dispatchRepository.readDispatchState(rejectScope);
-    await this.dispatchQueue.add(ORDER_JOBS.DISPATCH, {
-      orderId,
-      orderNumber: order.orderNumber,
-      attempt: state.attempt + 1,
-      excludeDriverIds: Array.from(
-        new Set([...state.excludeDriverIds, ...rejectedList]),
-      ),
-      deliveryGroupId: groupScope,
-    });
+    const nextAttempt = state.attempt + 1;
+    const nextExcluded = Array.from(
+      new Set([...state.excludeDriverIds, ...rejectedList]),
+    );
+    const settings = await this.platformSettings.getSettings();
+    await this.dispatchRepository.saveDispatchState(
+      rejectScope,
+      { attempt: nextAttempt, excludeDriverIds: nextExcluded },
+      (settings.driverAcceptTimeoutSecs ?? 30) * 60,
+    );
+    await enqueueDispatchWaveSafely(
+      this.dispatchQueue,
+      {
+        orderId,
+        orderNumber: order.orderNumber,
+        attempt: nextAttempt,
+        excludeDriverIds: nextExcluded,
+        deliveryGroupId: groupScope,
+      },
+      {
+        jobId: `dispatch-wave-${rejectScope}-${nextAttempt}`,
+        removeOnComplete: true,
+      },
+    );
   }
 
   private async cancelDispatchById(

@@ -13,6 +13,7 @@ export interface DispatchPort {
   ): Promise<string | null>;
   handleAcceptance(dispatchId: string, driverId: string): Promise<boolean>;
   getPendingForDriver(driverUserId: string): Promise<any[]>;
+  cancelActiveDispatch?(orderId: string): Promise<void>;
 }
 
 export const DISPATCH_ORDER_WORKFLOW_PORT = Symbol(

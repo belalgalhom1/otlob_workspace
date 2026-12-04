@@ -114,6 +114,35 @@ export class DispatchRepository {
     }
   }
 
+  async getBroadcastsMany(
+    dispatchIds: string[],
+  ): Promise<Map<string, DispatchBroadcastPayload>> {
+    const map = new Map<string, DispatchBroadcastPayload>();
+    if (dispatchIds.length === 0) return map;
+    if (typeof this.redis.mget !== 'function') {
+      const entries = await Promise.all(
+        dispatchIds.map(async (id) => [id, await this.getBroadcast(id)] as const),
+      );
+      for (const [id, payload] of entries) {
+        if (payload) map.set(id, payload);
+      }
+      return map;
+    }
+    const raws = await this.redis.mget(
+      dispatchIds.map((id) => this.broadcastKey(id)),
+    );
+    for (let i = 0; i < dispatchIds.length; i++) {
+      const raw = raws[i];
+      if (!raw) continue;
+      try {
+        map.set(dispatchIds[i], JSON.parse(raw) as DispatchBroadcastPayload);
+      } catch {
+        // Ignore malformed broadcast payload
+      }
+    }
+    return map;
+  }
+
   async deleteBroadcast(dispatchId: string): Promise<void> {
     await this.redis.del(this.broadcastKey(dispatchId));
   }
@@ -288,6 +317,14 @@ export class DispatchRepository {
     dispatchId: string,
   ): Promise<void> {
     await this.redis.srem(this.driverPendingKey(driverId), dispatchId);
+  }
+
+  async removeDriverPendingMany(
+    driverId: string,
+    dispatchIds: string[],
+  ): Promise<void> {
+    if (dispatchIds.length === 0) return;
+    await this.redis.srem(this.driverPendingKey(driverId), ...dispatchIds);
   }
 
   async removeDispatchForCandidates(

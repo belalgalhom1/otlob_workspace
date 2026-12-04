@@ -25,6 +25,7 @@ import {
   QUEUES,
 } from '../../infrastructure/queue/queues.constants';
 import { compareTiers } from '../../features/drivers/ranking/driver-ranking.calculator';
+import { DriverTrackingService } from '../../features/location/driver-tracking.service';
 
 const TIER_LABEL_EN: Record<DriverTier, string> = {
   [DriverTier.GOLD]: 'Gold',
@@ -50,6 +51,7 @@ export class DriverListener {
     private readonly socketService: SocketService,
     @InjectQueue(QUEUES.EVENTS) private readonly eventsQueue: Queue,
     @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly driverTracking?: DriverTrackingService,
   ) {}
 
   @OnEvent(EVENTS.DRIVER_STATUS_CHANGED, { async: true })
@@ -57,6 +59,21 @@ export class DriverListener {
     this.logger.debug(
       `Driver ${event.driverId}: ${event.oldStatus} → ${event.newStatus}`,
     );
+
+    if (
+      this.driverTracking &&
+      (event.newStatus === DriverStatus.OFFLINE ||
+        event.newStatus === DriverStatus.ON_BREAK ||
+        event.newStatus === DriverStatus.SUSPENDED)
+    ) {
+      await this.driverTracking
+        .evictDriverPresence(event.driverId, event.driverUserId)
+        .catch((err: unknown) =>
+          this.logger.warn(
+            `Failed to evict geo presence for driver ${event.driverId}: ${err instanceof Error ? err.message : String(err)}`,
+          ),
+        );
+    }
 
     if (event.newStatus === DriverStatus.SUSPENDED && event.driverUserId) {
       Promise.resolve(

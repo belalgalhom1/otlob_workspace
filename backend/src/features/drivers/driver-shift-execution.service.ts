@@ -298,7 +298,14 @@ export class DriverShiftExecutionService {
           pos.lat,
         );
       }
-      await this.driverTracking.removeDriverLocation(params.driverId);
+      if (typeof this.driverTracking.evictDriverPresence === 'function') {
+        await this.driverTracking.evictDriverPresence(
+          params.driverId,
+          params.userId,
+        );
+      } else {
+        await this.driverTracking.removeDriverLocation(params.driverId);
+      }
       this.eventEmitter.emit(
         EVENTS.DRIVER_STATUS_CHANGED,
         new DriverStatusChangedEvent(

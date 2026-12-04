@@ -551,13 +551,15 @@ describe('STANDARD Order Vehicle Eligibility (Motorcycle & Bicycle Only)', () =>
       } as any);
 
       expect(res.noDriversFound).toBe(true);
+      expect(res.autoCancelled).toBe(false);
       expect(publishPhase).toHaveBeenCalledWith(
         expect.objectContaining({
-          phase: DriverSearchPhase.NO_DRIVERS_AVAILABLE,
-          terminalReason: SearchTerminalReason.NO_DRIVERS_AVAILABLE,
+          phase: DriverSearchPhase.NO_DRIVERS_IN_WAVE,
+          attempt: 3,
+          maxAttempts: 3,
         }),
       );
-      expect(handleUndispatchableDeliveryGroup).toHaveBeenCalled();
+      expect(handleUndispatchableDeliveryGroup).not.toHaveBeenCalled();
     });
 
     it('dispatches exact matching drivers for all RIDE and CUSTOM_DELIVERY vehicles and never sends cross-vehicle offers', async () => {

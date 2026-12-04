@@ -10,6 +10,7 @@ import { randomInt, randomUUID } from 'crypto';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import {
   CartErrors,
+  DriverErrors,
   OrderErrors,
   CustomerErrors,
 } from '../../common/constants/response.constants';
@@ -1263,6 +1264,7 @@ export class OrdersRepository {
                 tier: true,
                 userId: true,
                 status: true,
+                isApproved: true,
                 deletedAt: true,
               },
             })
@@ -1270,9 +1272,15 @@ export class OrdersRepository {
       if (
         assignedDriver &&
         (assignedDriver.deletedAt != null ||
-          assignedDriver.status === DriverStatus.SUSPENDED)
+          assignedDriver.isApproved === false ||
+          assignedDriver.status === DriverStatus.SUSPENDED ||
+          assignedDriver.status === DriverStatus.ON_BREAK)
       ) {
-        throw new BadRequestException(OrderErrors.CANNOT_FORCE_ASSIGN_DRIVER);
+        throw new BadRequestException(
+          assignedDriver.status === DriverStatus.ON_BREAK
+            ? DriverErrors.CANNOT_ASSIGN_ON_BREAK
+            : OrderErrors.CANNOT_FORCE_ASSIGN_DRIVER,
+        );
       }
 
       await tx.orderDeliveryGroup.update({
@@ -1341,6 +1349,7 @@ export class OrdersRepository {
               currentOrder.customer?.userId ?? currentOrder.customerId ?? null,
             driverId,
             driverUserId: assignedDriver?.userId ?? null,
+            ...(prevId ? { previousDriverId: prevId } : {}),
             actorUserId,
             note: assignNote,
             revision: written.revision,

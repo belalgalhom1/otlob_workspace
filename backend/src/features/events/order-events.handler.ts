@@ -199,6 +199,19 @@ export class OrderEventsHandler {
         driverUserById.set(g.assistDriverId, g.assistDriver?.userId ?? null);
       }
     }
+    if (
+      event.previousDriverId &&
+      !driverUserById.has(event.previousDriverId)
+    ) {
+      const prevDriver =
+        typeof this.prisma.driver?.findUnique === 'function'
+          ? await this.prisma.driver.findUnique({
+              where: { id: event.previousDriverId },
+              select: { userId: true },
+            })
+          : null;
+      driverUserById.set(event.previousDriverId, prevDriver?.userId ?? null);
+    }
     for (const userId of driverUserById.values()) {
       if (userId) notifyUserIds.add(userId);
     }

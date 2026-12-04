@@ -211,7 +211,9 @@ export class DispatchService implements DispatchPort {
       requireActiveShift,
       dropoffLocation,
       order.type !== OrderType.RIDE,
-      shiftRequiredVehicleTypes,
+      ...(shiftRequiredVehicleTypes !== undefined
+        ? [shiftRequiredVehicleTypes]
+        : []),
     );
 
     const eligibleDrivers = nearbyDrivers.filter((candidate) =>
@@ -355,11 +357,19 @@ export class DispatchService implements DispatchPort {
     const dispatchIds = await this.dispatchRepository.getDriverPendingIds(
       driver.id,
     );
+    if (dispatchIds.length === 0) return [];
 
+    const broadcastsById =
+      typeof this.dispatchRepository.getBroadcastsMany === 'function'
+        ? await this.dispatchRepository.getBroadcastsMany(dispatchIds)
+        : null;
+
+    const staleIds: string[] = [];
     const results = await Promise.all(
       dispatchIds.map(async (dispatchId) => {
-        const dispatchData =
-          await this.dispatchRepository.getBroadcast(dispatchId);
+        const dispatchData = broadcastsById
+          ? (broadcastsById.get(dispatchId) ?? null)
+          : await this.dispatchRepository.getBroadcast(dispatchId);
         if (
           !dispatchData ||
           Date.now() > new Date(dispatchData.expiresAt).getTime() ||
@@ -368,10 +378,7 @@ export class DispatchService implements DispatchPort {
             driver.id,
           ))
         ) {
-          await this.dispatchRepository.removeDriverPending(
-            driver.id,
-            dispatchId,
-          );
+          staleIds.push(dispatchId);
           return null;
         }
 
@@ -379,10 +386,7 @@ export class DispatchService implements DispatchPort {
           (c) => c.driverId === driver.id,
         );
         if (!candidate) {
-          await this.dispatchRepository.removeDriverPending(
-            driver.id,
-            dispatchId,
-          );
+          staleIds.push(dispatchId);
           return null;
         }
 
@@ -412,6 +416,21 @@ export class DispatchService implements DispatchPort {
         };
       }),
     );
+
+    if (staleIds.length > 0) {
+      if (typeof this.dispatchRepository.removeDriverPendingMany === 'function') {
+        await this.dispatchRepository.removeDriverPendingMany(
+          driver.id,
+          staleIds,
+        );
+      } else {
+        await Promise.all(
+          staleIds.map((id) =>
+            this.dispatchRepository.removeDriverPending(driver.id, id),
+          ),
+        );
+      }
+    }
 
     return results.filter((r): r is NonNullable<typeof r> => r !== null);
   }
@@ -530,8 +549,12 @@ export class DispatchService implements DispatchPort {
       return null;
     }
 
-    const dispatchContext =
-      await this.locationRepository.getOrderLocationContext(orderId);
+    const [dispatchContext, pickup] = await Promise.all([
+      this.locationRepository.getOrderLocationContext(orderId),
+      order.type === 'STANDARD'
+        ? this.locationRepository.getDeliveryGroupPickupLocation(group.id)
+        : Promise.resolve(null),
+    ]);
     if (!dispatchContext) {
       this.logger.error(
         `No dispatch context (location) found for order ${orderNumber}`,
@@ -540,8 +563,6 @@ export class DispatchService implements DispatchPort {
     }
 
     if (order.type === 'STANDARD') {
-      const pickup =
-        await this.locationRepository.getDeliveryGroupPickupLocation(group.id);
       if (!pickup) {
         this.logger.error(
           `No pickup branch found for delivery group ${group.id} on order ${orderNumber}`,
@@ -788,10 +809,9 @@ export class DispatchService implements DispatchPort {
           orderId,
           orderNumber,
           attempt,
-          excludeDriverIds: [
-            ...excludeDriverIds,
-            ...candidates.map((c) => c.driverId),
-          ],
+          excludeDriverIds: Array.from(
+            new Set([...excludeDriverIds, ...candidates.map((c) => c.driverId)]),
+          ),
           deliveryGroupId: group.id,
         },
         {
@@ -812,11 +832,26 @@ export class DispatchService implements DispatchPort {
         ),
       );
     } catch (err) {
-      await this.dispatchRepository.releaseActiveClaim(
-        dispatchScope,
-        dispatchId,
-      );
-      await this.dispatchRepository.deleteBroadcast(dispatchId);
+      await Promise.all([
+        this.dispatchRepository
+          .releaseActiveClaim(dispatchScope, dispatchId)
+          .catch(() => false),
+        this.dispatchRepository
+          .deleteBroadcast(dispatchId)
+          .catch(() => undefined),
+        this.dispatchRepository
+          .deleteDispatchState?.(dispatchScope)
+          ?.catch(() => undefined),
+        this.dispatchRepository
+          .removeDispatchForCandidates?.(candidates, dispatchId)
+          ?.catch(() => undefined),
+        typeof this.dispatchQueue.getJob === 'function'
+          ? this.dispatchQueue
+              .getJob(`dispatch-expire-${dispatchId}`)
+              .then((job) => (job ? job.remove().catch(() => undefined) : undefined))
+              .catch(() => undefined)
+          : Promise.resolve(),
+      ]);
       throw err;
     }
 

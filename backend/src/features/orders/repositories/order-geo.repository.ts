@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { haversineKm } from '../../../common/geo/geo.utils';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 
 export interface NearestBranchLocationResult {
@@ -29,9 +30,13 @@ export class OrderGeoRepository {
   private buildZoneFilter(zoneId?: string): Prisma.Sql {
     return zoneId
       ? Prisma.sql`
-        AND ST_Covers(
-          (SELECT boundary FROM zones WHERE id = ${zoneId} AND "isActive" = true),
-          "location"
+        AND EXISTS (
+          SELECT 1
+          FROM zones z
+          WHERE z.id = ${zoneId}
+            AND z."isActive" = true
+            AND z.boundary && vendor_branches."location"
+            AND ST_Covers(ST_MakeValid(z.boundary), vendor_branches."location")
         )`
       : Prisma.empty;
   }
@@ -46,7 +51,11 @@ export class OrderGeoRepository {
     >`
       SELECT id, "baseDeliveryFeeOverride", "minOrderAmountOverride"
       FROM zones
-      WHERE ST_Covers(boundary, ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326))
+      WHERE boundary && ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)
+        AND ST_Covers(
+          ST_MakeValid(boundary),
+          ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)
+        )
         AND "isActive" = true
       ORDER BY ST_Area(boundary) ASC
       LIMIT 1
@@ -211,12 +220,17 @@ export class OrderGeoRepository {
     toLng: number,
     toLat: number,
   ): Promise<number> {
-    const rows = await this.prisma.$queryRaw<Array<{ km: number }>>`
-      SELECT ST_Distance(
-        ST_SetSRID(ST_MakePoint(${fromLng}, ${fromLat}), 4326)::geography,
-        ST_SetSRID(ST_MakePoint(${toLng}, ${toLat}), 4326)::geography
-      ) / 1000 AS km
-    `;
-    return Number(rows[0]?.km ?? 3);
+    if (
+      !Number.isFinite(fromLng) ||
+      !Number.isFinite(fromLat) ||
+      !Number.isFinite(toLng) ||
+      !Number.isFinite(toLat)
+    ) {
+      return 3;
+    }
+    return haversineKm(
+      { lng: fromLng, lat: fromLat },
+      { lng: toLng, lat: toLat },
+    );
   }
 }

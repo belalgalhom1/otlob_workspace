@@ -211,11 +211,26 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   async mget(keys: string[]): Promise<Array<string | null>> {
     if (keys.length === 0) return [];
+    const CHUNK = 250;
     try {
       if (this.client instanceof Redis.Cluster && keys.length > 1) {
-        return await Promise.all(keys.map((k) => this.client.get(k)));
+        const out: Array<string | null> = [];
+        for (let i = 0; i < keys.length; i += CHUNK) {
+          const slice = keys.slice(i, i + CHUNK);
+          const vals = await Promise.all(slice.map((k) => this.client.get(k)));
+          out.push(...vals);
+        }
+        return out;
       }
-      return await this.client.mget(...keys);
+      if (keys.length <= CHUNK) {
+        return await this.client.mget(...keys);
+      }
+      const out: Array<string | null> = [];
+      for (let i = 0; i < keys.length; i += CHUNK) {
+        const vals = await this.client.mget(...keys.slice(i, i + CHUNK));
+        out.push(...vals);
+      }
+      return out;
     } catch (error) {
       this.logger.error(
         `Failed to MGET ${keys.length} keys`,
@@ -456,6 +471,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   async sadd(key: string, ...members: string[]): Promise<number> {
+    if (members.length === 0) return 0;
     try {
       return await this.client.sadd(key, ...members);
     } catch (error) {
@@ -489,6 +505,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   async srem(key: string, ...members: string[]): Promise<number> {
+    if (members.length === 0) return 0;
     try {
       return await this.client.srem(key, ...members);
     } catch (error) {

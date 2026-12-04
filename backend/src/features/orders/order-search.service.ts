@@ -1,4 +1,5 @@
-import { createHash } from 'crypto';
+import { createHmac, randomBytes } from 'crypto';
+import { applyPrecisionReduction } from '../../common/geo/geo.utils';
 import {
   BadRequestException,
   ForbiddenException,
@@ -90,6 +91,7 @@ const ACTIVE_TRIP_TRACKING_STATUSES: readonly OrderStatus[] = [
 ];
 
 const MAX_PREVIEW_DRIVERS = 15;
+const FALLBACK_MARKER_SECRET = randomBytes(32).toString('hex');
 
 /**
  * Owns customer-facing live driver search state queries, anonymized nearby
@@ -99,6 +101,12 @@ const MAX_PREVIEW_DRIVERS = 15;
 @Injectable()
 export class OrderSearchService {
   private readonly logger = new Logger(OrderSearchService.name);
+  private readonly markerHmacSecret =
+    process.env.JWT_ACCESS_SECRET || FALLBACK_MARKER_SECRET;
+  private readonly inFlightPreviews = new Map<
+    string,
+    Promise<NearbyDriversResponseDto>
+  >();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -118,6 +126,20 @@ export class OrderSearchService {
   ) {}
 
   async getNearbyDriversPreview(
+    query: QueryNearbyDriversDto,
+  ): Promise<NearbyDriversResponseDto> {
+    const coalesceKey = `${Number(query.lat).toFixed(4)}:${Number(query.lng).toFixed(4)}:${query.type ?? ''}:${query.vehicleType ?? ''}`;
+    const existing = this.inFlightPreviews.get(coalesceKey);
+    if (existing) return existing;
+
+    const pending = this.computeNearbyDriversPreview(query).finally(() => {
+      this.inFlightPreviews.delete(coalesceKey);
+    });
+    this.inFlightPreviews.set(coalesceKey, pending);
+    return pending;
+  }
+
+  private async computeNearbyDriversPreview(
     query: QueryNearbyDriversDto,
   ): Promise<NearbyDriversResponseDto> {
     const settings = await this.platformSettings.getSettings();
@@ -207,9 +229,19 @@ export class OrderSearchService {
         (g) => g.status !== DeliveryGroupStatus.CANCELLED,
       ) ?? order.deliveryGroups[0];
     const scope = activeGroup?.id ?? order.id;
-    const assignedDriverId =
-      order.deliveryGroups.find((g) => g.primaryDriverId)?.primaryDriverId ??
+    const assignedGroup =
+      order.deliveryGroups.find(
+        (g) =>
+          g.primaryDriverId &&
+          g.status !== DeliveryGroupStatus.CANCELLED &&
+          g.status !== DeliveryGroupStatus.DELIVERED,
+      ) ??
+      order.deliveryGroups.find(
+        (g) => g.primaryDriverId && g.status !== DeliveryGroupStatus.CANCELLED,
+      ) ??
+      order.deliveryGroups.find((g) => g.primaryDriverId) ??
       null;
+    const assignedDriverId = assignedGroup?.primaryDriverId ?? null;
     const hasAssignedDriver = assignedDriverId != null;
 
     let attempt = snapshot?.attempt ?? 1;
@@ -304,14 +336,32 @@ export class OrderSearchService {
             const isPickedUpLeg =
               effectiveOrderStatus === OrderStatus.PICKED_UP ||
               effectiveOrderStatus === OrderStatus.PARTIALLY_PICKED_UP;
+            let pickupOriginLng = locationCtx.lng;
+            let pickupOriginLat = locationCtx.lat;
+            if (
+              !isPickedUpLeg &&
+              assignedGroup?.id &&
+              order.deliveryGroups.length > 1 &&
+              typeof this.locationRepository.getDeliveryGroupPickupLocation ===
+                'function'
+            ) {
+              const groupPickup =
+                await this.locationRepository.getDeliveryGroupPickupLocation(
+                  assignedGroup.id,
+                );
+              if (groupPickup) {
+                pickupOriginLng = groupPickup.lng;
+                pickupOriginLat = groupPickup.lat;
+              }
+            }
             const targetLng =
               isPickedUpLeg && locationCtx.deliveryLng != null
                 ? locationCtx.deliveryLng
-                : locationCtx.lng;
+                : pickupOriginLng;
             const targetLat =
               isPickedUpLeg && locationCtx.deliveryLat != null
                 ? locationCtx.deliveryLat
-                : locationCtx.lat;
+                : pickupOriginLat;
 
             if (
               order.type !== OrderType.STANDARD &&
@@ -410,6 +460,7 @@ export class OrderSearchService {
           ),
           markerScope: `order:${order.id}`,
           settings,
+          reducePrecision: actor.role === Role.CUSTOMER,
         });
       }
     }
@@ -749,7 +800,7 @@ export class OrderSearchService {
   // ─── Helpers ───────────────────────────────────────────────────────────────
 
   private buildAnonymizedMarkerKey(scope: string, driverId: string): string {
-    return createHash('sha256')
+    return createHmac('sha256', this.markerHmacSecret)
       .update(`${scope}:${driverId}`)
       .digest('hex')
       .slice(0, 12);
@@ -766,6 +817,7 @@ export class OrderSearchService {
     shiftRequiredVehicleTypes?: readonly string[];
     markerScope: string;
     settings: Awaited<ReturnType<PlatformSettingsService['getSettings']>>;
+    reducePrecision?: boolean;
   }): Promise<NearbyDriverPreviewDto[]> {
     const allowedVehicleTypes = resolveAllowedVehicleTypes(
       params.requestedVehicleType,
@@ -806,14 +858,19 @@ export class OrderSearchService {
       capped.map((m) => m.id),
     );
 
+    const precisionMeters =
+      params.reducePrecision === false
+        ? 0
+        : Number(params.settings.driverLocationPrecisionMeters ?? 0);
     const previews: NearbyDriverPreviewDto[] = [];
     for (const match of capped) {
       const loc = locationsMap.get(match.id);
       if (!loc || !loc.isFresh) continue;
+      const masked = applyPrecisionReduction(loc.lng, loc.lat, precisionMeters);
       previews.push({
         markerKey: this.buildAnonymizedMarkerKey(params.markerScope, match.id),
-        latitude: loc.lat,
-        longitude: loc.lng,
+        latitude: masked.lat,
+        longitude: masked.lng,
         vehicleType: (match.vehicleType as VehicleType) ?? VehicleType.MOTORCYCLE,
         distanceKm: Number(match.distanceKm.toFixed(2)),
       });

@@ -6,6 +6,8 @@ export class DriverLocationUpdatedEvent {
     public readonly latitude: number,
     public readonly activeOrderId: string | null,
     public readonly customerUserId: string | null,
+    public readonly customerLongitude?: number | null,
+    public readonly customerLatitude?: number | null,
   ) {}
 }
 

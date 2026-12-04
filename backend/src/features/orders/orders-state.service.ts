@@ -803,11 +803,23 @@ export class OrdersStateService {
       data: { assignedByUserId: actor.sub },
     });
 
-    if (
-      targetGroup.primaryDriverId &&
-      targetGroup.primaryDriverId !== driver.id
-    ) {
-      await this.ordersRepository.freeDriver(targetGroup.primaryDriverId);
+    const replacedDriverId =
+      targetGroup.primaryDriverId && targetGroup.primaryDriverId !== driver.id
+        ? targetGroup.primaryDriverId
+        : null;
+
+    if (replacedDriverId) {
+      await this.ordersRepository.freeDriver(replacedDriverId);
+    }
+
+    if (typeof this.dispatchPort?.cancelActiveDispatch === 'function') {
+      await this.dispatchPort
+        .cancelActiveDispatch(orderId)
+        .catch((err: unknown) =>
+          this.logger.warn(
+            `Failed immediate dispatch cancel after force-assign on ${orderId}: ${err instanceof Error ? err.message : String(err)}`,
+          ),
+        );
     }
 
     const distinctVendorIds = Array.from(
@@ -848,6 +860,8 @@ export class OrdersStateService {
         actor.sub,
         `Driver manually assigned by admin. ${emittedStatus === OrderStatus.PENDING_PAYMENT ? 'Awaiting mobile wallet payment.' : ''}`,
         updated.revision,
+        undefined,
+        replacedDriverId,
       ),
     );
 

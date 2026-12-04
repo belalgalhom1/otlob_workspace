@@ -33,6 +33,17 @@ export interface PublishSearchPhaseInput {
   resetHistory?: boolean;
 }
 
+const POST_MATCH_ORDER_STATUSES = new Set<OrderStatus>([
+  OrderStatus.DRIVER_ASSIGNED,
+  OrderStatus.PENDING_PAYMENT,
+  OrderStatus.PREPARING,
+  OrderStatus.READY_FOR_PICKUP,
+  OrderStatus.PARTIALLY_PICKED_UP,
+  OrderStatus.PICKED_UP,
+  OrderStatus.DELIVERED,
+  OrderStatus.CANCELLED,
+]);
+
 /**
  * Coordinates durable Redis search-status snapshots and direct real-time
  * WebSocket progress emissions (`'order.search_progress'`) for customers.
@@ -40,6 +51,7 @@ export interface PublishSearchPhaseInput {
 @Injectable()
 export class DispatchSearchTracker {
   private readonly logger = new Logger(DispatchSearchTracker.name);
+  private readonly inFlightByOrder = new Map<string, Promise<unknown>>();
 
   constructor(
     private readonly dispatchRepository: DispatchRepository,
@@ -49,6 +61,23 @@ export class DispatchSearchTracker {
   ) {}
 
   async publishPhase(
+    input: PublishSearchPhaseInput,
+  ): Promise<OrderSearchProgressWsPayload | null> {
+    const prev = this.inFlightByOrder.get(input.orderId) ?? Promise.resolve();
+    const current = prev
+      .catch(() => null)
+      .then(() => this.publishPhaseInternal(input));
+    this.inFlightByOrder.set(input.orderId, current);
+    try {
+      return await current;
+    } finally {
+      if (this.inFlightByOrder.get(input.orderId) === current) {
+        this.inFlightByOrder.delete(input.orderId);
+      }
+    }
+  }
+
+  private async publishPhaseInternal(
     input: PublishSearchPhaseInput,
   ): Promise<OrderSearchProgressWsPayload | null> {
     try {
@@ -120,6 +149,23 @@ export class DispatchSearchTracker {
         if (id) rejectedSet.add(id);
       }
 
+      // Never regress a multi-group order's status back to LOOKING_FOR_DRIVER
+      // when one delivery group already has a driver/is preparing/picked up
+      // while a sibling group emits a wave retry or rejection update.
+      const resolvedOrderStatus =
+        input.orderStatus === OrderStatus.LOOKING_FOR_DRIVER &&
+        existing?.orderStatus &&
+        POST_MATCH_ORDER_STATUSES.has(existing.orderStatus)
+          ? existing.orderStatus
+          : input.orderStatus;
+
+      const resolvedPhase =
+        !input.resetHistory &&
+        resolvedOrderStatus !== OrderStatus.CANCELLED &&
+        POST_MATCH_ORDER_STATUSES.has(resolvedOrderStatus)
+          ? DriverSearchPhase.DRIVER_FOUND
+          : input.phase;
+
       const nowIso = new Date().toISOString();
       const sequence = Math.max(Date.now(), (existing?.sequence ?? 0) + 1);
       const snapshot: OrderSearchSnapshotRecord = {
@@ -127,9 +173,9 @@ export class DispatchSearchTracker {
         orderNumber,
         orderType,
         customerUserId,
-        orderStatus: input.orderStatus,
+        orderStatus: resolvedOrderStatus,
         revision,
-        phase: input.phase,
+        phase: resolvedPhase,
         attempt,
         maxAttempts,
         radiusKm,

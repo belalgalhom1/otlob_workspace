@@ -42,17 +42,15 @@ export class SocketListener {
    */
   @OnEvent(EVENTS.DRIVER_LOCATION_UPDATED)
   handleLocationUpdated(event: DriverLocationUpdatedEvent) {
-    const payload = {
-      driverId: event.driverId,
-      longitude: event.longitude,
-      latitude: event.latitude,
-      timestamp: new Date().toISOString(),
-    };
+    const timestamp = new Date().toISOString();
 
     if (event.activeOrderId && event.customerUserId) {
       this.socketService
         .emitToUser(event.customerUserId, WS_EVENTS.DRIVER_LOCATION, {
-          ...payload,
+          driverId: event.driverId,
+          longitude: event.customerLongitude ?? event.longitude,
+          latitude: event.customerLatitude ?? event.latitude,
+          timestamp,
           orderId: event.activeOrderId,
         })
         .catch((err: unknown) =>
@@ -64,7 +62,10 @@ export class SocketListener {
 
     this.socketService
       .emitToRoom(`driver_${event.driverId}`, WS_EVENTS.DRIVER_LOCATION, {
-        ...payload,
+        driverId: event.driverId,
+        longitude: event.longitude,
+        latitude: event.latitude,
+        timestamp,
         orderId: event.activeOrderId,
       })
       .catch((err: unknown) =>

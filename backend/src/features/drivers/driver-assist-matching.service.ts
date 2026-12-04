@@ -121,6 +121,18 @@ export class DriverAssistMatchingService {
       ttlSecs,
     );
 
+    if (typeof this.redis.sadd === 'function') {
+      await Promise.all(
+        driverIds.map(async (dId) => {
+          const idxKey = `assist:driver-offers:${dId}`;
+          await this.redis.sadd(idxKey, requestId);
+          if (typeof this.redis.expire === 'function') {
+            await this.redis.expire(idxKey, ttlSecs + 60);
+          }
+        }),
+      );
+    }
+
     const drivers = await this.prisma.driver.findMany({
       where: { id: { in: driverIds } },
       select: { userId: true },
@@ -183,19 +195,48 @@ export class DriverAssistMatchingService {
     if (!offer.driverIds.includes(driver.id)) {
       throw new BadRequestException(DriverErrors.ASSIST_REQUEST_NOT_FOUND);
     }
-    if (Date.now() > new Date(offer.expiresAt).getTime()) {
+    const expiresMs = new Date(offer.expiresAt).getTime();
+    if (Date.now() > expiresMs) {
+      throw new BadRequestException(DriverErrors.ASSIST_REQUEST_NOT_FOUND);
+    }
+    if (
+      typeof this.redis.sismember === 'function' &&
+      (await this.redis.sismember(`assist:offer:${requestId}:declined`, driver.id))
+    ) {
       throw new BadRequestException(DriverErrors.ASSIST_REQUEST_NOT_FOUND);
     }
 
     if (!accept) {
-      const remaining = offer.driverIds.filter((id) => id !== driver.id);
+      const remainingTtl = Math.min(
+        15,
+        Math.max(1, Math.ceil((expiresMs - Date.now()) / 1000)),
+      );
+      if (typeof this.redis.sadd === 'function') {
+        const declinedKey = `assist:offer:${requestId}:declined`;
+        await this.redis.sadd(declinedKey, driver.id);
+        if (typeof this.redis.expire === 'function') {
+          await this.redis.expire(declinedKey, remainingTtl + 30);
+        }
+      }
+      if (typeof this.redis.srem === 'function') {
+        await this.redis.srem(`assist:driver-offers:${driver.id}`, requestId);
+      }
+
+      const declinedIds =
+        typeof this.redis.smembers === 'function'
+          ? new Set(
+              await this.redis.smembers(`assist:offer:${requestId}:declined`),
+            )
+          : new Set([driver.id]);
+      declinedIds.add(driver.id);
+      const remaining = offer.driverIds.filter((id) => !declinedIds.has(id));
       if (remaining.length === 0) {
         await this.redis.del(offerKey);
       } else {
         await this.redis.set(
           offerKey,
           JSON.stringify({ ...offer, driverIds: remaining }),
-          15,
+          remainingTtl,
         );
       }
       return { declined: true };
@@ -211,7 +252,12 @@ export class DriverAssistMatchingService {
     });
     if (!driver) throw new NotFoundException(DriverErrors.PROFILE_NOT_FOUND);
 
-    const keys = await this.redis.scanKeys('assist:offer:*');
+    const useIndexedLookup = typeof this.redis.smembers === 'function';
+    const keys = useIndexedLookup
+      ? (await this.redis.smembers(`assist:driver-offers:${driver.id}`)).map(
+          (reqId) => `assist:offer:${reqId}`,
+        )
+      : await this.redis.scanKeys('assist:offer:*');
     const offers: Array<{
       id: string;
       requestId: string;
@@ -224,12 +270,22 @@ export class DriverAssistMatchingService {
       order: { id: string; orderNumber: string };
     }> = [];
     const needsHydration: string[] = [];
+    const staleRequestIds: string[] = [];
 
-    const raws = await Promise.all(keys.map((key) => this.redis.get(key)));
+    const raws =
+      keys.length === 0
+        ? []
+        : typeof this.redis.mget === 'function'
+          ? await this.redis.mget(keys)
+          : await Promise.all(keys.map((key) => this.redis.get(key)));
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
+      const requestId = key.replace('assist:offer:', '');
       const raw = raws[i];
-      if (!raw) continue;
+      if (!raw) {
+        staleRequestIds.push(requestId);
+        continue;
+      }
       try {
         const offer = JSON.parse(raw) as {
           driverIds?: string[];
@@ -240,9 +296,23 @@ export class DriverAssistMatchingService {
           proposedAssistFee?: number;
           expiresAt: string;
         };
-        if (!offer.driverIds?.includes(driver.id)) continue;
-        if (Date.now() > new Date(offer.expiresAt).getTime()) continue;
-        const requestId = key.replace('assist:offer:', '');
+        if (
+          !offer.driverIds?.includes(driver.id) ||
+          Date.now() > new Date(offer.expiresAt).getTime()
+        ) {
+          staleRequestIds.push(requestId);
+          continue;
+        }
+        if (
+          typeof this.redis.sismember === 'function' &&
+          (await this.redis.sismember(
+            `assist:offer:${requestId}:declined`,
+            driver.id,
+          ))
+        ) {
+          staleRequestIds.push(requestId);
+          continue;
+        }
         if (
           offer.orderNumber === undefined ||
           offer.proposedAssistFee === undefined
@@ -295,12 +365,48 @@ export class DriverAssistMatchingService {
       }
     }
 
+    if (
+      useIndexedLookup &&
+      staleRequestIds.length > 0 &&
+      typeof this.redis.srem === 'function'
+    ) {
+      await Promise.all(
+        staleRequestIds.map((reqId) =>
+          this.redis
+            .srem(`assist:driver-offers:${driver.id}`, reqId)
+            .catch(() => undefined),
+        ),
+      );
+    }
+
     return offers;
   }
 
   async clearOffer(requestId: string): Promise<void> {
     try {
-      await this.redis.del(`assist:offer:${requestId}`);
+      const offerKey = `assist:offer:${requestId}`;
+      if (
+        typeof this.redis.get === 'function' &&
+        typeof this.redis.srem === 'function'
+      ) {
+        const raw = await this.redis.get(offerKey);
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw) as { driverIds?: string[] };
+            if (Array.isArray(parsed.driverIds)) {
+              await Promise.all(
+                parsed.driverIds.map((dId) =>
+                  this.redis.srem(`assist:driver-offers:${dId}`, requestId),
+                ),
+              );
+            }
+          } catch {
+            // ignore malformed JSON
+          }
+        }
+      }
+      await this.redis.del(offerKey);
+      await this.redis.del(`assist:offer:${requestId}:declined`);
     } catch (error) {
       this.logWarn(error);
     }
@@ -392,8 +498,32 @@ export class DriverAssistMatchingService {
       return [];
     }
 
+    const maxSearchRadiusKm = Math.max(
+      Number(settings?.driverSearchRadiusMaxKm ?? 15),
+      15,
+    );
+    let geoPreFilteredIds: string[] | null = null;
+    if (typeof this.locationRepository?.georadiusDrivers === 'function') {
+      const geoHits = await this.locationRepository.georadiusDrivers(
+        lng,
+        lat,
+        maxSearchRadiusKm,
+        Math.max(limit * 40, 200),
+      );
+      if (geoHits.length > 0) {
+        geoPreFilteredIds = geoHits
+          .map((h) => h.member)
+          .filter((id) => id !== primaryDriverId);
+      }
+    }
+
     const candidates = await this.prisma.driver.findMany({
       where: {
+        ...(geoPreFilteredIds && geoPreFilteredIds.length > 0
+          ? { id: { in: geoPreFilteredIds } }
+          : primaryDriverId
+            ? { NOT: { id: primaryDriverId } }
+            : {}),
         status: { in: [DriverStatus.ONLINE, DriverStatus.BUSY] },
         isApproved: true,
         deletedAt: null,
@@ -401,9 +531,9 @@ export class DriverAssistMatchingService {
         ...(allowedOrderVehicles
           ? { vehicleType: { in: allowedOrderVehicles } }
           : {}),
-        ...(primaryDriverId ? { NOT: { id: primaryDriverId } } : {}),
       },
       select: { id: true, vehicleType: true },
+      take: 500,
     });
     const vehicleFilteredCandidates = shouldFilterByVehicle
       ? candidates.filter((c) =>

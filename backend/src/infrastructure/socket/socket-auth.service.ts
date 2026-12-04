@@ -98,12 +98,14 @@ export class SocketAuthService {
   private async authorizeDriver(userId: string): Promise<boolean> {
     const driver = await this.prisma.driver.findUnique({
       where: { userId },
-      select: { status: true },
+      select: { status: true, deletedAt: true, isApproved: true },
     });
 
-    if (!driver) return false;
+    if (!driver || driver.deletedAt != null || driver.isApproved === false) {
+      return false;
+    }
 
-    // Reject suspended drivers only
+    // Reject suspended drivers
     if (driver.status === DriverStatus.SUSPENDED) {
       this.logger.debug(
         `Rejecting WS for driver ${userId} (status: ${driver.status})`,

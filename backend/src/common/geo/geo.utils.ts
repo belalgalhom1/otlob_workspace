@@ -30,12 +30,17 @@ export function applyPrecisionReduction(
   lat: number,
   precisionMeters: number,
 ): GeoPoint {
-  if (precisionMeters <= 0) return { lng, lat };
-  // 1 degree latitude ≈ 111,111 meters; longitude scales by cos(lat)
+  if (!Number.isFinite(precisionMeters) || precisionMeters <= 0) {
+    return { lng, lat };
+  }
+  // 1 degree latitude ≈ 111,111 meters; longitude scales by cos(lat) clamped away from 0 near poles
   const latDeg = precisionMeters / 111111;
-  const lngDeg = precisionMeters / (111111 * Math.cos((lat * Math.PI) / 180));
+  const cosLat = Math.max(0.01, Math.cos((lat * Math.PI) / 180));
+  const lngDeg = precisionMeters / (111111 * cosLat);
+  const quantizedLng = Math.round(lng / lngDeg) * lngDeg;
+  const quantizedLat = Math.round(lat / latDeg) * latDeg;
   return {
-    lng: Math.round(lng / lngDeg) * lngDeg,
-    lat: Math.round(lat / latDeg) * latDeg,
+    lng: Math.max(-180, Math.min(180, quantizedLng)),
+    lat: Math.max(-90, Math.min(90, quantizedLat)),
   };
 }

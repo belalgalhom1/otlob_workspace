@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { haversineKm } from '../../common/geo/geo.utils';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
 
@@ -63,6 +64,10 @@ export class LocationRepository {
     );
   }
 
+  async clearCachedUserDriverId(userId: string): Promise<void> {
+    await this.redis.del(`${USER_DRIVER_MAP_KEY_PREFIX}${userId}`);
+  }
+
   async getCachedDriverActiveOrderRaw(
     driverId: string,
   ): Promise<string | null> {
@@ -117,12 +122,16 @@ export class LocationRepository {
     if (typeof this.redis.mget !== 'function') {
       return new Set(driverIds);
     }
-    const keys = driverIds.map((id) => `${DRIVER_FRESHNESS_KEY_PREFIX}${id}`);
-    const values = await this.redis.mget(keys);
+    const CHUNK = 500;
     const fresh = new Set<string>();
-    for (let i = 0; i < driverIds.length; i++) {
-      if (values[i] !== null && values[i] !== undefined) {
-        fresh.add(driverIds[i]);
+    for (let offset = 0; offset < driverIds.length; offset += CHUNK) {
+      const slice = driverIds.slice(offset, offset + CHUNK);
+      const keys = slice.map((id) => `${DRIVER_FRESHNESS_KEY_PREFIX}${id}`);
+      const values = await this.redis.mget(keys);
+      for (let i = 0; i < slice.length; i++) {
+        if (values[i] !== null && values[i] !== undefined) {
+          fresh.add(slice[i]);
+        }
       }
     }
     return fresh;
@@ -135,12 +144,25 @@ export class LocationRepository {
   }
 
   async removeDriverLocation(driverId: string): Promise<void> {
-    await this.redis.zrem(DRIVER_GEO_POOL_KEY, driverId);
+    await Promise.all([
+      this.redis.zrem(DRIVER_GEO_POOL_KEY, driverId),
+      typeof this.redis.del === 'function'
+        ? this.redis.del(`${DRIVER_FRESHNESS_KEY_PREFIX}${driverId}`)
+        : Promise.resolve(),
+    ]);
   }
 
   async removeDriverLocations(driverIds: string[]): Promise<number> {
     if (driverIds.length === 0) return 0;
-    return this.redis.zremMembers(DRIVER_GEO_POOL_KEY, driverIds);
+    const [removed] = await Promise.all([
+      this.redis.zremMembers(DRIVER_GEO_POOL_KEY, driverIds),
+      typeof this.redis.delMany === 'function'
+        ? this.redis.delMany(
+            driverIds.map((id) => `${DRIVER_FRESHNESS_KEY_PREFIX}${id}`),
+          )
+        : Promise.resolve(0),
+    ]);
+    return removed;
   }
 
   async georadiusDrivers(
@@ -159,7 +181,7 @@ export class LocationRepository {
   }
 
   async scanDriverGeoMembers(pageSize = 1000): Promise<string[]> {
-    const members: string[] = [];
+    const seen = new Set<string>();
     for (let offset = 0; ; offset += pageSize) {
       const chunk = await this.redis.zrange(
         DRIVER_GEO_POOL_KEY,
@@ -167,10 +189,12 @@ export class LocationRepository {
         offset + pageSize - 1,
       );
       if (chunk.length === 0) break;
-      members.push(...chunk);
+      for (const member of chunk) {
+        seen.add(member);
+      }
       if (chunk.length < pageSize) break;
     }
-    return members;
+    return Array.from(seen);
   }
 
   async getLiveDriverLocations(
@@ -198,12 +222,15 @@ export class LocationRepository {
 
   // ─── Prisma / PostGIS Data Queries ────────────────────────────────────────
 
-  async findDriverByUserId(
-    userId: string,
-  ): Promise<{ id: string; status: string } | null> {
+  async findDriverByUserId(userId: string): Promise<{
+    id: string;
+    status: string;
+    isApproved?: boolean;
+    deletedAt?: Date | null;
+  } | null> {
     return this.prisma.driver.findUnique({
       where: { userId },
-      select: { id: true, status: true },
+      select: { id: true, status: true, isApproved: true, deletedAt: true },
     });
   }
 
@@ -229,7 +256,9 @@ export class LocationRepository {
           AND d."deletedAt" IS NULL
           ${approvedClause}
           AND d."hasUnpaidCommission" = false
-          AND d.status::text IN (${Prisma.join(allowedStatuses)})
+          AND d.status IN (${Prisma.join(
+            allowedStatuses.map((s) => Prisma.sql`${s}::"DriverStatus"`),
+          )})
       `;
       for (const r of rows) {
         valid.add(r.id);
@@ -304,13 +333,18 @@ export class LocationRepository {
     toLng: number,
     toLat: number,
   ): Promise<number> {
-    const rows = await this.prisma.$queryRaw<Array<{ km: number }>>`
-      SELECT ST_Distance(
-        ST_SetSRID(ST_MakePoint(${fromLng}, ${fromLat}), 4326)::geography,
-        ST_SetSRID(ST_MakePoint(${toLng}, ${toLat}), 4326)::geography
-      ) / 1000 AS km
-    `;
-    return rows[0]?.km ?? 0;
+    if (
+      !Number.isFinite(fromLng) ||
+      !Number.isFinite(fromLat) ||
+      !Number.isFinite(toLng) ||
+      !Number.isFinite(toLat)
+    ) {
+      return 0;
+    }
+    return haversineKm(
+      { lng: fromLng, lat: fromLat },
+      { lng: toLng, lat: toLat },
+    );
   }
 
   async queryNearbyEligibleDrivers(params: {
@@ -346,17 +380,25 @@ export class LocationRepository {
       return [];
     }
 
-    const vehicleTypeCond = Prisma.sql`AND d."vehicleType" IS NOT NULL AND d."vehicleType"::text IN (${Prisma.join(allowedVehicleTypes)})`;
+    const vehicleTypeCond = Prisma.sql`AND d."vehicleType" IS NOT NULL AND d."vehicleType" IN (${Prisma.join(
+      allowedVehicleTypes.map((v) => Prisma.sql`${v}::"VehicleType"`),
+    )})`;
 
     const activeShiftCond = !requireActiveShift
       ? Prisma.empty
       : shiftRequiredVehicleTypes && shiftRequiredVehicleTypes.length > 0
-        ? Prisma.sql`AND (ds.id IS NOT NULL OR d."vehicleType"::text NOT IN (${Prisma.join(shiftRequiredVehicleTypes)}))`
+        ? Prisma.sql`AND (ds.id IS NOT NULL OR d."vehicleType" NOT IN (${Prisma.join(
+            shiftRequiredVehicleTypes.map((v) => Prisma.sql`${v}::"VehicleType"`),
+          )}))`
         : Prisma.sql`AND ds.id IS NOT NULL`;
 
     const activeStatusCond =
       activeOrderStatuses.length > 0
-        ? Prisma.sql`AND g.status::text IN (${Prisma.join(activeOrderStatuses)})`
+        ? Prisma.sql`AND g.status IN (${Prisma.join(
+            activeOrderStatuses.map(
+              (s) => Prisma.sql`${s}::"DeliveryGroupStatus"`,
+            ),
+          )})`
         : Prisma.sql`AND FALSE`;
     const corridorCond = dropoffLocation
       ? Prisma.sql`AND EXISTS (
@@ -366,11 +408,11 @@ export class LocationRepository {
           LEFT JOIN order_delivery_group_items gi ON gi."deliveryGroupId" = g.id
           LEFT JOIN order_vendor_fulfillments f
             ON f.id = gi."fulfillmentId"
-            AND f.status::text NOT IN ('REJECTED', 'CANCELLED')
+            AND f.status NOT IN ('REJECTED'::"OrderVendorFulfillmentStatus", 'CANCELLED'::"OrderVendorFulfillmentStatus")
           LEFT JOIN vendor_branches b ON b.id = f."vendorBranchId"
           WHERE (g."primaryDriverId" = d.id OR g."assistDriverId" = d.id)
             ${activeStatusCond}
-            AND o.type::text <> 'RIDE'
+            AND o.type <> 'RIDE'::"OrderType"
             AND ST_DWithin(
               COALESCE(b."location", o."pickupLocation")::geography,
               ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography,
@@ -387,9 +429,9 @@ export class LocationRepository {
     const driverAvailabilityCond =
       maxActiveOrders > 1 && allowStacking
         ? Prisma.sql`AND (
-            d.status::text = 'ONLINE'
+            d.status = 'ONLINE'::"DriverStatus"
             OR (
-              d.status::text = 'ON_DELIVERY'
+              d.status = 'ON_DELIVERY'::"DriverStatus"
               AND EXISTS (
                 SELECT 1
                 FROM order_delivery_groups g
@@ -397,12 +439,12 @@ export class LocationRepository {
                 WHERE (g."primaryDriverId" = d.id OR g."assistDriverId" = d.id)
                   ${activeStatusCond}
                 HAVING COUNT(*)::int < ${maxActiveOrders}
-                  AND COUNT(*) FILTER (WHERE o.type::text = 'RIDE') = 0
+                  AND COUNT(*) FILTER (WHERE o.type = 'RIDE'::"OrderType") = 0
               )
               ${corridorCond}
             )
           )`
-        : Prisma.sql`AND d.status::text = 'ONLINE'`;
+        : Prisma.sql`AND d.status = 'ONLINE'::"DriverStatus"`;
 
     return this.prisma.$queryRaw<NearbyDriverCandidateRow[]>`
       SELECT
@@ -411,11 +453,16 @@ export class LocationRepository {
         d.tier,
         d."vehicleType"::text AS "vehicleType",
         ds.id AS "activeShiftId",
-        (d.status::text = 'ON_DELIVERY') AS "isOnDelivery"
+        (d.status = 'ON_DELIVERY'::"DriverStatus") AS "isOnDelivery"
       FROM drivers d
-      LEFT JOIN driver_shifts ds
-        ON ds."driverId" = d.id
-        AND ds.status::text = 'ACTIVE'
+      LEFT JOIN LATERAL (
+        SELECT id
+        FROM driver_shifts
+        WHERE "driverId" = d.id
+          AND status = 'ACTIVE'::"DriverShiftStatus"
+        ORDER BY "actualStart" DESC NULLS LAST, "createdAt" DESC
+        LIMIT 1
+      ) ds ON TRUE
       WHERE d.id IN (${Prisma.join(candidateIds)})
         ${driverAvailabilityCond}
         AND d."deletedAt" IS NULL
@@ -499,37 +546,32 @@ export class LocationRepository {
   } | null> {
     const rows = await this.prisma.$queryRaw<any[]>`
       SELECT
-        "requestedVehicleType",
+        o."requestedVehicleType",
         COALESCE(
-          ST_X("pickupLocation"::geometry),
-          (
-            SELECT ST_X(b.location::geometry)
-            FROM order_vendor_fulfillments f
-            JOIN vendor_branches b ON b.id = f."vendorBranchId"
-            WHERE f."orderId" = orders.id
-              AND f.status::text NOT IN ('REJECTED', 'CANCELLED')
-            ORDER BY f."createdAt" ASC
-            LIMIT 1
-          ),
-          ST_X("deliveryLocation"::geometry)
+          ST_X(o."pickupLocation"::geometry),
+          fb.lng,
+          ST_X(o."deliveryLocation"::geometry)
         ) AS lng,
         COALESCE(
-          ST_Y("pickupLocation"::geometry),
-          (
-            SELECT ST_Y(b.location::geometry)
-            FROM order_vendor_fulfillments f
-            JOIN vendor_branches b ON b.id = f."vendorBranchId"
-            WHERE f."orderId" = orders.id
-              AND f.status::text NOT IN ('REJECTED', 'CANCELLED')
-            ORDER BY f."createdAt" ASC
-            LIMIT 1
-          ),
-          ST_Y("deliveryLocation"::geometry)
+          ST_Y(o."pickupLocation"::geometry),
+          fb.lat,
+          ST_Y(o."deliveryLocation"::geometry)
         ) AS lat,
-        ST_X("deliveryLocation"::geometry) AS "deliveryLng",
-        ST_Y("deliveryLocation"::geometry) AS "deliveryLat"
-      FROM orders
-      WHERE id = ${orderId}
+        ST_X(o."deliveryLocation"::geometry) AS "deliveryLng",
+        ST_Y(o."deliveryLocation"::geometry) AS "deliveryLat"
+      FROM orders o
+      LEFT JOIN LATERAL (
+        SELECT
+          ST_X(b.location::geometry) AS lng,
+          ST_Y(b.location::geometry) AS lat
+        FROM order_vendor_fulfillments f
+        JOIN vendor_branches b ON b.id = f."vendorBranchId"
+        WHERE f."orderId" = o.id
+          AND f.status NOT IN ('REJECTED'::"OrderVendorFulfillmentStatus", 'CANCELLED'::"OrderVendorFulfillmentStatus")
+        ORDER BY f."createdAt" ASC
+        LIMIT 1
+      ) fb ON TRUE
+      WHERE o.id = ${orderId}
     `;
     return rows[0] || null;
   }
@@ -544,6 +586,7 @@ export class LocationRepository {
       JOIN order_vendor_fulfillments f ON f.id = gi."fulfillmentId"
       JOIN vendor_branches b ON b.id = f."vendorBranchId"
       WHERE gi."deliveryGroupId" = ${deliveryGroupId}
+        AND f.status NOT IN ('REJECTED'::"OrderVendorFulfillmentStatus", 'CANCELLED'::"OrderVendorFulfillmentStatus")
       ORDER BY gi.sequence ASC
       LIMIT 1
     `;

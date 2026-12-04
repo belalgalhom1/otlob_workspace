@@ -314,7 +314,14 @@ export class DriverBreaksService {
             pos.lat,
           );
         }
-        await this.driverTracking.removeDriverLocation(brk.driverId);
+        if (typeof this.driverTracking.evictDriverPresence === 'function') {
+          await this.driverTracking.evictDriverPresence(
+            brk.driverId,
+            driver.userId,
+          );
+        } else {
+          await this.driverTracking.removeDriverLocation(brk.driverId);
+        }
       }
       this.eventEmitter.emit(
         EVENTS.DRIVER_STATUS_CHANGED,

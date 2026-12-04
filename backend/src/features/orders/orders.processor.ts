@@ -15,6 +15,7 @@ import { OrderStatus, DeliveryGroupStatus } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { OutboxService } from '../../infrastructure/outbox/outbox.service';
 import { DispatchRepository } from '../dispatch/dispatch.repository';
+import { enqueueDispatchWaveSafely } from '../../common/orders/dispatch-wave.helper';
 import {
   DEFAULT_STALE_ORDER_ALERT_INTERVAL_MINS,
   StaleOrderAlertService,
@@ -531,20 +532,31 @@ export class OrdersProcessor extends WorkerHost implements OnModuleInit {
         if (groups.length > 0) {
           for (const group of groups) {
             await this.dispatchRepository.clearStaleDispatchClaim(group.id);
+            if (
+              typeof this.dispatchRepository.getActiveClaim === 'function' &&
+              (await this.dispatchRepository.getActiveClaim(group.id))
+            ) {
+              continue;
+            }
             const state = await this.dispatchRepository.readDispatchState(
               group.id,
             );
             const exhausted = state.attempt > maxAttempts;
-            await this.dispatchQueue.add(
-              ORDER_JOBS.DISPATCH,
+            const targetAttempt = exhausted ? 1 : state.attempt;
+            await enqueueDispatchWaveSafely(
+              this.dispatchQueue,
               {
                 orderId: order.id,
                 orderNumber: order.orderNumber,
-                attempt: exhausted ? 1 : state.attempt,
+                attempt: targetAttempt,
                 excludeDriverIds: exhausted ? [] : state.excludeDriverIds,
                 deliveryGroupId: group.id,
               },
-              { removeOnComplete: true, removeOnFail: 100 },
+              {
+                jobId: `dispatch-wave-${group.id}-${targetAttempt}`,
+                removeOnComplete: true,
+                removeOnFail: 100,
+              },
             );
             recovered++;
           }
@@ -552,17 +564,28 @@ export class OrdersProcessor extends WorkerHost implements OnModuleInit {
         }
 
         await this.dispatchRepository.clearStaleDispatchClaim(order.id);
+        if (
+          typeof this.dispatchRepository.getActiveClaim === 'function' &&
+          (await this.dispatchRepository.getActiveClaim(order.id))
+        ) {
+          continue;
+        }
         const state = await this.dispatchRepository.readDispatchState(order.id);
         const exhausted = state.attempt > maxAttempts;
-        await this.dispatchQueue.add(
-          ORDER_JOBS.DISPATCH,
+        const targetAttempt = exhausted ? 1 : state.attempt;
+        await enqueueDispatchWaveSafely(
+          this.dispatchQueue,
           {
             orderId: order.id,
             orderNumber: order.orderNumber,
-            attempt: exhausted ? 1 : state.attempt,
+            attempt: targetAttempt,
             excludeDriverIds: exhausted ? [] : state.excludeDriverIds,
           },
-          { removeOnComplete: true, removeOnFail: 100 },
+          {
+            jobId: `dispatch-wave-${order.id}-${targetAttempt}`,
+            removeOnComplete: true,
+            removeOnFail: 100,
+          },
         );
         recovered++;
       }

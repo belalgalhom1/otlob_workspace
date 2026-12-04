@@ -163,40 +163,20 @@ export class DriversService {
       activeOrderCount: number;
     };
 
+    // Pre-filter vendor_branches via the PostGIS geometry GiST index envelope
+    // + exact geography ST_DWithin BEFORE aggregating order_vendor_fulfillments,
+    // avoiding O(all nationwide orders + all nationwide branches) scans.
+    const safeRadiusMeters = safeRadius * 1000;
+    const latDeg = safeRadius / 110.5;
+    const cosLat = Math.max(0.05, Math.cos((lat * Math.PI) / 180));
+    const lngDeg = safeRadius / (111.32 * cosLat);
+    const minLng = Math.max(-180, lng - lngDeg);
+    const maxLng = Math.min(180, lng + lngDeg);
+    const minLat = Math.max(-90, lat - latDeg);
+    const maxLat = Math.min(90, lat + latDeg);
+
     const rows = await this.prisma.$queryRaw<NearbyVendorRow[]>`
-      WITH current_orders AS (
-        SELECT
-          f."vendorId" AS vendor_id,
-          f."orderId" AS order_id,
-          CASE
-            WHEN f.status::text IN (
-              'PENDING', 'ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP',
-              'PARTIALLY_PICKED_UP'
-            ) THEN 1
-            ELSE 0
-          END AS is_active
-        FROM order_vendor_fulfillments f
-        JOIN orders o ON o.id = f."orderId"
-        WHERE o."deletedAt" IS NULL
-          AND o.status::text <> 'CANCELLED'
-          AND f.status::text NOT IN ('REJECTED', 'CANCELLED')
-          AND (
-            f.status::text IN (
-              'PENDING', 'ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP',
-              'PARTIALLY_PICKED_UP'
-            )
-            OR f."createdAt" >= ${cutoffDate}
-          )
-      ),
-      order_counts AS (
-        SELECT
-          vendor_id,
-          COUNT(DISTINCT order_id)::int AS order_count,
-          COUNT(DISTINCT CASE WHEN is_active = 1 THEN order_id END)::int AS active_order_count
-        FROM current_orders
-        GROUP BY vendor_id
-      ),
-      nearest_branch AS (
+      WITH nearby_branches AS (
         SELECT
           vb.id,
           vb."vendorId" AS vendor_id,
@@ -220,6 +200,57 @@ export class DriversService {
         FROM vendor_branches vb
         JOIN vendors v ON v.id = vb."vendorId"
         WHERE v."deletedAt" IS NULL
+          AND vb.location && ST_MakeEnvelope(${minLng}, ${minLat}, ${maxLng}, ${maxLat}, 4326)
+          AND ST_DWithin(
+            vb.location::geography,
+            ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography,
+            ${safeRadiusMeters}
+          )
+      ),
+      top_branches AS (
+        SELECT *
+        FROM nearby_branches
+        WHERE rank = 1
+      ),
+      current_orders AS (
+        SELECT
+          f."vendorId" AS vendor_id,
+          f."orderId" AS order_id,
+          CASE
+            WHEN f.status IN (
+              'PENDING'::"OrderVendorFulfillmentStatus",
+              'ACCEPTED'::"OrderVendorFulfillmentStatus",
+              'PREPARING'::"OrderVendorFulfillmentStatus",
+              'READY_FOR_PICKUP'::"OrderVendorFulfillmentStatus"
+            ) THEN 1
+            ELSE 0
+          END AS is_active
+        FROM order_vendor_fulfillments f
+        JOIN orders o ON o.id = f."orderId"
+        WHERE f."vendorId" IN (SELECT vendor_id FROM top_branches)
+          AND o."deletedAt" IS NULL
+          AND o.status <> 'CANCELLED'::"OrderStatus"
+          AND f.status NOT IN (
+            'REJECTED'::"OrderVendorFulfillmentStatus",
+            'CANCELLED'::"OrderVendorFulfillmentStatus"
+          )
+          AND (
+            f.status IN (
+              'PENDING'::"OrderVendorFulfillmentStatus",
+              'ACCEPTED'::"OrderVendorFulfillmentStatus",
+              'PREPARING'::"OrderVendorFulfillmentStatus",
+              'READY_FOR_PICKUP'::"OrderVendorFulfillmentStatus"
+            )
+            OR f."createdAt" >= ${cutoffDate}
+          )
+      ),
+      order_counts AS (
+        SELECT
+          vendor_id,
+          COUNT(DISTINCT order_id)::int AS order_count,
+          COUNT(DISTINCT CASE WHEN is_active = 1 THEN order_id END)::int AS active_order_count
+        FROM current_orders
+        GROUP BY vendor_id
       )
       SELECT
         v.id AS "vendorId",
@@ -228,21 +259,19 @@ export class DriversService {
         v.logo AS logo,
         v.rating AS rating,
         v.status::text AS "vendorStatus",
-        nb.branch_name AS "branchName",
-        nb.branch_name_ar AS "branchNameAr",
-        nb.branch_address AS "branchAddress",
-        nb.branch_is_open AS "branchIsOpen",
-        nb.lat AS lat,
-        nb.lng AS lng,
-        nb.distance_km AS "distanceKm",
+        tb.branch_name AS "branchName",
+        tb.branch_name_ar AS "branchNameAr",
+        tb.branch_address AS "branchAddress",
+        tb.branch_is_open AS "branchIsOpen",
+        tb.lat AS lat,
+        tb.lng AS lng,
+        tb.distance_km AS "distanceKm",
         COALESCE(oc.order_count, 0) AS "orderCount",
         COALESCE(oc.active_order_count, 0) AS "activeOrderCount"
-      FROM nearest_branch nb
-      JOIN vendors v ON v.id = nb.vendor_id
-      LEFT JOIN order_counts oc ON oc.vendor_id = nb.vendor_id
-      WHERE nb.rank = 1
-        AND nb.distance_km <= ${safeRadius}
-      ORDER BY "activeOrderCount" DESC, "orderCount" DESC, nb.distance_km ASC
+      FROM top_branches tb
+      JOIN vendors v ON v.id = tb.vendor_id
+      LEFT JOIN order_counts oc ON oc.vendor_id = tb.vendor_id
+      ORDER BY "activeOrderCount" DESC, "orderCount" DESC, tb.distance_km ASC
       LIMIT 200
     `;
 
@@ -374,7 +403,12 @@ export class DriversService {
             pos.lat,
           );
         }
-        await this.locationRepository.removeDriverLocation(driver.id);
+        await Promise.all([
+          this.locationRepository.removeDriverLocation(driver.id),
+          typeof this.locationRepository.clearCachedUserDriverId === 'function'
+            ? this.locationRepository.clearCachedUserDriverId(userId)
+            : Promise.resolve(),
+        ]);
       }
     }
 

@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { DriverStatus } from '@prisma/client';
 import { DriverLocationUpdatedEvent } from '../../common/events';
 import { EVENTS } from '../../common/events/event-names';
@@ -7,8 +7,15 @@ import { applyPrecisionReduction } from '../../common/geo/geo.utils';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 import { LocationRepository } from './location.repository';
 
-const USER_DRIVER_MAP_TTL_SECS = 12 * 60 * 60;
+const USER_DRIVER_MAP_TTL_SECS = 10 * 60;
 const ACTIVE_ORDER_CACHE_TTL_SECS = 12 * 60 * 60;
+const TRACKING_SETTINGS_L1_TTL_MS = 5_000;
+
+const TRACKABLE_DRIVER_STATUSES = new Set<string>([
+  DriverStatus.ONLINE,
+  DriverStatus.ON_DELIVERY,
+  DriverStatus.BUSY,
+]);
 
 export interface ActiveOrderTrackingEntry {
   orderId: string;
@@ -22,12 +29,43 @@ export interface ActiveOrderTrackingEntry {
 @Injectable()
 export class DriverTrackingService {
   private readonly logger = new Logger(DriverTrackingService.name);
+  private l1TrackingSettings: {
+    ttlSecs: number;
+    precisionMeters: number;
+    expiresAt: number;
+  } | null = null;
 
   constructor(
     private readonly locationRepository: LocationRepository,
     private readonly platformSettings: PlatformSettingsService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
+
+  @OnEvent(EVENTS.SETTINGS_UPDATED)
+  invalidateTrackingSettingsCache(): void {
+    this.l1TrackingSettings = null;
+  }
+
+  private async getHotTrackingSettings(): Promise<{
+    ttlSecs: number;
+    precisionMeters: number;
+  }> {
+    const now = Date.now();
+    if (this.l1TrackingSettings && now < this.l1TrackingSettings.expiresAt) {
+      return this.l1TrackingSettings;
+    }
+    const settings =
+      typeof this.platformSettings?.getSettings === 'function'
+        ? await this.platformSettings.getSettings()
+        : null;
+    const resolved = {
+      ttlSecs: Number(settings?.driverLocationFreshnessTtlSecs ?? 120),
+      precisionMeters: Number(settings?.driverLocationPrecisionMeters ?? 0),
+      expiresAt: now + TRACKING_SETTINGS_L1_TTL_MS,
+    };
+    this.l1TrackingSettings = resolved;
+    return resolved;
+  }
 
   async processLiveLocationUpdate(
     userId: string,
@@ -37,7 +75,19 @@ export class DriverTrackingService {
     let driverId = await this.locationRepository.getCachedUserDriverId(userId);
     if (!driverId) {
       const driver = await this.locationRepository.findDriverByUserId(userId);
-      if (!driver) return;
+      if (
+        !driver ||
+        driver.deletedAt != null ||
+        driver.isApproved === false ||
+        !TRACKABLE_DRIVER_STATUSES.has(driver.status)
+      ) {
+        if (driver?.id) {
+          await this.locationRepository
+            .removeDriverLocation(driver.id)
+            .catch(() => undefined);
+        }
+        return;
+      }
       driverId = driver.id;
       await this.locationRepository.cacheUserDriverId(
         userId,
@@ -46,8 +96,10 @@ export class DriverTrackingService {
       );
     }
 
+    const { ttlSecs, precisionMeters } = await this.getHotTrackingSettings();
+
     const [, activeOrderRaw] = await Promise.all([
-      this.trackDriverLocation(driverId, lng, lat),
+      this.locationRepository.upsertDriverGeoPoint(driverId, lng, lat, ttlSecs),
       this.locationRepository.getCachedDriverActiveOrderRaw(driverId),
     ]);
     if (!activeOrderRaw) {
@@ -86,6 +138,7 @@ export class DriverTrackingService {
       return;
     }
 
+    const customerCoords = applyPrecisionReduction(lng, lat, precisionMeters);
     for (const entry of activeList) {
       if (!entry?.orderId) continue;
       this.eventEmitter.emit(
@@ -97,6 +150,8 @@ export class DriverTrackingService {
           lat,
           entry.orderId,
           entry.customerUserId,
+          customerCoords.lng,
+          customerCoords.lat,
         ),
       );
     }
@@ -149,6 +204,18 @@ export class DriverTrackingService {
 
   async removeDriverLocation(driverId: string): Promise<void> {
     await this.locationRepository.removeDriverLocation(driverId);
+  }
+
+  async evictDriverPresence(
+    driverId: string,
+    userId?: string | null,
+  ): Promise<void> {
+    await Promise.all([
+      this.locationRepository.removeDriverLocation(driverId),
+      userId
+        ? this.locationRepository.clearCachedUserDriverId(userId)
+        : Promise.resolve(),
+    ]);
   }
 
   async getLiveDriverLocations(

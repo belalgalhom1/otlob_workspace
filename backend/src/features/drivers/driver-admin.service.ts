@@ -230,6 +230,32 @@ export class DriverAdminService {
       await this.driversRepository.update(driverId, updateData);
     }
 
+    if (
+      dto.isApproved === false ||
+      dto.status === DriverStatus.OFFLINE ||
+      dto.status === DriverStatus.SUSPENDED
+    ) {
+      if (typeof this.driverTracking?.evictDriverPresence === 'function') {
+        await this.driverTracking.evictDriverPresence(driverId, driver.userId);
+      } else if (
+        typeof this.driverTracking?.removeDriverLocation === 'function'
+      ) {
+        await this.driverTracking.removeDriverLocation(driverId);
+      }
+    }
+
+    if (dto.status !== undefined && dto.status !== driver.status) {
+      this.eventEmitter.emit(
+        EVENTS.DRIVER_STATUS_CHANGED,
+        new DriverStatusChangedEvent(
+          driverId,
+          driver.userId,
+          driver.status,
+          dto.status,
+        ),
+      );
+    }
+
     this.logAdminAction(
       adminId,
       'UPDATE',
@@ -342,7 +368,11 @@ export class DriverAdminService {
     await this.assertManagedIfManager(driverId, actor);
     const driver = await requireDriverById(this.driversRepository, driverId);
 
-    await this.driverTracking.removeDriverLocation(driver.id);
+    if (typeof this.driverTracking?.evictDriverPresence === 'function') {
+      await this.driverTracking.evictDriverPresence(driver.id, driver.userId);
+    } else {
+      await this.driverTracking.removeDriverLocation(driver.id);
+    }
 
     const openBreak = await this.driversRepository.findActiveBreak(driverId);
     if (openBreak) {
