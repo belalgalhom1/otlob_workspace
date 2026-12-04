@@ -349,35 +349,40 @@ export class UpdatePlatformSettingsDto {
 
   @ApiProperty({ example: 15, required: false })
   @IsNumber()
-  @IsPositive()
+  @Min(1)
+  @Max(5000)
   @IsOptional()
   @Type(() => Number)
   maxDeliveryRadiusKm?: number;
 
   @ApiProperty({ example: 5, required: false })
   @IsNumber()
-  @IsPositive()
+  @Min(0.5)
+  @Max(500)
   @IsOptional()
   @Type(() => Number)
   driverSearchRadiusKm?: number;
 
   @ApiProperty({ example: 2, required: false })
   @IsNumber()
-  @IsPositive()
+  @Min(0.5)
+  @Max(250)
   @IsOptional()
   @Type(() => Number)
   driverSearchRadiusStepKm?: number;
 
   @ApiProperty({ example: 15, required: false })
   @IsNumber()
-  @IsPositive()
+  @Min(1)
+  @Max(1500)
   @IsOptional()
   @Type(() => Number)
   driverSearchRadiusMaxKm?: number;
 
   @ApiProperty({ example: 5, required: false })
-  @IsNumber()
-  @IsPositive()
+  @IsInt()
+  @Min(1)
+  @Max(50)
   @IsOptional()
   @Type(() => Number)
   driverSearchMaxAttempts?: number;
@@ -386,10 +391,11 @@ export class UpdatePlatformSettingsDto {
     example: 200,
     required: false,
     description:
-      'Max candidates to fetch from Redis geo-radius before SQL filtering (headroom for filters).',
+      'Max candidates to fetch from Redis geo-radius before SQL filtering (10-2000).',
   })
-  @IsNumber()
-  @IsPositive()
+  @IsInt()
+  @Min(10)
+  @Max(2000)
   @IsOptional()
   @Type(() => Number)
   driverSearchGeoCandidateLimit?: number;
@@ -398,10 +404,11 @@ export class UpdatePlatformSettingsDto {
     example: 30,
     required: false,
     description:
-      'Driver location freshness TTL in seconds (how long a position is considered live).',
+      'Driver location freshness TTL in seconds (15-3600; must exceed stationary GPS heartbeat).',
   })
-  @IsNumber()
-  @IsPositive()
+  @IsInt()
+  @Min(15)
+  @Max(3600)
   @IsOptional()
   @Type(() => Number)
   driverLocationFreshnessTtlSecs?: number;
@@ -410,10 +417,11 @@ export class UpdatePlatformSettingsDto {
     example: 100,
     required: false,
     description:
-      'Location precision reduction in meters for customer-facing tracking (0 = exact).',
+      'Location precision reduction in meters for customer-facing tracking (0-5000; 0 = exact).',
   })
-  @IsNumber()
+  @IsInt()
   @Min(0)
+  @Max(5000)
   @IsOptional()
   @Type(() => Number)
   driverLocationPrecisionMeters?: number;
@@ -425,7 +433,8 @@ export class UpdatePlatformSettingsDto {
       'Smart grouping (km): max straight-line distance between any two vendor branches that may share one delivery group.',
   })
   @IsNumber()
-  @IsPositive()
+  @Min(0.1)
+  @Max(500)
   @IsOptional()
   @Type(() => Number)
   groupingMaxBranchDistanceKm?: number;
@@ -437,7 +446,8 @@ export class UpdatePlatformSettingsDto {
       'Smart grouping (km): max straight-line distance from a vendor branch to the customer drop-off for that vendor to be groupable at all.',
   })
   @IsNumber()
-  @IsPositive()
+  @Min(0.1)
+  @Max(500)
   @IsOptional()
   @Type(() => Number)
   groupingMaxVendorCustomerDistanceKm?: number;
@@ -488,21 +498,24 @@ export class UpdatePlatformSettingsDto {
 
   @ApiProperty({ example: 60, required: false })
   @IsInt()
-  @IsPositive()
+  @Min(5)
+  @Max(600)
   @IsOptional()
   @Type(() => Number)
   driverAcceptTimeoutSecs?: number;
 
   @ApiProperty({ example: 300, required: false })
   @IsInt()
-  @IsPositive()
+  @Min(10)
+  @Max(3600)
   @IsOptional()
   @Type(() => Number)
   dispatchHandoffDedupeTtlSecs?: number;
 
   @ApiProperty({ example: 120, required: false })
   @IsInt()
-  @IsPositive()
+  @Min(15)
+  @Max(900)
   @IsOptional()
   @Type(() => Number)
   assistDecisionTimeoutSecs?: number;
@@ -515,7 +528,8 @@ export class UpdatePlatformSettingsDto {
 
   @ApiProperty({ example: 3, required: false })
   @IsInt()
-  @IsPositive()
+  @Min(1)
+  @Max(20)
   @IsOptional()
   @Type(() => Number)
   maxDispatchBatchSize?: number;
@@ -615,10 +629,11 @@ export class UpdatePlatformSettingsDto {
     example: 2.0,
     required: false,
     description:
-      'Maximum straight-line distance (km) between vendor branches eligible for batch order assignment.',
+      'Maximum straight-line distance (km) between vendor branches eligible for batch order assignment (0-100).',
   })
   @IsNumber()
   @Min(0)
+  @Max(100)
   @IsOptional()
   @Type(() => Number)
   batchMaxVendorDistanceKm?: number;
@@ -627,10 +642,11 @@ export class UpdatePlatformSettingsDto {
     example: 2.5,
     required: false,
     description:
-      'Maximum straight-line distance (km) between customer drop-off points eligible for batch order assignment.',
+      'Maximum straight-line distance (km) between customer drop-off points eligible for batch order assignment (0-100).',
   })
   @IsNumber()
   @Min(0)
+  @Max(100)
   @IsOptional()
   @Type(() => Number)
   batchMaxCustomerDistanceKm?: number;

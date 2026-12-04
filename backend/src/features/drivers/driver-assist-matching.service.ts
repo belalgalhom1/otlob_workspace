@@ -370,13 +370,9 @@ export class DriverAssistMatchingService {
       staleRequestIds.length > 0 &&
       typeof this.redis.srem === 'function'
     ) {
-      await Promise.all(
-        staleRequestIds.map((reqId) =>
-          this.redis
-            .srem(`assist:driver-offers:${driver.id}`, reqId)
-            .catch(() => undefined),
-        ),
-      );
+      await this.redis
+        .srem(`assist:driver-offers:${driver.id}`, ...staleRequestIds)
+        .catch(() => undefined);
     }
 
     return offers;
@@ -498,23 +494,44 @@ export class DriverAssistMatchingService {
       return [];
     }
 
-    const maxSearchRadiusKm = Math.max(
-      Number(settings?.driverSearchRadiusMaxKm ?? 15),
-      15,
-    );
+    const rawMaxSearchRadiusKm = Number(settings?.driverSearchRadiusMaxKm ?? 15);
+    const maxSearchRadiusKm =
+      Number.isFinite(rawMaxSearchRadiusKm) && rawMaxSearchRadiusKm > 0
+        ? Math.min(Math.max(rawMaxSearchRadiusKm, 1), 1500)
+        : 15;
     let geoPreFilteredIds: string[] | null = null;
     if (typeof this.locationRepository?.georadiusDrivers === 'function') {
+      const rawGeoLimit = Number(
+        (settings as { driverSearchGeoCandidateLimit?: number } | null)
+          ?.driverSearchGeoCandidateLimit ?? 200,
+      );
+      const geoCandidateLimit = Math.max(
+        limit * 40,
+        Number.isFinite(rawGeoLimit) && rawGeoLimit > 0
+          ? Math.min(Math.floor(rawGeoLimit), 2000)
+          : 200,
+      );
       const geoHits = await this.locationRepository.georadiusDrivers(
         lng,
         lat,
         maxSearchRadiusKm,
-        Math.max(limit * 40, 200),
+        geoCandidateLimit,
       );
-      if (geoHits.length > 0) {
-        geoPreFilteredIds = geoHits
-          .map((h) => h.member)
-          .filter((id) => id !== primaryDriverId);
+      let filteredIds = geoHits
+        .map((h) => h.member)
+        .filter((id) => id !== primaryDriverId);
+      if (
+        filteredIds.length > 0 &&
+        typeof this.locationRepository.filterFreshDriverIds === 'function'
+      ) {
+        const freshSet =
+          await this.locationRepository.filterFreshDriverIds(filteredIds);
+        filteredIds = filteredIds.filter((id) => freshSet.has(id));
       }
+      if (filteredIds.length === 0) {
+        return [];
+      }
+      geoPreFilteredIds = filteredIds;
     }
 
     const candidates = await this.prisma.driver.findMany({
@@ -602,6 +619,7 @@ export class DriverAssistMatchingService {
       const ll = locations.get(candidateId);
       if (!ll) continue;
       const dist = haversineKm({ lng: ll.lng, lat: ll.lat }, { lng, lat });
+      if (!Number.isFinite(dist) || dist > maxSearchRadiusKm) continue;
       const candidateRequiresShift = requiresActiveShiftForOrderType(
         settings.driverShiftsEnabled,
         orderRow?.type ?? null,

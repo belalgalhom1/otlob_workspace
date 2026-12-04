@@ -441,6 +441,10 @@ export class OrderSearchService {
       }
 
       if (locationCtx) {
+        const dropoffLocation =
+          locationCtx.deliveryLng != null && locationCtx.deliveryLat != null
+            ? { lng: locationCtx.deliveryLng, lat: locationCtx.deliveryLat }
+            : null;
         nearbyDrivers = await this.fetchAnonymizedNearbyDrivers({
           lng: locationCtx.lng,
           lat: locationCtx.lat,
@@ -458,6 +462,7 @@ export class OrderSearchService {
             order.type,
             order.requestedVehicleType,
           ),
+          dropoffLocation,
           markerScope: `order:${order.id}`,
           settings,
           reducePrecision: actor.role === Role.CUSTOMER,
@@ -815,6 +820,7 @@ export class OrderSearchService {
     orderDistanceKm: number;
     requireActiveShift: boolean;
     shiftRequiredVehicleTypes?: readonly string[];
+    dropoffLocation?: { lng: number; lat: number } | null;
     markerScope: string;
     settings: Awaited<ReturnType<PlatformSettingsService['getSettings']>>;
     reducePrecision?: boolean;
@@ -827,6 +833,7 @@ export class OrderSearchService {
     );
     if (allowedVehicleTypes.length === 0) return [];
 
+    const dropoffLocation = params.dropoffLocation ?? null;
     const allowStacking = params.orderType !== OrderType.RIDE;
     const matches =
       params.shiftRequiredVehicleTypes !== undefined
@@ -837,7 +844,7 @@ export class OrderSearchService {
             [],
             allowedVehicleTypes,
             params.requireActiveShift,
-            null,
+            dropoffLocation,
             allowStacking,
             params.shiftRequiredVehicleTypes,
           )
@@ -848,7 +855,7 @@ export class OrderSearchService {
             [],
             allowedVehicleTypes,
             params.requireActiveShift,
-            null,
+            dropoffLocation,
             allowStacking,
           );
     if (matches.length === 0) return [];

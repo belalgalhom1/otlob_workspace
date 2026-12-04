@@ -298,29 +298,25 @@ export class LocationRepository {
   ): Promise<OrderDriverLocationSnapshot | null> {
     const rows = await this.prisma.$queryRaw<OrderDriverLocationSnapshot[]>`
       SELECT
-        (
-          SELECT g."primaryDriverId"
-          FROM order_delivery_groups g
-          WHERE g."orderId" = o.id
-            AND g."primaryDriverId" IS NOT NULL
-            AND g.status::text NOT IN ('CANCELLED', 'DELIVERED')
-          ORDER BY g.sequence ASC
-          LIMIT 1
-        ) AS "driverId",
+        ag."primaryDriverId" AS "driverId",
         c."userId" AS "customerUserId",
         ST_X(d."lastLocation"::geometry) AS "lastLng",
         ST_Y(d."lastLocation"::geometry) AS "lastLat"
       FROM orders o
       JOIN customers c ON c.id = o."customerId"
-      LEFT JOIN drivers d ON d.id = (
+      LEFT JOIN LATERAL (
         SELECT g."primaryDriverId"
         FROM order_delivery_groups g
         WHERE g."orderId" = o.id
           AND g."primaryDriverId" IS NOT NULL
-          AND g.status::text NOT IN ('CANCELLED', 'DELIVERED')
+          AND g.status NOT IN (
+            'CANCELLED'::"DeliveryGroupStatus",
+            'DELIVERED'::"DeliveryGroupStatus"
+          )
         ORDER BY g.sequence ASC
         LIMIT 1
-      )
+      ) ag ON TRUE
+      LEFT JOIN drivers d ON d.id = ag."primaryDriverId"
       WHERE o.id = ${orderId}
       LIMIT 1
     `;
@@ -471,6 +467,75 @@ export class LocationRepository {
         ${vehicleTypeCond}
         ${activeShiftCond}
     `;
+  }
+
+  /**
+   * Verifies inside an active Prisma transaction (or client) whether a driver
+   * who is already carrying active non-RIDE delivery group(s) has at least one
+   * active order whose pickup & dropoff lie within the configured batching
+   * corridor of the candidate order. Prevents concurrent acceptance of two
+   * simultaneous offers on opposite sides of the city from bypassing
+   * `batchMaxVendorDistanceKm` / `batchMaxCustomerDistanceKm`.
+   */
+  async isDriverWithinBatchCorridor(
+    client: Pick<PrismaService, '$queryRaw'>,
+    params: {
+      driverId: string;
+      pickupLocation: { lng: number; lat: number };
+      dropoffLocation: { lng: number; lat: number };
+      maxVendorMeters: number;
+      maxCustomerMeters: number;
+      activeOrderStatuses: readonly string[];
+    },
+  ): Promise<boolean> {
+    const {
+      driverId,
+      pickupLocation,
+      dropoffLocation,
+      maxVendorMeters,
+      maxCustomerMeters,
+      activeOrderStatuses,
+    } = params;
+    if (
+      activeOrderStatuses.length === 0 ||
+      !Number.isFinite(pickupLocation.lng) ||
+      !Number.isFinite(pickupLocation.lat) ||
+      !Number.isFinite(dropoffLocation.lng) ||
+      !Number.isFinite(dropoffLocation.lat)
+    ) {
+      return false;
+    }
+
+    const rows = await client.$queryRaw<Array<{ matched: boolean }>>`
+      SELECT EXISTS (
+        SELECT 1
+        FROM order_delivery_groups g
+        JOIN orders o ON o.id = g."orderId"
+        LEFT JOIN order_delivery_group_items gi ON gi."deliveryGroupId" = g.id
+        LEFT JOIN order_vendor_fulfillments f
+          ON f.id = gi."fulfillmentId"
+          AND f.status NOT IN ('REJECTED'::"OrderVendorFulfillmentStatus", 'CANCELLED'::"OrderVendorFulfillmentStatus")
+        LEFT JOIN vendor_branches b ON b.id = f."vendorBranchId"
+        WHERE (g."primaryDriverId" = ${driverId} OR g."assistDriverId" = ${driverId})
+          AND g.status IN (${Prisma.join(
+            activeOrderStatuses.map(
+              (s) => Prisma.sql`${s}::"DeliveryGroupStatus"`,
+            ),
+          )})
+          AND o.type <> 'RIDE'::"OrderType"
+          AND ST_DWithin(
+            COALESCE(b."location", o."pickupLocation")::geography,
+            ST_SetSRID(ST_MakePoint(${pickupLocation.lng}, ${pickupLocation.lat}), 4326)::geography,
+            ${maxVendorMeters}
+          )
+          AND ST_DWithin(
+            o."deliveryLocation"::geography,
+            ST_SetSRID(ST_MakePoint(${dropoffLocation.lng}, ${dropoffLocation.lat}), 4326)::geography,
+            ${maxCustomerMeters}
+          )
+      ) AS matched
+    `;
+    return rows[0]?.matched === true;
   }
 
   // ─── PostGIS Zone Spatial Queries ─────────────────────────────────────────

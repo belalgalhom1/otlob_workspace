@@ -34,7 +34,9 @@ import {
 } from '../location/driver-geo-search.service';
 import { OrderWorkflowDispatcher } from '../../common/orders/order-workflow.dispatcher';
 import { enqueueDispatchWaveSafely } from '../../common/orders/dispatch-wave.helper';
+import { computeSearchWaveRadiusKm } from '../orders/helpers/order-pricing.helper';
 import { DriverWorkloadHelper } from '../../common/orders/driver-workload.helper';
+import { DRIVER_ACTIVE_ORDER_STATUSES } from '../../common/orders/order-status.constants';
 import { requiresActiveShiftForOrderType } from '../../common/orders/money.helper';
 import { OrderErrors } from '../../common/constants/response.constants';
 import {
@@ -145,16 +147,24 @@ export class DispatchLifecycleService {
     );
 
     const settings = await this.platformSettings.getSettings();
+    const acceptTimeoutSecs = Math.min(
+      Math.max(
+        Math.floor(Number(settings.driverAcceptTimeoutSecs ?? 30)) || 30,
+        5,
+      ),
+      600,
+    );
     await this.dispatchRepository.saveDispatchState(
       expiryScope,
       { attempt: attempt + 1, excludeDriverIds },
-      (settings.driverAcceptTimeoutSecs ?? 30) * 60,
+      acceptTimeoutSecs * 60,
     );
 
-    const nextRadiusKm = Math.min(
-      Number(settings.driverSearchRadiusKm ?? 3) +
-        Number(settings.driverSearchRadiusStepKm ?? 3) * attempt,
-      Number(settings.driverSearchRadiusMaxKm ?? 15),
+    const nextRadiusKm = computeSearchWaveRadiusKm(
+      settings.driverSearchRadiusKm,
+      settings.driverSearchRadiusStepKm,
+      settings.driverSearchRadiusMaxKm,
+      attempt + 1,
     );
     await this.searchTracker?.publishPhase({
       orderId,
@@ -162,12 +172,18 @@ export class DispatchLifecycleService {
       orderStatus: OrderStatus.LOOKING_FOR_DRIVER,
       phase: DriverSearchPhase.NO_DRIVERS_IN_WAVE,
       attempt: attempt + 1,
-      maxAttempts: Number(settings.driverSearchMaxAttempts ?? 5),
+      maxAttempts: Math.min(
+        Math.max(
+          Math.floor(Number(settings.driverSearchMaxAttempts ?? 5)) || 5,
+          1,
+        ),
+        50,
+      ),
       radiusKm: nextRadiusKm,
       maxRadiusKm: Number(settings.driverSearchRadiusMaxKm ?? nextRadiusKm),
       contactedCount: 0,
       waveExpiresAt: null,
-      searchTimeoutSecs: Number(settings.driverAcceptTimeoutSecs ?? 30),
+      searchTimeoutSecs: acceptTimeoutSecs,
     });
 
     await enqueueDispatchWaveSafely(
@@ -208,6 +224,8 @@ export class DispatchLifecycleService {
       singleVendorId,
       orderDistanceKm,
       totalDistanceKm,
+      pickupLocation,
+      dropoffLocation,
     } = validated;
     const { nextGroupStatus, nextOrderStatus } = this.resolveAcceptanceStatuses(
       order,
@@ -231,6 +249,8 @@ export class DispatchLifecycleService {
       nextOrderStatus,
       orderDistanceKm,
       totalDistanceKm,
+      pickupLocation,
+      dropoffLocation,
       vendorUserIds,
       losingCandidates,
       acceptScope,
@@ -811,6 +831,18 @@ export class DispatchLifecycleService {
       singleVendorId,
       orderDistanceKm,
       totalDistanceKm: Number(candidate.distanceKm) + orderDistanceKm,
+      pickupLocation:
+        pickupLng != null && pickupLat != null
+          ? { lng: Number(pickupLng), lat: Number(pickupLat) }
+          : null,
+      dropoffLocation:
+        dispatchContext.deliveryLng != null &&
+        dispatchContext.deliveryLat != null
+          ? {
+              lng: Number(dispatchContext.deliveryLng),
+              lat: Number(dispatchContext.deliveryLat),
+            }
+          : null,
     };
   }
 
@@ -939,6 +971,8 @@ export class DispatchLifecycleService {
     nextOrderStatus: OrderStatus;
     orderDistanceKm: number;
     totalDistanceKm: number;
+    pickupLocation?: { lng: number; lat: number } | null;
+    dropoffLocation?: { lng: number; lat: number } | null;
     vendorUserIds: string[];
     losingCandidates: DispatchCandidateOffer[];
     acceptScope: string;
@@ -955,6 +989,8 @@ export class DispatchLifecycleService {
       nextOrderStatus,
       orderDistanceKm,
       totalDistanceKm,
+      pickupLocation,
+      dropoffLocation,
       vendorUserIds,
       losingCandidates,
       acceptScope,
@@ -1017,6 +1053,29 @@ export class DispatchLifecycleService {
               select: { id: true },
             });
             if (activeRideGroup) {
+              throw new Error(OrderErrors.DRIVER_ALREADY_ON_ORDER);
+            }
+          }
+          if (
+            pickupLocation &&
+            dropoffLocation &&
+            typeof this.locationRepository?.isDriverWithinBatchCorridor ===
+              'function'
+          ) {
+            const maxVendorMeters =
+              Number(settings.batchMaxVendorDistanceKm ?? 2.0) * 1000;
+            const maxCustomerMeters =
+              Number(settings.batchMaxCustomerDistanceKm ?? 2.5) * 1000;
+            const withinCorridor =
+              await this.locationRepository.isDriverWithinBatchCorridor(tx, {
+                driverId,
+                pickupLocation,
+                dropoffLocation,
+                maxVendorMeters,
+                maxCustomerMeters,
+                activeOrderStatuses: DRIVER_ACTIVE_ORDER_STATUSES,
+              });
+            if (!withinCorridor) {
               throw new Error(OrderErrors.DRIVER_ALREADY_ON_ORDER);
             }
           }

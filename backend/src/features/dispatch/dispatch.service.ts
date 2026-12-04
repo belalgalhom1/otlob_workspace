@@ -130,9 +130,19 @@ export class DispatchService implements DispatchPort {
       settings.driverSearchRadiusMaxKm,
       attempt,
     );
-    const timeoutSecs = settings.driverAcceptTimeoutSecs;
+    const timeoutSecs = Math.min(
+      Math.max(
+        Math.floor(Number(settings.driverAcceptTimeoutSecs ?? 30)) || 30,
+        5,
+      ),
+      600,
+    );
     const batchSize = Math.min(
-      settings.maxDispatchBatchSize || MAX_DISPATCH_BATCH_SIZE,
+      Math.max(
+        Math.floor(Number(settings.maxDispatchBatchSize ?? MAX_DISPATCH_BATCH_SIZE)) ||
+          MAX_DISPATCH_BATCH_SIZE,
+        1,
+      ),
       MAX_DISPATCH_BATCH_SIZE,
     );
 

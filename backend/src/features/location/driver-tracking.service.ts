@@ -59,8 +59,21 @@ export class DriverTrackingService {
         ? await this.platformSettings.getSettings()
         : null;
     const resolved = {
-      ttlSecs: Number(settings?.driverLocationFreshnessTtlSecs ?? 120),
-      precisionMeters: Number(settings?.driverLocationPrecisionMeters ?? 0),
+      ttlSecs: Math.min(
+        Math.max(
+          Math.floor(Number(settings?.driverLocationFreshnessTtlSecs ?? 120)) ||
+            120,
+          15,
+        ),
+        3600,
+      ),
+      precisionMeters: Math.min(
+        Math.max(
+          Math.floor(Number(settings?.driverLocationPrecisionMeters ?? 0)) || 0,
+          0,
+        ),
+        5000,
+      ),
       expiresAt: now + TRACKING_SETTINGS_L1_TTL_MS,
     };
     this.l1TrackingSettings = resolved;
@@ -187,7 +200,14 @@ export class DriverTrackingService {
     const settings = await this.platformSettings.getSettings();
     // Freshness TTL must comfortably exceed the driver app's slowest stationary
     // heartbeat so idle drivers aren't misclassified as stale.
-    const ttlSecs = Number(settings.driverLocationFreshnessTtlSecs ?? 120);
+    const ttlSecs = Math.min(
+      Math.max(
+        Math.floor(Number(settings.driverLocationFreshnessTtlSecs ?? 120)) ||
+          120,
+        15,
+      ),
+      3600,
+    );
     await this.locationRepository.upsertDriverGeoPoint(
       driverId,
       lng,

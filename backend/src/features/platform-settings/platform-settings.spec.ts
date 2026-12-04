@@ -341,5 +341,77 @@ describe('PlatformSettings & DeliveryFeeCalculator', () => {
         ),
       ).toHaveLength(0);
     });
+
+    it('rejects non-integer or out-of-bounds dispatch/geo settings in DTO and rejects driverSearchRadiusMaxKm < driverSearchRadiusKm', async () => {
+      // Floats on Prisma Int columns must be rejected at DTO validation before hitting Prisma
+      for (const badPayload of [
+        { driverSearchMaxAttempts: 5.5 },
+        { driverSearchGeoCandidateLimit: 200.5 },
+        { driverLocationFreshnessTtlSecs: 30.5 },
+        { driverLocationPrecisionMeters: 50.5 },
+        // Out-of-bounds DoS / operational hazards
+        { driverSearchGeoCandidateLimit: 50000 },
+        { driverSearchGeoCandidateLimit: 5 },
+        { driverLocationFreshnessTtlSecs: 5 },
+        { driverAcceptTimeoutSecs: 2 },
+        { maxDispatchBatchSize: 25 },
+        { driverLocationPrecisionMeters: 10000 },
+        { driverSearchMaxAttempts: 100 },
+      ]) {
+        const errors = await validate(
+          plainToInstance(UpdatePlatformSettingsDto, badPayload),
+        );
+        expect(errors.length).toBeGreaterThan(0);
+      }
+
+      // Valid enterprise bounds pass DTO validation
+      expect(
+        await validate(
+          plainToInstance(UpdatePlatformSettingsDto, {
+            driverSearchRadiusKm: 5,
+            driverSearchRadiusStepKm: 2.5,
+            driverSearchRadiusMaxKm: 20,
+            driverSearchMaxAttempts: 5,
+            driverSearchGeoCandidateLimit: 200,
+            driverLocationFreshnessTtlSecs: 30,
+            driverLocationPrecisionMeters: 100,
+            driverAcceptTimeoutSecs: 30,
+            maxDispatchBatchSize: 20,
+            dispatchHandoffDedupeTtlSecs: 300,
+          }),
+        ),
+      ).toHaveLength(0);
+
+      // Cross-field guard: driverSearchRadiusMaxKm < driverSearchRadiusKm rejected
+      const current = makeSettings({
+        driverSearchRadiusKm: 5,
+        driverSearchRadiusMaxKm: 15,
+      });
+      const service = new PlatformSettingsService(
+        {
+          platformSetting: {
+            findUnique: jest.fn().mockResolvedValue(current),
+            upsert: jest.fn(),
+          },
+        } as any,
+        { upload: jest.fn(), delete: jest.fn() } as any,
+        { emit: jest.fn() } as any,
+        { del: jest.fn() } as any,
+        new DeliveryFeeCalculator(),
+      );
+
+      await expect(
+        service.updateSettings({
+          driverSearchRadiusKm: 12,
+          driverSearchRadiusMaxKm: 8,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.updateSettings({
+          driverSearchRadiusKm: 20, // exceeds existing max (15)
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
   });
 });

@@ -2043,6 +2043,7 @@
   "order_error_pickup_stop_already_collected": "تم استلام نقطة المتجر هذه بالفعل.",
   "order_error_earlier_pickup_stop_required": "يجب إتمام نقطة الاستلام السابقة من المتجر أولاً.",
   "platform_settings_error_unknown_vehicle_type": "نوع المركبة غير معروف.",
+  "platform_settings_error_invalid_search_radius_range": "يجب أن يكون أقصى نطاق بحث أكبر من أو يساوي نطاق البحث الابتدائي عن المندوب.",
   "review_error_rating_required": "يرجى تقديم تقييم واحد على الأقل للمتجر أو للسائق.",
   "common_error_network": "تعذر الاتصال بالشبكة. يرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى.",
   "common_error_timeout": "انتهت مهلة الطلب. يرجى التحقق من الاتصال والمحاولة مرة أخرى.",

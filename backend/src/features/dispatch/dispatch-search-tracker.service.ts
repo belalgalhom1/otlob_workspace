@@ -4,6 +4,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { SocketService } from '../../infrastructure/socket/socket.service';
 import { WS_EVENTS } from '../../common/events/ws-events';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
+import { computeSearchWaveRadiusKm } from '../orders/helpers/order-pricing.helper';
 import { DispatchRepository } from './dispatch.repository';
 import {
   DriverSearchPhase,
@@ -102,11 +103,11 @@ export class DispatchSearchTracker {
       const radiusKm =
         input.radiusKm ??
         existing?.radiusKm ??
-        Math.min(
-          Number(settings.driverSearchRadiusKm ?? 3) +
-            Number(settings.driverSearchRadiusStepKm ?? 3) *
-              Math.max(0, attempt - 1),
+        computeSearchWaveRadiusKm(
+          settings.driverSearchRadiusKm,
+          settings.driverSearchRadiusStepKm,
           maxRadiusKm,
+          attempt,
         );
 
       let orderNumber = input.orderNumber ?? existing?.orderNumber;

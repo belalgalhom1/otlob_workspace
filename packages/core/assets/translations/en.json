@@ -2043,6 +2043,7 @@
   "order_error_pickup_stop_already_collected": "This store pickup stop has already been collected.",
   "order_error_earlier_pickup_stop_required": "The earlier store pickup stop must be completed first.",
   "platform_settings_error_unknown_vehicle_type": "Unknown vehicle type.",
+  "platform_settings_error_invalid_search_radius_range": "Maximum search radius must be greater than or equal to the initial driver search radius.",
   "review_error_rating_required": "Please provide at least one store or driver rating.",
   "common_error_network": "Network connection failed. Please check your internet connection and try again.",
   "common_error_timeout": "The request timed out. Please check your connection and try again.",

@@ -661,10 +661,10 @@ const List<SettingsSection> platformSettingsSections = [
     descEn: 'Driver search and timeouts',
     explainAr:
         'هنا بتحدد إزاي التطبيق يدوّر على مندوب: نطاق البحث، وكل محاولة بيوسّع '
-        'كام، ومهلة القبول، وإمتى الطلب يتلغي تلقائيًا.',
+        'كام، ومهلة القبول، وتنبيهات السوبر أدمن للطلبات المعلّقة.',
     explainEn:
         'Control how the app finds a driver: search radius, how much it widens '
-        'per attempt, the accept timeout, and when pending orders auto-cancel.',
+        'per attempt, the accept timeout, and Super Admin alerts for stale orders.',
     fields: [
       SettingsField(
         key: 'driverSearchRadiusKm',
@@ -704,9 +704,9 @@ const List<SettingsSection> platformSettingsSections = [
         labelAr: 'حد المرشحين الجغرافي للبحث',
         labelEn: 'Driver Search Geo Candidate Limit',
         helpAr:
-            'أقصى عدد مندوبين يتم جلبهم من البحث الجغرافي قبل تطبيق الفلاتر.',
+            'أقصى عدد مندوبين يتم جلبهم من البحث الجغرافي قبل تطبيق الفلاتر (10 - 2000).',
         helpEn:
-            'Max candidates fetched from Redis geo-radius before SQL filtering.',
+            'Max candidates fetched from Redis geo-radius before SQL filtering (10 - 2000).',
       ),
       SettingsField(
         key: 'driverLocationFreshnessTtlSecs',
@@ -715,9 +715,9 @@ const List<SettingsSection> platformSettingsSections = [
         labelAr: 'مدة صلاحية موقع المندوب',
         labelEn: 'Driver Location Freshness TTL (sec)',
         helpAr:
-            'المدة بالثواني التي يُعتبر فيها آخر موقع مُرسل من المندوب حديثاً.',
+            'المدة بالثواني التي يُعتبر فيها آخر موقع مُرسل من المندوب حديثاً (15 - 3600 ثانية).',
         helpEn:
-            'Seconds a reported driver GPS coordinate remains considered live.',
+            'Seconds a reported driver GPS coordinate remains considered live (15 - 3600s).',
       ),
       SettingsField(
         key: 'driverLocationPrecisionMeters',
@@ -726,17 +726,17 @@ const List<SettingsSection> platformSettingsSections = [
         labelAr: 'تقريب دقة موقع المندوب للعميل',
         labelEn: 'Location Precision Reduction (m)',
         helpAr:
-            'تقريب إحداثيات المندوب بالأمتار في شاشة العميل للخصوصية (0 = دقيق).',
+            'تقريب إحداثيات المندوب بالأمتار في شاشة العميل للخصوصية (0 - 5000 متر؛ 0 = دقيق).',
         helpEn:
-            'Location precision reduction in meters for customer tracking (0 = exact).',
+            'Location precision reduction in meters for customer tracking (0 - 5000m; 0 = exact).',
       ),
       SettingsField(
         key: 'driverAcceptTimeoutSecs',
         kind: SettingsFieldKind.number,
         labelAr: 'مهلة قبول المندوب (ثواني)',
         labelEn: 'Driver Accept Timeout (sec)',
-        helpAr: 'قد إيه المندوب عنده وقت عشان يقبل الطلب.',
-        helpEn: 'How long the driver has to accept the order.',
+        helpAr: 'قد إيه المندوب عنده وقت عشان يقبل الطلب (5 - 600 ثانية).',
+        helpEn: 'How long the driver has to accept the order (5 - 600s).',
       ),
       SettingsField(
         key: 'staleOrderAlertIntervalMins',
@@ -761,8 +761,8 @@ const List<SettingsSection> platformSettingsSections = [
         kind: SettingsFieldKind.number,
         labelAr: 'أقصى عدد مندوبين في الدفعة',
         labelEn: 'Max Dispatch Batch Size',
-        helpAr: 'أقصى عدد مندوبين بيتم عرض الطلب عليهم في المرة الواحدة.',
-        helpEn: 'Maximum number of drivers the order is offered to at once.',
+        helpAr: 'أقصى عدد مندوبين بيتم عرض الطلب عليهم في المرة الواحدة (1 - 20).',
+        helpEn: 'Maximum number of drivers the order is offered to at once (1 - 20).',
       ),
       SettingsField(
         key: 'maxActiveOrdersPerDriver',

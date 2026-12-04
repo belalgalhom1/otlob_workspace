@@ -18,6 +18,7 @@ import { DISPATCH_ORDER_WORKFLOW_PORT } from '../../common/orders/order-dispatch
 import type { DispatchOrderWorkflowPort } from '../../common/orders/order-dispatch.ports';
 import { OrderWorkflowDispatcher } from '../../common/orders/order-workflow.dispatcher';
 import { enqueueDispatchWaveSafely } from '../../common/orders/dispatch-wave.helper';
+import { computeSearchWaveRadiusKm } from '../orders/helpers/order-pricing.helper';
 import {
   DEFAULT_STALE_ORDER_ALERT_INTERVAL_MINS,
   StaleOrderAlertService,
@@ -137,7 +138,10 @@ export class DispatchProcessor extends WorkerHost implements OnModuleInit {
     }
 
     const settings = await this.platformSettings.getSettings();
-    const maxAttempts = settings.driverSearchMaxAttempts ?? 5;
+    const maxAttempts = Math.min(
+      Math.max(Math.floor(Number(settings.driverSearchMaxAttempts ?? 5)) || 5, 1),
+      50,
+    );
     const alertIntervalMins =
       this.staleOrderAlertService?.resolveIntervalMins(
         (settings as { staleOrderAlertIntervalMins?: number })
@@ -238,7 +242,13 @@ export class DispatchProcessor extends WorkerHost implements OnModuleInit {
         `No drivers available for ${orderNumber} (attempt ${attempt})`,
       );
 
-      const delaySecs = Number(settings.driverAcceptTimeoutSecs ?? 30);
+      const delaySecs = Math.min(
+        Math.max(
+          Math.floor(Number(settings.driverAcceptTimeoutSecs ?? 30)) || 30,
+          5,
+        ),
+        600,
+      );
       const scope = deliveryGroupId ?? orderId;
       const nextAttempt = attempt + 1;
       await this.dispatchRepository.saveDispatchState?.(
@@ -248,10 +258,11 @@ export class DispatchProcessor extends WorkerHost implements OnModuleInit {
       );
 
       const nextAttemptAt = new Date(Date.now() + delaySecs * 1000);
-      const nextRadiusKm = Math.min(
-        Number(settings.driverSearchRadiusKm ?? 3) +
-          Number(settings.driverSearchRadiusStepKm ?? 3) * attempt,
-        Number(settings.driverSearchRadiusMaxKm ?? 15),
+      const nextRadiusKm = computeSearchWaveRadiusKm(
+        settings.driverSearchRadiusKm,
+        settings.driverSearchRadiusStepKm,
+        settings.driverSearchRadiusMaxKm,
+        nextAttempt,
       );
       await this.searchTracker?.publishPhase({
         orderId,

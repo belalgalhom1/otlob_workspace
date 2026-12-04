@@ -62,8 +62,12 @@ export class DriverGeoSearchService {
     if (allowedVehicleTypes.length === 0) return [];
 
     const settings = await this.platformSettings.getSettings();
-    const geoCandidateLimit = Number(
-      settings.driverSearchGeoCandidateLimit ?? 200,
+    const geoCandidateLimit = Math.min(
+      Math.max(
+        Math.floor(Number(settings.driverSearchGeoCandidateLimit ?? 200)) || 200,
+        10,
+      ),
+      2000,
     );
 
     let nearby = await this.locationRepository.georadiusDrivers(
@@ -137,7 +141,10 @@ export class DriverGeoSearchService {
     // widen the geo scan once so rarer vehicles further inside the radius are
     // not starved.
     if (rows.length === 0 && nearby.length >= geoCandidateLimit) {
-      const widenedLimit = Math.max(geoCandidateLimit * 5, 1000);
+      const widenedLimit = Math.min(
+        Math.max(geoCandidateLimit * 5, 1000),
+        5000,
+      );
       nearby = await this.locationRepository.georadiusDrivers(
         longitude,
         latitude,

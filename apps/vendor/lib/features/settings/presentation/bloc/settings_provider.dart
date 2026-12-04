@@ -38,16 +38,12 @@ class SettingsNotifier extends _$SettingsNotifier {
     'pendingBreakExpiryMins',
   };
 
-  static const _dispatchKeys = {
-    'dispatchHandoffDedupeTtlSecs',
-  };
-
   Future<void> updateSettings(Map<String, dynamic> settings) async {
     final repository = ref.read(adminPlatformSettingsRepositoryProvider);
 
-    // Break quota / dispatch handoff keys bypass the generated DTO (it predates
-    // them) via a raw PATCH. Everything else flows through the typed client as
-    // before.
+    // Break quota keys bypass the generated DTO (it predates them) via a raw
+    // PATCH. Everything else (including dispatchHandoffDedupeTtlSecs) flows
+    // through the typed client.
     bool? toBool(dynamic value) {
       if (value == null) return null;
       if (value is bool) return value;
@@ -74,21 +70,11 @@ class SettingsNotifier extends _$SettingsNotifier {
         if (numValue != null) breakData[key] = numValue.toInt();
       }
     }
-    final dispatchData = <String, dynamic>{};
-    for (final key in _dispatchKeys) {
-      if (!settings.containsKey(key)) continue;
-      final numValue = toNum(settings[key]);
-      if (numValue != null) dispatchData[key] = numValue.toInt();
-    }
     final rest = Map<String, dynamic>.of(settings)
-      ..removeWhere((key, _) =>
-          _breakKeys.contains(key) || _dispatchKeys.contains(key));
+      ..removeWhere((key, _) => _breakKeys.contains(key));
 
     if (breakData.isNotEmpty) {
       await repository.platformSettingsUpdateBreaks(breakData);
-    }
-    if (dispatchData.isNotEmpty) {
-      await repository.platformSettingsUpdateDispatch(dispatchData);
     }
     if (rest.isEmpty) {
       await fetchSettings();
@@ -244,7 +230,7 @@ class SettingsNotifier extends _$SettingsNotifier {
       if (settings.containsKey('otpExpirySeconds')) b.otpExpirySeconds = parseNum(settings['otpExpirySeconds']);
     }));
     state = AsyncValue.data(updatedData);
-    if (breakData.isNotEmpty || dispatchData.isNotEmpty) {
+    if (breakData.isNotEmpty) {
       await fetchSettings();
     }
   }

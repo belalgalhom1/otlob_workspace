@@ -1133,4 +1133,272 @@ describe('Dispatch & Geo-Search Security, Concurrency & Performance Hardening', 
     expect(p2.count).toBe(1);
     expect(p3.count).toBe(1);
   });
+
+  it('enforces batching corridor inside transactional acceptance so concurrent offers on opposite sides of the city cannot bypass corridor limits, while allowing in-corridor stacked orders', async () => {
+    const buildHarness = (withinCorridor: boolean) => {
+      const isDriverWithinBatchCorridor = jest
+        .fn()
+        .mockResolvedValue(withinCorridor);
+      const tx = {
+        $queryRaw: jest.fn().mockResolvedValue([]),
+        order: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ status: OrderStatus.LOOKING_FOR_DRIVER }),
+          update: jest.fn().mockResolvedValue({ revision: 3 }),
+        },
+        driver: {
+          findUnique: jest.fn().mockResolvedValue({
+            tier: 'SILVER',
+            vehicleType: VehicleType.MOTORCYCLE,
+            isApproved: true,
+            deletedAt: null,
+            hasUnpaidCommission: false,
+          }),
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        },
+        orderDeliveryGroup: {
+          findFirst: jest.fn().mockResolvedValue(null), // no active RIDE
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        },
+        orderDispatch: {
+          create: jest.fn().mockResolvedValue({}),
+          createMany: jest.fn().mockResolvedValue({ count: 0 }),
+        },
+        orderStatusEvent: {
+          create: jest.fn().mockResolvedValue({}),
+        },
+      };
+
+      const prisma = {
+        $transaction: jest.fn((cb: any) => Promise.resolve(cb(tx))),
+        order: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'ord-2',
+            orderNumber: 'OTL-BATCH-2',
+            type: OrderType.STANDARD,
+            requestedVehicleType: null,
+            status: OrderStatus.LOOKING_FOR_DRIVER,
+            paymentMethod: 'CASH_ON_DELIVERY',
+            paymentStatus: 'PENDING',
+            upfrontAmount: 0,
+            customerId: 'cust-2',
+            distanceKm: 3.0,
+            customer: { userId: 'u-cust-2' },
+            vendorFulfillments: [
+              {
+                id: 'ff-2',
+                vendorId: 'v-2',
+                vendorBranchId: 'br-2',
+                status: 'ACCEPTED',
+                groups: [{ deliveryGroupId: 'grp-2' }],
+              },
+            ],
+            deliveryGroups: [
+              {
+                id: 'grp-2',
+                status: DeliveryGroupStatus.LOOKING_FOR_DRIVER,
+                primaryDriverId: null,
+              },
+            ],
+          }),
+        },
+        orderVendorFulfillment: { findMany: jest.fn().mockResolvedValue([]) },
+      };
+
+      const service = new DispatchLifecycleService(
+        {
+          getBroadcast: jest.fn().mockResolvedValue({
+            dispatchId: 'disp-batch-2',
+            orderId: 'ord-2',
+            deliveryGroupId: 'grp-2',
+            type: OrderType.STANDARD,
+            candidates: [
+              {
+                driverId: 'drv-1',
+                userId: 'u-drv-1',
+                driverShiftId: null,
+                deliveryGroupId: 'grp-2',
+                distanceKm: 1.0,
+                estimatedEarnings: 25,
+                isStacked: false,
+              },
+            ],
+            expiresAt: new Date(Date.now() + 30_000).toISOString(),
+          }),
+          getRejectedDriverIds: jest.fn().mockResolvedValue([]),
+          deleteBroadcast: jest.fn().mockResolvedValue(undefined),
+          releaseActiveClaim: jest.fn().mockResolvedValue(true),
+          deleteDispatchState: jest.fn().mockResolvedValue(undefined),
+          deleteRejectedSet: jest.fn().mockResolvedValue(undefined),
+          removeDispatchForCandidates: jest.fn().mockResolvedValue(undefined),
+          createTerminalRecords: jest.fn().mockResolvedValue(undefined),
+        } as any,
+        {
+          getSettings: jest.fn().mockResolvedValue({
+            maxActiveOrdersPerDriver: 2,
+            driverShiftsEnabled: false,
+            allowMotorcycle: true,
+            batchMaxVendorDistanceKm: 2.0,
+            batchMaxCustomerDistanceKm: 2.5,
+          }),
+        } as any,
+        { emit: jest.fn() } as any,
+        prisma as any,
+        {
+          getOrderLocationContext: jest.fn().mockResolvedValue({
+            lng: 31.23,
+            lat: 30.04,
+            deliveryLng: 31.26,
+            deliveryLat: 30.06,
+          }),
+          getDeliveryGroupPickupLocation: jest
+            .fn()
+            .mockResolvedValue({ lng: 31.23, lat: 30.04 }),
+          getDistanceKm: jest.fn().mockResolvedValue(3.0),
+          isDriverWithinBatchCorridor,
+        } as any,
+        { add: jest.fn() } as any,
+        { add: jest.fn().mockResolvedValue(undefined) } as any,
+        {
+          record: jest.fn().mockResolvedValue(undefined),
+          markProcessed: jest.fn().mockResolvedValue(undefined),
+        } as any,
+        { onOrderStatusChanged: jest.fn().mockResolvedValue(undefined) } as any,
+        { countActiveUnits: jest.fn().mockResolvedValue(1) } as any, // already carrying Order 1
+      );
+
+      return { service, isDriverWithinBatchCorridor, tx };
+    };
+
+    // Off-corridor second offer is rejected inside the locked transaction
+    const offCorridor = buildHarness(false);
+    await expect(
+      offCorridor.service.handleAcceptance('disp-batch-2', 'drv-1'),
+    ).rejects.toThrow(OrderErrors.DRIVER_ALREADY_ON_ORDER);
+    expect(offCorridor.isDriverWithinBatchCorridor).toHaveBeenCalledWith(
+      offCorridor.tx,
+      expect.objectContaining({
+        driverId: 'drv-1',
+        pickupLocation: { lng: 31.23, lat: 30.04 },
+        dropoffLocation: { lng: 31.26, lat: 30.06 },
+        maxVendorMeters: 2000,
+        maxCustomerMeters: 2500,
+      }),
+    );
+
+    // In-corridor second offer succeeds and marks isStacked: true
+    const inCorridor = buildHarness(true);
+    await expect(
+      inCorridor.service.handleAcceptance('disp-batch-2', 'drv-1'),
+    ).resolves.toBe(true);
+    expect(inCorridor.tx.orderDeliveryGroup.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          primaryDriverId: 'drv-1',
+          isStacked: true,
+        }),
+      }),
+    );
+  });
+
+  it('DriverAssistMatchingService honors driverSearchRadiusMaxKm, requires fresh geo hits, and never falls back to a nationwide driver scan', async () => {
+    const georadiusDrivers = jest.fn().mockResolvedValue([]);
+    const filterFreshDriverIds = jest.fn().mockResolvedValue(new Set<string>());
+    const driverFindMany = jest.fn().mockResolvedValue([]);
+
+    const matchingEmpty = new DriverAssistMatchingService(
+      {
+        orderDeliveryGroup: {
+          findUnique: jest.fn().mockResolvedValue({ primaryDriverId: 'drv-p' }),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        order: {
+          findUnique: jest.fn().mockResolvedValue({
+            type: OrderType.STANDARD,
+            requestedVehicleType: null,
+            distanceKm: 2,
+          }),
+        },
+        driver: { findMany: driverFindMany },
+      } as any,
+      { emit: jest.fn() } as any,
+      {
+        getSettings: jest.fn().mockResolvedValue({
+          driverSearchRadiusMaxKm: 6,
+          driverSearchGeoCandidateLimit: 120,
+          driverShiftsEnabled: false,
+          allowMotorcycle: true,
+          allowBicycle: true,
+          allowCar: true,
+          allowMinibus: true,
+          allowTukTuk: true,
+          allowMotorTricycle: true,
+          allowQuarterTruck: true,
+          allowHalfTruck: true,
+          maxKmForBicycle: 5,
+        }),
+      } as any,
+      {
+        getDeliveryGroupPickupLocation: jest
+          .fn()
+          .mockResolvedValue({ lng: 31.23, lat: 30.04 }),
+        getOrderLocationContext: jest
+          .fn()
+          .mockResolvedValue({ lng: 31.23, lat: 30.04 }),
+        georadiusDrivers,
+        filterFreshDriverIds,
+        getLiveDriverLocations: jest.fn().mockResolvedValue(new Map()),
+        getPersistedDriverLocations: jest.fn().mockResolvedValue(new Map()),
+      } as any,
+      {} as any,
+    );
+
+    // 1. Empty georadius result returns [] immediately (no nationwide DB fallback) and passes exact configured 6km radius
+    await expect(
+      matchingEmpty.findBestCandidate({
+        deliveryGroupId: 'grp-1',
+        orderId: 'ord-1',
+      }),
+    ).rejects.toThrow();
+    expect(georadiusDrivers).toHaveBeenCalledWith(31.23, 30.04, 6, 120);
+    expect(driverFindMany).not.toHaveBeenCalled();
+
+    // 2. Stale geo hit is excluded via filterFreshDriverIds; out-of-radius candidate is rejected by distance guard
+    georadiusDrivers.mockResolvedValueOnce([
+      { member: 'drv-p', distanceKm: 0.1 },
+      { member: 'drv-stale', distanceKm: 0.5 },
+      { member: 'drv-far-moved', distanceKm: 5.5 },
+      { member: 'drv-fresh-near', distanceKm: 1.2 },
+    ]);
+    filterFreshDriverIds.mockResolvedValueOnce(
+      new Set(['drv-far-moved', 'drv-fresh-near']),
+    );
+    driverFindMany.mockResolvedValueOnce([
+      { id: 'drv-far-moved', vehicleType: VehicleType.MOTORCYCLE },
+      { id: 'drv-fresh-near', vehicleType: VehicleType.MOTORCYCLE },
+    ]);
+    (matchingEmpty as any).locationRepository.getLiveDriverLocations = jest
+      .fn()
+      .mockResolvedValue(
+        new Map([
+          // Moved outside the 6km cap between GEORADIUS and location fetch
+          ['drv-far-moved', { lng: 31.35, lat: 30.15, isFresh: true }],
+          ['drv-fresh-near', { lng: 31.235, lat: 30.045, isFresh: true }],
+        ]),
+      );
+
+    const best = await matchingEmpty.findBestCandidate({
+      deliveryGroupId: 'grp-1',
+      orderId: 'ord-1',
+    });
+    expect(best).toBe('drv-fresh-near');
+    expect(driverFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: { in: ['drv-far-moved', 'drv-fresh-near'] },
+        }),
+      }),
+    );
+  });
 });

@@ -292,6 +292,20 @@ export class PlatformSettingsService {
       throw new BadRequestException(DriverErrors.INVALID_RANKING_THRESHOLDS);
     }
 
+    const targetSearchRadius =
+      dto.driverSearchRadiusKm !== undefined
+        ? Number(dto.driverSearchRadiusKm)
+        : Number(current?.driverSearchRadiusKm ?? 5);
+    const targetMaxSearchRadius =
+      dto.driverSearchRadiusMaxKm !== undefined
+        ? Number(dto.driverSearchRadiusMaxKm)
+        : Number(current?.driverSearchRadiusMaxKm ?? 15);
+    if (targetMaxSearchRadius < targetSearchRadius) {
+      throw new BadRequestException(
+        PlatformSettingsErrors.INVALID_SEARCH_RADIUS_RANGE,
+      );
+    }
+
     if (current) {
       this.syncCommissionTrio(dto, current, data, {
         platformKey: 'batchedDeliveryCommissionRate',

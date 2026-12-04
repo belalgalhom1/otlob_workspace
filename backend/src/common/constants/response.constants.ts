@@ -471,6 +471,8 @@ export const PlatformSettingsErrors = {
   NOT_FOUND: 'platform_settings.error.not_found',
   UPDATE_FAILED: 'platform_settings.error.update_failed',
   UNKNOWN_VEHICLE_TYPE: 'platform_settings.error.unknown_vehicle_type',
+  INVALID_SEARCH_RADIUS_RANGE:
+    'platform_settings.error.invalid_search_radius_range',
 };
 
 export const ReviewErrors = {
