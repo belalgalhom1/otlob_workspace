@@ -142,17 +142,22 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   async del(...keys: string[]): Promise<void> {
     if (keys.length === 0) return;
+    const CHUNK = 250;
     try {
       if (keys.length === 1) {
         await this.client.del(keys[0]);
       } else {
-        // Delete keys individually so multi-key calls across distinct hash slots
-        // never fail with CROSSSLOT in Redis Cluster deployments.
-        await Promise.all(keys.map((k) => this.client.del(k)));
+        // Delete keys individually in bounded chunks so multi-key calls across
+        // distinct hash slots never fail with CROSSSLOT in Redis Cluster or
+        // overwhelm the command buffer on large sweeps.
+        for (let i = 0; i < keys.length; i += CHUNK) {
+          const slice = keys.slice(i, i + CHUNK);
+          await Promise.all(slice.map((k) => this.client.del(k)));
+        }
       }
     } catch (error) {
       this.logger.error(
-        `Failed to DEL keys "${keys.join(', ')}"`,
+        `Failed to DEL ${keys.length} key(s)`,
         (error as Error).stack,
       );
     }

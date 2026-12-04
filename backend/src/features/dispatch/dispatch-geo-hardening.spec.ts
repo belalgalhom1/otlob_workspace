@@ -16,6 +16,7 @@ import {
   OrderStatusChangedEvent,
 } from '../../common/events';
 import { enqueueDispatchWaveSafely } from '../../common/orders/dispatch-wave.helper';
+import { EVENTS } from '../../common/events/event-names';
 import { WS_EVENTS } from '../../common/events/ws-events';
 import { applyPrecisionReduction } from '../../common/geo/geo.utils';
 import { DriverListener } from '../../common/listeners/driver.listener';
@@ -23,12 +24,15 @@ import { SocketListener } from '../../common/listeners/socket.listener';
 import { ORDER_JOBS } from '../../infrastructure/queue/queues.constants';
 import { SocketAuthService } from '../../infrastructure/socket/socket-auth.service';
 import { DriverAssistMatchingService } from '../drivers/driver-assist-matching.service';
+import { DriverAdminService } from '../drivers/driver-admin.service';
+import { DriversService } from '../drivers/drivers.service';
 import { OrderEventsHandler } from '../events/order-events.handler';
 import { DriverTrackingService } from '../location/driver-tracking.service';
 import {
   DRIVER_GEO_POOL_KEY,
   LocationRepository,
 } from '../location/location.repository';
+import { OrderGeoRepository } from '../orders/repositories/order-geo.repository';
 import { OrderSearchService } from '../orders/order-search.service';
 import { OrdersStateService } from '../orders/orders-state.service';
 import { DispatchLifecycleService } from './dispatch-lifecycle.service';
@@ -460,7 +464,7 @@ describe('Dispatch & Geo-Search Security, Concurrency & Performance Hardening', 
     await locRepo.getDeliveryGroupPickupLocation('grp-mv');
     const sqlStrings = queryRaw.mock.calls[0][0] as readonly string[];
     expect(sqlStrings.join('?')).toContain(
-      "f.status::text NOT IN ('REJECTED', 'CANCELLED')",
+      `f.status NOT IN ('REJECTED'::"OrderVendorFulfillmentStatus", 'CANCELLED'::"OrderVendorFulfillmentStatus")`,
     );
 
     // Assist offers use O(1) smembers + mget without calling scanKeys
@@ -882,5 +886,251 @@ describe('Dispatch & Geo-Search Security, Concurrency & Performance Hardening', 
       'disp-fail-1',
     );
     expect(expireRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('micro-caches 1Hz tracking settings with immediate invalidation, guards polar precision reduction, and computes OrderGeoRepository distance in memory', async () => {
+    // 1. Polar / out-of-range precision reduction safety
+    const poleMasked = applyPrecisionReduction(179.9999, 90, 500);
+    expect(Number.isFinite(poleMasked.lat)).toBe(true);
+    expect(Number.isFinite(poleMasked.lng)).toBe(true);
+    expect(poleMasked.lat).toBeGreaterThanOrEqual(-90);
+    expect(poleMasked.lat).toBeLessThanOrEqual(90);
+    expect(poleMasked.lng).toBeGreaterThanOrEqual(-180);
+    expect(poleMasked.lng).toBeLessThanOrEqual(180);
+    expect(applyPrecisionReduction(31.23, 30.04, Number.NaN)).toEqual({
+      lng: 31.23,
+      lat: 30.04,
+    });
+
+    // 2. OrderGeoRepository.getDistanceKm runs in memory without hitting Prisma
+    const queryRaw = jest.fn();
+    const orderGeoRepo = new OrderGeoRepository({ $queryRaw: queryRaw } as any);
+    const dist = await orderGeoRepo.getDistanceKm(
+      31.2357,
+      30.0444,
+      31.26,
+      29.96,
+    );
+    expect(dist).toBeGreaterThan(9);
+    expect(queryRaw).not.toHaveBeenCalled();
+
+    // 3. DriverTrackingService micro-caches platformSettings across 1Hz pings and invalidates on SETTINGS_UPDATED
+    const getSettings = jest
+      .fn()
+      .mockResolvedValueOnce({
+        driverLocationFreshnessTtlSecs: 60,
+        driverLocationPrecisionMeters: 50,
+      })
+      .mockResolvedValueOnce({
+        driverLocationFreshnessTtlSecs: 90,
+        driverLocationPrecisionMeters: 200,
+      });
+    const redis = {
+      get: jest
+        .fn()
+        .mockResolvedValueOnce('drv-1')
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce('drv-1')
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce('drv-1')
+        .mockResolvedValueOnce(null),
+      geoadd: jest.fn().mockResolvedValue(1),
+      set: jest.fn().mockResolvedValue(undefined),
+    };
+    const tracking = new DriverTrackingService(
+      new LocationRepository({} as any, redis as any),
+      { getSettings } as any,
+      { emit: jest.fn() } as any,
+    );
+
+    await tracking.processLiveLocationUpdate('u-drv-1', 31.24, 30.04);
+    await tracking.processLiveLocationUpdate('u-drv-1', 31.241, 30.041);
+    expect(getSettings).toHaveBeenCalledTimes(1);
+
+    tracking.invalidateTrackingSettingsCache();
+    await tracking.processLiveLocationUpdate('u-drv-1', 31.242, 30.042);
+    expect(getSettings).toHaveBeenCalledTimes(2);
+    expect(redis.set).toHaveBeenLastCalledWith(
+      'otlobegy:driver-location-ts:drv-1',
+      expect.any(String),
+      90,
+    );
+  });
+
+  it('evicts geo presence & emits DRIVER_STATUS_CHANGED when admin unapproves or suspends via adminUpdateDriver, and uses GiST envelope in getNearbyVendors', async () => {
+    const evictDriverPresence = jest.fn().mockResolvedValue(undefined);
+    const emit = jest.fn();
+    const adminService = new DriverAdminService(
+      {
+        findById: jest.fn().mockResolvedValue({
+          id: 'drv-7',
+          userId: 'u-drv-7',
+          status: DriverStatus.ONLINE,
+          tier: 'SILVER',
+          isApproved: true,
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      } as any,
+      {
+        user: {
+          findUnique: jest.fn().mockResolvedValue({ role: Role.SUPER_ADMIN }),
+        },
+      } as any,
+      {} as any,
+      { evictDriverPresence } as any,
+      {} as any,
+      { emit } as any,
+    );
+
+    await adminService.adminUpdateDriver('drv-7', 'admin-1', {
+      status: DriverStatus.SUSPENDED,
+      isApproved: false,
+    });
+
+    expect(evictDriverPresence).toHaveBeenCalledWith('drv-7', 'u-drv-7');
+    expect(emit).toHaveBeenCalledWith(
+      EVENTS.DRIVER_STATUS_CHANGED,
+      expect.objectContaining({
+        driverId: 'drv-7',
+        driverUserId: 'u-drv-7',
+        oldStatus: DriverStatus.ONLINE,
+        newStatus: DriverStatus.SUSPENDED,
+      }),
+    );
+
+    // DriversService.getNearbyVendors uses PostGIS GiST envelope & scopes order aggregation to top_branches
+    const queryRaw = jest.fn().mockResolvedValue([]);
+    const driversService = new DriversService(
+      { findByUserId: jest.fn().mockResolvedValue({ id: 'drv-7' }) } as any,
+      {} as any,
+      { emit: jest.fn() } as any,
+      { $queryRaw: queryRaw } as any,
+    );
+    await driversService.getNearbyVendors('u-drv-7', 30.0444, 31.2357, 5, 3);
+    const sqlText = (queryRaw.mock.calls[0][0] as readonly string[]).join('?');
+    expect(sqlText).toContain('ST_MakeEnvelope(');
+    expect(sqlText).toContain('WHERE f."vendorId" IN (SELECT vendor_id FROM top_branches)');
+  });
+
+  it('serializes concurrent multi-group search tracker publishes without losing contacted drivers and coalesces thundering-herd nearby previews', async () => {
+    let savedSnapshot: any = null;
+    const tracker = new DispatchSearchTracker(
+      {
+        getSearchSnapshot: jest.fn(async () => savedSnapshot),
+        saveSearchSnapshot: jest.fn(async (_id, snap) => {
+          // Simulate async Redis write latency to expose RMW races if unserialized
+          await new Promise((r) => setTimeout(r, 5));
+          savedSnapshot = snap;
+        }),
+      } as any,
+      {} as any,
+      {
+        getSettings: jest.fn().mockResolvedValue({
+          driverSearchMaxAttempts: 5,
+          driverAcceptTimeoutSecs: 30,
+          driverSearchRadiusKm: 3,
+          driverSearchRadiusStepKm: 3,
+          driverSearchRadiusMaxKm: 15,
+        }),
+      } as any,
+    );
+
+    await Promise.all([
+      tracker.publishPhase({
+        orderId: 'ord-conc',
+        orderNumber: 'OTL-CONC',
+        orderType: OrderType.STANDARD,
+        orderStatus: OrderStatus.LOOKING_FOR_DRIVER,
+        customerUserId: 'u-cust-1',
+        phase: DriverSearchPhase.CONTACTING_DRIVERS,
+        contactedDriverIds: ['drv-a', 'drv-b'],
+      }),
+      tracker.publishPhase({
+        orderId: 'ord-conc',
+        orderNumber: 'OTL-CONC',
+        orderType: OrderType.STANDARD,
+        orderStatus: OrderStatus.LOOKING_FOR_DRIVER,
+        customerUserId: 'u-cust-1',
+        phase: DriverSearchPhase.CONTACTING_DRIVERS,
+        contactedDriverIds: ['drv-c', 'drv-d'],
+      }),
+    ]);
+
+    expect(savedSnapshot.totalContactedDriverIds).toEqual(
+      expect.arrayContaining(['drv-a', 'drv-b', 'drv-c', 'drv-d']),
+    );
+
+    // Once matched, sibling wave updates preserve DRIVER_FOUND phase alongside DRIVER_ASSIGNED status
+    await tracker.publishPhase({
+      orderId: 'ord-conc',
+      orderStatus: OrderStatus.DRIVER_ASSIGNED,
+      phase: DriverSearchPhase.DRIVER_FOUND,
+    });
+    await tracker.publishPhase({
+      orderId: 'ord-conc',
+      orderStatus: OrderStatus.LOOKING_FOR_DRIVER,
+      phase: DriverSearchPhase.NO_DRIVERS_IN_WAVE,
+    });
+    expect(savedSnapshot.orderStatus).toBe(OrderStatus.DRIVER_ASSIGNED);
+    expect(savedSnapshot.phase).toBe(DriverSearchPhase.DRIVER_FOUND);
+
+    // Single-flight coalescing on OrderSearchService.getNearbyDriversPreview
+    const findNearbyDrivers = jest.fn(async () => {
+      await new Promise((r) => setTimeout(r, 15));
+      return [
+        {
+          id: 'drv-1',
+          userId: 'u-1',
+          vehicleType: VehicleType.CAR,
+          distanceKm: 0.5,
+          activeShiftId: null,
+        },
+      ];
+    });
+    const searchService = new OrderSearchService(
+      {} as any,
+      {
+        getSettings: jest.fn().mockResolvedValue({
+          driverSearchRadiusKm: 3,
+          allowCar: true,
+        }),
+      } as any,
+      { findNearbyDrivers } as any,
+      {} as any,
+      {
+        getLiveDriverLocations: jest.fn().mockResolvedValue(
+          new Map([['drv-1', { lng: 31.24, lat: 30.04, isFresh: true }]]),
+        ),
+      } as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
+
+    const [p1, p2, p3] = await Promise.all([
+      searchService.getNearbyDriversPreview({
+        lat: 30.0444,
+        lng: 31.2357,
+        type: OrderType.RIDE,
+      }),
+      searchService.getNearbyDriversPreview({
+        lat: 30.0444,
+        lng: 31.2357,
+        type: OrderType.RIDE,
+      }),
+      searchService.getNearbyDriversPreview({
+        lat: 30.0444,
+        lng: 31.2357,
+        type: OrderType.RIDE,
+      }),
+    ]);
+    expect(findNearbyDrivers).toHaveBeenCalledTimes(1);
+    expect(p1.count).toBe(1);
+    expect(p2.count).toBe(1);
+    expect(p3.count).toBe(1);
   });
 });

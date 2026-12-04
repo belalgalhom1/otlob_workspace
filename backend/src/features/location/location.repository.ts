@@ -156,11 +156,11 @@ export class LocationRepository {
     if (driverIds.length === 0) return 0;
     const [removed] = await Promise.all([
       this.redis.zremMembers(DRIVER_GEO_POOL_KEY, driverIds),
-      typeof this.redis.delMany === 'function'
-        ? this.redis.delMany(
-            driverIds.map((id) => `${DRIVER_FRESHNESS_KEY_PREFIX}${id}`),
+      typeof this.redis.del === 'function'
+        ? this.redis.del(
+            ...driverIds.map((id) => `${DRIVER_FRESHNESS_KEY_PREFIX}${id}`),
           )
-        : Promise.resolve(0),
+        : Promise.resolve(),
     ]);
     return removed;
   }
