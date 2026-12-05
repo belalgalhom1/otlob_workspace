@@ -89,6 +89,10 @@ class EnvironmentVariables {
   @IsOptional()
   @IsString()
   TIMEZONE?: string;
+
+  @IsOptional()
+  @IsString()
+  OSRM_BASE_URL?: string;
 }
 
 export function envValidate(config: Record<string, unknown>) {
