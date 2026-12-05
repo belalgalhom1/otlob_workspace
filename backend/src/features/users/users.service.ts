@@ -289,7 +289,6 @@ export class UsersService {
         id: true,
         email: true,
         password: true,
-        accounts: { select: { provider: true } },
       },
     });
     if (!user) throw new NotFoundException(UserErrors.USER_NOT_FOUND);
@@ -374,18 +373,13 @@ export class UsersService {
       );
     }
 
-    const willUnlinkGoogle = user.accounts.some(
-      (a) => a.provider.toUpperCase() === 'GOOGLE',
-    );
-
     this.logger.log(
-      `Email change verification OTP requested for user ${userId} → ${normalizedNewEmail} (willUnlinkGoogle=${willUnlinkGoogle})`,
+      `Email change verification OTP requested for user ${userId} → ${normalizedNewEmail}`,
     );
 
     return {
       pendingEmail: normalizedNewEmail,
       expiresInSeconds: expirySeconds,
-      willUnlinkGoogle,
       hasPassword: Boolean(user.password),
       message: CommonSuccess.OPERATION_SUCCESS,
     };
@@ -442,11 +436,6 @@ export class UsersService {
         },
       });
 
-      // Automatically unlink any linked Google account after verified email change
-      const unlinked = await tx.account.deleteMany({
-        where: { userId, provider: 'GOOGLE' },
-      });
-
       // Revoke all other sessions so any concurrent untrusted sessions are terminated
       const revokedSessionIds: string[] = [];
       if (typeof (tx as any).session?.findMany === 'function') {
@@ -470,7 +459,7 @@ export class UsersService {
         });
       }
 
-      const remainingAccounts = await tx.account.findMany({
+      const linkedAccounts = await tx.account.findMany({
         where: { userId },
         select: { provider: true },
       });
@@ -478,8 +467,7 @@ export class UsersService {
       return {
         previousEmail,
         revokedSessionIds,
-        googleUnlinked: unlinked.count > 0,
-        linkedProviders: remainingAccounts.map((a) => a.provider),
+        linkedProviders: linkedAccounts.map((a) => a.provider),
       };
     });
 
@@ -500,22 +488,17 @@ export class UsersService {
     ) {
       this.eventEmitter.emit(
         EVENTS.AUTH_EMAIL_CHANGED_ALERT,
-        new EmailChangedAlertEvent(
-          result.previousEmail,
-          normalizedNewEmail,
-          result.googleUnlinked,
-        ),
+        new EmailChangedAlertEvent(result.previousEmail, normalizedNewEmail),
       );
     }
 
     this.logger.log(
-      `Verified email change for user ${userId} → ${normalizedNewEmail} (googleUnlinked=${result.googleUnlinked})`,
+      `Verified email change for user ${userId} → ${normalizedNewEmail}`,
     );
 
     return {
       email: normalizedNewEmail,
       isEmailVerified: true,
-      googleUnlinked: result.googleUnlinked,
       linkedProviders: result.linkedProviders,
       message: CommonSuccess.OPERATION_SUCCESS,
     };

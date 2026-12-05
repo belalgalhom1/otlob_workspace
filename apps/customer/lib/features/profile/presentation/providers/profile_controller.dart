@@ -297,24 +297,13 @@ class Profile extends _$Profile {
           data['email']?.toString().trim().isNotEmpty == true
               ? data['email'].toString().trim()
               : newEmail.trim().toLowerCase();
-      final googleUnlinked = data['googleUnlinked'] == true;
-
-      if (googleUnlinked) {
-        try {
-          await GoogleSignInService.signOut();
-        } catch (_) {}
-      }
 
       final updatedProviders = data['linkedProviders'] is Iterable
           ? (data['linkedProviders'] as Iterable)
               .map((p) => p.toString().trim().toUpperCase())
               .where((p) => p.isNotEmpty)
               .toList()
-          : (googleUnlinked
-              ? state.linkedProviders
-                  .where((p) => p.toUpperCase() != 'GOOGLE')
-                  .toList()
-              : state.linkedProviders);
+          : state.linkedProviders;
 
       await tokenService.saveUserEmail(verifiedEmail);
       state = state.copyWith(

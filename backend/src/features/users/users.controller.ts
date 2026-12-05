@@ -129,8 +129,7 @@ export class UsersController {
   @Post('me/email-change/verify')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary:
-      'Verify the 6-digit code sent to the new email, update email, and automatically unlink Google',
+    summary: 'Verify the 6-digit code sent to the new email and update email',
   })
   verifyEmailChange(
     @CurrentUser() actor: JwtAccessPayload,

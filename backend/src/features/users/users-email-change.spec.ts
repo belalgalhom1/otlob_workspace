@@ -17,7 +17,7 @@ import {
   ValidationErrors,
 } from '../../common/constants/response.constants';
 
-describe('UsersService verified email-change flow + Google auto-unlink', () => {
+describe('UsersService verified email-change flow', () => {
   const buildService = () => {
     const tx: any = {
       user: {
@@ -223,7 +223,7 @@ describe('UsersService verified email-change flow + Google auto-unlink', () => {
       ).rejects.toThrow(new ConflictException(UserErrors.EMAIL_ALREADY_EXISTS));
     });
 
-    it('sends OTP via email without mutating user.email yet, flags willUnlinkGoogle, and allows resend to same pending email', async () => {
+    it('sends OTP via email without mutating user.email yet and allows resend to same pending email', async () => {
       const { service, prisma, redisStore, otpService, eventEmitter } =
         buildService();
       const passwordHash = await bcrypt.hash('Secret123!', 4);
@@ -231,7 +231,6 @@ describe('UsersService verified email-change flow + Google auto-unlink', () => {
         id: 'u1',
         email: 'old@example.com',
         password: passwordHash,
-        accounts: [{ provider: 'GOOGLE' }],
       });
       prisma.user.findFirst.mockResolvedValue(null);
 
@@ -258,8 +257,8 @@ describe('UsersService verified email-change flow + Google auto-unlink', () => {
         ),
       );
       expect(res.pendingEmail).toBe('newemail@example.com');
-      expect(res.willUnlinkGoogle).toBe(true);
       expect(res.hasPassword).toBe(true);
+      expect((res as any).willUnlinkGoogle).toBeUndefined();
 
       // Resending OTP to the same already-authorized pending email works without re-entering currentPassword
       const resend = await service.requestEmailChange('u1', {
@@ -283,7 +282,7 @@ describe('UsersService verified email-change flow + Google auto-unlink', () => {
       );
     });
 
-    it('rejects invalid OTP without changing email or unlinking Google', async () => {
+    it('rejects invalid OTP without changing email or touching linked accounts', async () => {
       const { service, tx, redisStore, otpService } = buildService();
       redisStore.set('email_change:pending:u1', 'new@example.com');
       otpService.validateOtp.mockResolvedValue(false);
@@ -298,7 +297,7 @@ describe('UsersService verified email-change flow + Google auto-unlink', () => {
       expect(tx.account.deleteMany).not.toHaveBeenCalled();
     });
 
-    it('updates email, marks verified, and automatically unlinks Google on valid OTP', async () => {
+    it('updates email, marks verified, and preserves linked social accounts on valid OTP', async () => {
       const { service, tx, redisStore, otpService } = buildService();
       redisStore.set('email_change:pending:u1', 'new@example.com');
       otpService.validateOtp.mockResolvedValue(true);
@@ -309,8 +308,10 @@ describe('UsersService verified email-change flow + Google auto-unlink', () => {
       });
       tx.user.findFirst.mockResolvedValue(null);
       tx.user.update.mockResolvedValue({ id: 'u1', email: 'new@example.com' });
-      tx.account.deleteMany.mockResolvedValue({ count: 1 });
-      tx.account.findMany.mockResolvedValue([{ provider: 'APPLE' }]);
+      tx.account.findMany.mockResolvedValue([
+        { provider: 'GOOGLE' },
+        { provider: 'APPLE' },
+      ]);
 
       const res = await service.verifyEmailChange('u1', {
         newEmail: 'NEW@example.com',
@@ -324,27 +325,25 @@ describe('UsersService verified email-change flow + Google auto-unlink', () => {
           isEmailVerified: true,
         },
       });
-      expect(tx.account.deleteMany).toHaveBeenCalledWith({
-        where: { userId: 'u1', provider: 'GOOGLE' },
-      });
+      expect(tx.account.deleteMany).not.toHaveBeenCalled();
       expect(redisStore.has('email_change:pending:u1')).toBe(false);
       expect(res).toEqual(
         expect.objectContaining({
           email: 'new@example.com',
           isEmailVerified: true,
-          googleUnlinked: true,
-          linkedProviders: ['APPLE'],
+          linkedProviders: ['GOOGLE', 'APPLE'],
         }),
       );
+      expect((res as any).googleUnlinked).toBeUndefined();
       expect(service['eventEmitter']?.emit).toHaveBeenCalledWith(
         EVENTS.AUTH_EMAIL_CHANGED_ALERT,
-        new EmailChangedAlertEvent('old@example.com', 'new@example.com', true),
+        new EmailChangedAlertEvent('old@example.com', 'new@example.com'),
       );
     });
   });
 
   describe('MailListener EMAIL_CHANGE template', () => {
-    it('sends dedicated email-change verification email mentioning Google unlink', async () => {
+    it('sends dedicated email-change verification email without mentioning Google unlink', async () => {
       const mailService: any = { sendMail: jest.fn().mockResolvedValue(undefined) };
       const listener = new MailListener(mailService);
 
@@ -362,9 +361,7 @@ describe('UsersService verified email-change flow + Google auto-unlink', () => {
         'Verify your new Otlob email',
         expect.stringContaining('123456'),
       );
-      expect(mailService.sendMail.mock.calls[0][2]).toContain(
-        'automatically unlinked',
-      );
+      expect(mailService.sendMail.mock.calls[0][2]).not.toContain('unlinked');
     });
   });
 });

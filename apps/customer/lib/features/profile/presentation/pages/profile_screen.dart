@@ -788,28 +788,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final pendingEmail = pending['pendingEmail']?.toString().trim() ?? '';
     if (pendingEmail.isEmpty) return;
 
-    final willUnlinkGoogle = pending['willUnlinkGoogle'] == true;
-    final hasPassword = pending['hasPassword'] is bool
-        ? pending['hasPassword'] as bool
-        : profileState.hasPassword;
-
-    bool googleUnlinked = false;
     final verified = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (dialogCtx) => VerifyEmailChangeDialog(
         newEmail: pendingEmail,
-        willUnlinkGoogle: willUnlinkGoogle,
-        hasPassword: hasPassword,
         errorFormatter: ErrorUtils.translate,
         onVerify: (code) async {
-          final verifyData = await ref
+          await ref
               .read(profileProvider.notifier)
               .verifyEmailChange(
                 newEmail: pendingEmail,
                 code: code,
               );
-          googleUnlinked = verifyData['googleUnlinked'] == true;
         },
         onResend: () async {
           await ref
@@ -823,13 +814,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            googleUnlinked
-                ? (s.isArabic
-                    ? 'تم تأكيد بريدك الإلكتروني الجديد وفك ربط حساب Google تلقائياً.'
-                    : 'New email verified and your Google account was automatically unlinked.')
-                : (s.isArabic
-                    ? 'تم تأكيد وتحديث بريدك الإلكتروني بنجاح.'
-                    : 'Your email has been verified and updated successfully.'),
+            s.isArabic
+                ? 'تم تأكيد وتحديث بريدك الإلكتروني بنجاح.'
+                : 'Your email has been verified and updated successfully.',
           ),
           backgroundColor: AppColors.success,
         ),
@@ -1032,8 +1019,6 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
   Future<void> _handleSave() async {
     final s = widget.s;
     final profileState = widget.profileState;
-    final hasGoogleLinked = profileState.linkedProviders
-        .any((p) => p.trim().toUpperCase() == 'GOOGLE');
 
     final newName = _nameCtrl.text.trim();
     final newEmail = _emailCtrl.text.trim();
@@ -1098,18 +1083,10 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
             reqData['pendingEmail']?.toString().trim().isNotEmpty == true
                 ? reqData['pendingEmail'].toString().trim()
                 : newEmail;
-        final willUnlinkGoogle = reqData['willUnlinkGoogle'] is bool
-            ? reqData['willUnlinkGoogle'] as bool
-            : hasGoogleLinked;
-        final hasPassword = reqData['hasPassword'] is bool
-            ? reqData['hasPassword'] as bool
-            : profileState.hasPassword;
 
         if (mounted) {
           Navigator.of(context).pop(<String, dynamic>{
             'pendingEmail': pendingEmail,
-            'willUnlinkGoogle': willUnlinkGoogle,
-            'hasPassword': hasPassword,
           });
         }
       } else {
@@ -1136,8 +1113,6 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
   @override
   Widget build(BuildContext context) {
     final s = widget.s;
-    final hasGoogleLinked = widget.profileState.linkedProviders
-        .any((p) => p.trim().toUpperCase() == 'GOOGLE');
 
     return Padding(
       padding: EdgeInsets.only(
@@ -1233,12 +1208,6 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
                 ),
               ),
             ],
-            const SizedBox(height: 10),
-            EmailChangeNoticeBanner(
-              hasGoogleLinked: hasGoogleLinked,
-              hasPassword: widget.profileState.hasPassword,
-              compact: true,
-            ),
             const SizedBox(height: 16),
             TextField(
               key: const ValueKey('edit_profile_phone_field'),

@@ -6,106 +6,13 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../dialogs/app_dialog.dart';
 import '../otp_input.dart';
 
-/// Informative notice banner displayed next to email edit inputs and inside
-/// [VerifyEmailChangeDialog] so users clearly understand that changing their
-/// email requires OTP verification and automatically unlinks any connected
-/// Google account once verified.
-class EmailChangeNoticeBanner extends StatelessWidget {
-  final bool hasGoogleLinked;
-  final bool hasPassword;
-  final bool compact;
-
-  const EmailChangeNoticeBanner({
-    super.key,
-    required this.hasGoogleLinked,
-    this.hasPassword = true,
-    this.compact = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isAr = Localizations.localeOf(context).languageCode == 'ar';
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final accentColor = hasGoogleLinked
-        ? (isDark ? const Color(0xFFF59E0B) : const Color(0xFFB45309))
-        : (isDark ? const Color(0xFF60A5FA) : const Color(0xFF1D4ED8));
-
-    final bgColor = hasGoogleLinked
-        ? accentColor.withValues(alpha: isDark ? 0.14 : 0.09)
-        : accentColor.withValues(alpha: isDark ? 0.14 : 0.08);
-
-    final borderColor = accentColor.withValues(alpha: isDark ? 0.36 : 0.28);
-
-    final String message;
-    if (hasGoogleLinked) {
-      if (!hasPassword) {
-        message = isAr
-            ? 'ملاحظة مهمة: عند تغيير بريدك الإلكتروني سيتم إرسال رمز تحقق تلقائياً إلى البريد الجديد لتأكيده أولاً، وبعد التأكيد سيتم فك ربط حساب Google تلقائياً. يُنصح بتعيين كلمة مرور لاحقاً لتتمكن من تسجيل الدخول ببريدك الجديد.'
-            : 'Important Note: Changing your email will automatically send a verification code to confirm it first. Once verified, your linked Google account will be automatically unlinked. Please set a password afterwards so you can sign in with your new email.';
-      } else {
-        message = isAr
-            ? 'ملاحظة: عند تغيير بريدك الإلكتروني سيتم إرسال رمز تحقق تلقائياً إلى البريد الجديد لتأكيده أولاً، وبعد التأكيد سيتم فك ربط حساب Google المرتبط بحسابك تلقائياً.'
-            : 'Note: Changing your email will automatically send a verification code to confirm it first. Once verified, your linked Google account will be automatically unlinked.';
-      }
-    } else {
-      message = isAr
-          ? 'ملاحظة: عند تغيير بريدك الإلكتروني سيتم إرسال رمز تحقق تلقائياً إلى البريد الجديد لتأكيده أولاً، وبعد التأكيد يتم فك ربط أي حساب Google مرتبط تلقائياً.'
-          : 'Note: Changing your email will automatically send a verification code to confirm it first. Any linked Google account is automatically unlinked once verified.';
-    }
-
-    return Container(
-      key: const ValueKey('email_change_notice_banner'),
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 12 : 14,
-        vertical: compact ? 10 : 12,
-      ),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: borderColor, width: 1),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1.5),
-            child: Icon(
-              hasGoogleLinked ? LucideIcons.shieldAlert : LucideIcons.info,
-              size: 18,
-              color: accentColor,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(
-                fontSize: compact ? 12.2 : 12.8,
-                fontWeight: FontWeight.w600,
-                height: 1.45,
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.90)
-                    : const Color(0xFF1F2937),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Reusable, presentation-only 6-digit OTP verification dialog for confirming
 /// an email address change.
 ///
-/// Displays the destination email, a clear note about automatic Google
-/// unlinking upon verification, a 6-digit LTR OTP field, inline error
+/// Displays the destination email, a 6-digit LTR OTP field, inline error
 /// feedback, and a 60-second resend countdown.
 class VerifyEmailChangeDialog extends StatefulWidget {
   final String newEmail;
-  final bool willUnlinkGoogle;
-  final bool hasPassword;
   final Future<void> Function(String code) onVerify;
   final Future<void> Function() onResend;
   final String Function(BuildContext context, Object error)? errorFormatter;
@@ -113,8 +20,6 @@ class VerifyEmailChangeDialog extends StatefulWidget {
   const VerifyEmailChangeDialog({
     super.key,
     required this.newEmail,
-    required this.willUnlinkGoogle,
-    this.hasPassword = true,
     required this.onVerify,
     required this.onResend,
     this.errorFormatter,
@@ -300,12 +205,6 @@ class _VerifyEmailChangeDialogState extends State<VerifyEmailChangeDialog> {
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 14),
-          EmailChangeNoticeBanner(
-            hasGoogleLinked: widget.willUnlinkGoogle,
-            hasPassword: widget.hasPassword,
-            compact: true,
           ),
           if (_errorMessage != null && _errorMessage!.trim().isNotEmpty) ...[
             const SizedBox(height: 14),

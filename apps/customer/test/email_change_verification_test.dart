@@ -17,7 +17,7 @@ import 'package:otlob_customer/features/profile/presentation/pages/profile_scree
 import 'package:otlob_customer/features/profile/presentation/providers/coin_history_provider.dart';
 import 'package:otlob_customer/features/profile/presentation/providers/profile_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:ui_kit/ui_kit.dart' show EmailChangeNoticeBanner, VerifyEmailChangeDialog;
+import 'package:ui_kit/ui_kit.dart' show VerifyEmailChangeDialog;
 
 class _TestAssetLoader extends AssetLoader {
   const _TestAssetLoader();
@@ -119,7 +119,6 @@ class _SpyProfile extends Profile {
     return {
       'pendingEmail': requestedNewEmail,
       'expiresInSeconds': 900,
-      'willUnlinkGoogle': state.linkedProviders.contains('GOOGLE'),
       'hasPassword': state.hasPassword,
     };
   }
@@ -135,15 +134,11 @@ class _SpyProfile extends Profile {
     }
     verifiedEmail = newEmail;
     verifiedCode = code;
-    state = state.copyWith(
-      email: newEmail,
-      linkedProviders: const [],
-    );
+    state = state.copyWith(email: newEmail);
     return {
       'email': newEmail,
       'isEmailVerified': true,
-      'googleUnlinked': true,
-      'linkedProviders': const <String>[],
+      'linkedProviders': state.linkedProviders,
     };
   }
 }
@@ -152,7 +147,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'Customer Edit Profile displays Google-unlink note, auto-sends OTP on email change, verifies code, and unlinks Google (AR RTL)',
+    'Customer Edit Profile has no unlink note, auto-sends OTP on email change, verifies code, and preserves linked Google account (AR RTL)',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       dotenv.loadFromString(envString: 'API_URL=https://example.invalid');
@@ -226,9 +221,9 @@ void main() {
       await tester.tap(editTile);
       await tester.pumpAndSettle();
 
-      // Verify visible note banner explains OTP verification & Google auto-unlink
-      expect(find.byType(EmailChangeNoticeBanner), findsOneWidget);
-      expect(find.textContaining('Google'), findsWidgets);
+      // No Google-unlink note banner should appear
+      expect(find.byKey(const ValueKey('email_change_notice_banner')), findsNothing);
+      expect(find.textContaining('فك ربط'), findsNothing);
 
       // Enter a new email, confirm current password, and tap Save
       await tester.enterText(
@@ -252,9 +247,10 @@ void main() {
       expect(spyProfile.requestedNewEmail, 'fresh@example.com');
       expect(spyProfile.requestedCurrentPassword, 'CurrentPass123!');
 
-      // VerifyEmailChangeDialog is now visible with the new email & Google-unlink note
+      // VerifyEmailChangeDialog is now visible with the new email and no unlink note
       expect(find.byType(VerifyEmailChangeDialog), findsOneWidget);
       expect(find.text('fresh@example.com'), findsOneWidget);
+      expect(find.byKey(const ValueKey('email_change_notice_banner')), findsNothing);
 
       // Enter 6-digit OTP into Pinput
       final otpEditable = find.descendant(
@@ -267,9 +263,10 @@ void main() {
 
       expect(spyProfile.verifiedEmail, 'fresh@example.com');
       expect(spyProfile.verifiedCode, '654321');
+      expect(spyProfile.state.linkedProviders, const ['GOOGLE']);
       expect(find.byType(VerifyEmailChangeDialog), findsNothing);
       expect(
-        find.text('تم تأكيد بريدك الإلكتروني الجديد وفك ربط حساب Google تلقائياً.'),
+        find.text('تم تأكيد وتحديث بريدك الإلكتروني بنجاح.'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

@@ -316,24 +316,15 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
             reqData['pendingEmail']?.toString().trim().isNotEmpty == true
                 ? reqData['pendingEmail'].toString().trim()
                 : newEmail;
-        final willUnlinkGoogle = reqData['willUnlinkGoogle'] is bool
-            ? reqData['willUnlinkGoogle'] as bool
-            : _linkedProviders.contains('GOOGLE');
-        final hasPassword = reqData['hasPassword'] is bool
-            ? reqData['hasPassword'] as bool
-            : _hasPassword;
 
         if (!mounted) return;
         setState(() => _isSaving = false);
 
-        bool googleUnlinked = false;
         final verified = await showDialog<bool>(
           context: context,
           barrierDismissible: false,
           builder: (dialogCtx) => VerifyEmailChangeDialog(
             newEmail: pendingEmail,
-            willUnlinkGoogle: willUnlinkGoogle,
-            hasPassword: hasPassword,
             errorFormatter: ErrorUtils.translate,
             onVerify: (code) async {
               final rawVerify = await userRepo.verifyEmailChange(
@@ -343,12 +334,6 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
               final verifyData = rawVerify is Map
                   ? Map<String, dynamic>.from(rawVerify)
                   : <String, dynamic>{};
-              googleUnlinked = verifyData['googleUnlinked'] == true;
-              if (googleUnlinked) {
-                try {
-                  await GoogleSignInService.signOut();
-                } catch (_) {}
-              }
               if (mounted) {
                 setState(() {
                   _initialEmail =
@@ -360,10 +345,6 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
                     _linkedProviders = (verifyData['linkedProviders'] as Iterable)
                         .map((p) => p.toString().trim().toUpperCase())
                         .where((p) => p.isNotEmpty)
-                        .toList();
-                  } else if (googleUnlinked) {
-                    _linkedProviders = _linkedProviders
-                        .where((p) => p.toUpperCase() != 'GOOGLE')
                         .toList();
                   }
                 });
@@ -380,13 +361,9 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                googleUnlinked
-                    ? (isAr
-                        ? 'تم تأكيد بريدك الإلكتروني الجديد وفك ربط حساب Google تلقائياً.'
-                        : 'New email verified and your Google account was automatically unlinked.')
-                    : (isAr
-                        ? 'تم تأكيد وتحديث بريدك الإلكتروني بنجاح.'
-                        : 'Your email has been verified and updated successfully.'),
+                isAr
+                    ? 'تم تأكيد وتحديث بريدك الإلكتروني بنجاح.'
+                    : 'Your email has been verified and updated successfully.',
               ),
               backgroundColor: AppColors.success,
             ),
@@ -761,12 +738,6 @@ class _UserProfileDialogState extends ConsumerState<UserProfileDialog> {
                           : null,
                     ),
                   ],
-                  const SizedBox(height: 10),
-                  EmailChangeNoticeBanner(
-                    hasGoogleLinked: _linkedProviders.contains('GOOGLE'),
-                    hasPassword: _hasPassword,
-                    compact: true,
-                  ),
                   const SizedBox(height: 16),
 
                   AppFieldLabel(label: l10n.phone),
