@@ -302,22 +302,26 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerPr
   Widget _buildStatusTimeline(
     String status,
     AppOrderType orderType,
-    AppStrings s,
-  ) {
+    AppStrings s, {
+    Map<String, dynamic>? order,
+  }) {
     final currentStep = OrderTypeHelper.currentProgressStepIndex(
       orderType,
       status,
+      order: order,
     );
     if (currentStep < 0) return const SizedBox.shrink();
 
     final steps = OrderTypeHelper.progressSteps(
       orderType,
       isArabic: s.isArabic,
+      order: order,
     )
         .map(
           (step) => OrderProgressStepItem(
             label: step.label,
             icon: OrderStatusProgressLine.iconForStageKey(step.key),
+            subtitle: step.subtitle,
           ),
         )
         .toList();
@@ -325,10 +329,11 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerPr
     return OrderStatusProgressLine(
       steps: steps,
       currentStep: currentStep,
-      activeStatusLabel: OrderTypeHelper.customerStatusLabel(
+      activeStatusLabel: OrderTypeHelper.activeProgressStatusLabel(
         orderType,
         status,
         isArabic: s.isArabic,
+        order: order,
       ),
       accentColor: AppColors.primary,
     );
@@ -846,7 +851,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerPr
             ],
           ),
 
-          _buildStatusTimeline(status, orderType, s),
+          _buildStatusTimeline(status, orderType, s, order: order),
 
           if (cancelledByActor != null) ...[
             const SizedBox(height: 12),

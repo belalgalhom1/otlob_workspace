@@ -885,5 +885,114 @@ describe('OrdersService financial projections & vendor isolation', () => {
       expect(vendorProjected.assistDriver?.id).toBe('drv-2');
       expect(vendorProjected.assistDriver?.avatar).toBeNull();
     });
+
+    it('orders multi-vendor fulfillments farthest-to-nearest and attaches stopSequence + fulfillmentSummary on Customer and Admin projections', async () => {
+      const customerLoc = { type: 'Point', coordinates: [31.2, 30.0] };
+      const nearBranch = {
+        name: 'Near Branch',
+        location: { type: 'Point', coordinates: [31.21, 30.0] }, // ~1 km
+      };
+      const farBranch = {
+        name: 'Far Branch',
+        location: { type: 'Point', coordinates: [31.32, 30.0] }, // ~11.5 km
+      };
+
+      const multiOrder = {
+        id: 'ord-mv-seq',
+        type: 'STANDARD',
+        status: 'PARTIALLY_PICKED_UP',
+        paymentMethod: 'CASH_ON_DELIVERY',
+        grandTotal: 250,
+        deliveryFee: 30,
+        deliveryLocation: customerLoc,
+        deliveryGroups: [
+          {
+            id: 'grp-1',
+            sequence: 1,
+            status: 'PARTIALLY_PICKED_UP',
+            items: [
+              { fulfillmentId: 'ff-far', sequence: 1 },
+              { fulfillmentId: 'ff-near', sequence: 2 },
+            ],
+          },
+        ],
+        vendorFulfillments: [
+          // Intentionally out of order in DB result
+          {
+            id: 'ff-near',
+            vendorId: 'v-near',
+            status: 'READY_FOR_PICKUP',
+            subtotal: 100,
+            vendor: { id: 'v-near', storeName: 'Near Cafe' },
+            vendorBranch: nearBranch,
+            items: [],
+          },
+          {
+            id: 'ff-far',
+            vendorId: 'v-far',
+            status: 'PICKED_UP',
+            pickedUpAt: new Date('2026-12-05T10:00:00Z'),
+            subtotal: 150,
+            vendor: { id: 'v-far', storeName: 'Far Grill' },
+            vendorBranch: farBranch,
+            items: [],
+          },
+        ],
+        items: [],
+      };
+
+      const custProj = (ordersService as any).projectForCustomer(multiOrder);
+      expect(custProj.vendorFulfillments.map((f: any) => f.id)).toEqual([
+        'ff-far',
+        'ff-near',
+      ]);
+      expect(
+        custProj.vendorFulfillments.map((f: any) => f.stopSequence),
+      ).toEqual([1, 2]);
+      expect(
+        custProj.vendorFulfillments.map((f: any) => f.deliveryGroupId),
+      ).toEqual(['grp-1', 'grp-1']);
+      expect(custProj.fulfillmentSummary).toEqual(
+        expect.objectContaining({
+          totalStops: 2,
+          completedStops: 1,
+          currentStopSequence: 2,
+          currentStopBranchName: 'Near Branch',
+          isFullyCollected: false,
+        }),
+      );
+
+      const adminProj = await (ordersService as any).enrichWithAdminHelpers(
+        multiOrder,
+      );
+      expect(adminProj.vendorFulfillments.map((f: any) => f.id)).toEqual([
+        'ff-far',
+        'ff-near',
+      ]);
+      expect(
+        adminProj.vendorFulfillments.map((f: any) => f.stopSequence),
+      ).toEqual([1, 2]);
+      expect(
+        adminProj.financials.storePayments.map((p: any) => p.fulfillmentId),
+      ).toEqual(['ff-far', 'ff-near']);
+      expect(adminProj.fulfillmentSummary).toEqual(
+        expect.objectContaining({
+          totalStops: 2,
+          completedStops: 1,
+          currentStopSequence: 2,
+          isFullyCollected: false,
+        }),
+      );
+
+      // Without deliveryGroups metadata, falls back to descending distance-to-customer
+      const noGroupsOrder = { ...multiOrder, deliveryGroups: [] };
+      const fallbackCust = (ordersService as any).projectForCustomer(
+        noGroupsOrder,
+      );
+      expect(fallbackCust.vendorFulfillments.map((f: any) => f.id)).toEqual([
+        'ff-far',
+        'ff-near',
+      ]);
+    });
   });
 });

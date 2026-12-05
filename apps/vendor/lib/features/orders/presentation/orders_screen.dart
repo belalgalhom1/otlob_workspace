@@ -1762,7 +1762,12 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         // Status Step Progress Timeline (service-aware)
-                        _buildStatusTimeline(status, orderType, isArabic),
+                        _buildStatusTimeline(
+                          status,
+                          orderType,
+                          isArabic,
+                          order: order,
+                        ),
                         const SizedBox(height: 16),
 
                         // Info rows (Delivery details, payment method, etc.)
@@ -2467,22 +2472,27 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
   Widget _buildStatusTimeline(
     String status,
     AppOrderType orderType,
-    bool isArabic,
-  ) {
+    bool isArabic, {
+    dynamic order,
+  }) {
+    final orderMap = order is Map ? order : null;
     final currentStep = OrderTypeHelper.currentProgressStepIndex(
       orderType,
       status,
+      order: orderMap,
     );
     if (currentStep < 0) return const SizedBox.shrink();
 
     final steps = OrderTypeHelper.progressSteps(
       orderType,
       isArabic: isArabic,
+      order: orderMap,
     )
         .map(
           (step) => OrderProgressStepItem(
             label: step.label,
             icon: OrderStatusProgressLine.iconForStageKey(step.key),
+            subtitle: step.subtitle,
           ),
         )
         .toList();
@@ -2490,10 +2500,11 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
     return OrderStatusProgressLine(
       steps: steps,
       currentStep: currentStep,
-      activeStatusLabel: OrderTypeHelper.customerStatusLabel(
+      activeStatusLabel: OrderTypeHelper.activeProgressStatusLabel(
         orderType,
         status,
         isArabic: isArabic,
+        order: orderMap,
       ),
       margin: const EdgeInsets.symmetric(vertical: 14),
       accentColor: AppColors.primary,

@@ -193,4 +193,33 @@ describe('OrderGroupingService.plan', () => {
       6,
     );
   });
+
+  it('orders 3+ multi-vendor stops strictly farthest -> middle -> nearest before customer delivery', () => {
+    const r = service.plan(
+      [east('nearest', 1.5), east('middle', 6), east('farthest', 14)],
+      CUSTOMER,
+      T({ maxBranchDistanceKm: 15, maxVendorCustomerDistanceKm: 25 }),
+    );
+    expect(r.groups).toHaveLength(1);
+    expect(r.groups[0].stops.map((s) => s.vendorId)).toEqual([
+      'farthest',
+      'middle',
+      'nearest',
+    ]);
+  });
+
+  it('places uncalibrated (0,0) stops after calibrated farthest-to-nearest stops', () => {
+    const r = service.plan(
+      [stop('uncalibrated', 0, 0), east('near', 2), east('far', 12)],
+      CUSTOMER,
+      T({ maxBranchDistanceKm: 15 }),
+    );
+    expect(r.groups).toHaveLength(1);
+    expect(r.groups[0].stops.map((s) => s.vendorId)).toEqual([
+      'far',
+      'near',
+      'uncalibrated',
+    ]);
+    expect(r.groups[0].farthestToCustomerKm).toBeCloseTo(12, 1);
+  });
 });

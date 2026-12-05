@@ -109,7 +109,7 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
     }
     if (!isDelivering) {
       for (int i = 0; i < pickupStops.length; i++) {
-        if (_collectedStopIndices.contains(i) && i < _currentStopIndex) {
+        if (_collectedStopIndices.contains(i)) {
           continue;
         }
         final sLat = pickupStops[i]['lat'] as double;
@@ -707,103 +707,71 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
 
     final allItems = (order['items'] as List?) ?? [];
     final String? activeGroupId = _resolveActiveDriverGroupId(order);
-    final Map<String, int> stopSequenceByFulfillmentId = {};
-    if (order['deliveryGroups'] is List) {
-      int baseSeq = 0;
-      for (final grp in (order['deliveryGroups'] as List)) {
-        if (grp is Map &&
-            (activeGroupId == null ||
-                activeGroupId.isEmpty ||
-                grp['id']?.toString() == activeGroupId) &&
-            grp['items'] is List) {
-          for (final gi in (grp['items'] as List)) {
-            if (gi is Map && gi['fulfillmentId'] != null) {
-              final seq = (gi['sequence'] as num?)?.toInt() ?? 0;
-              stopSequenceByFulfillmentId[gi['fulfillmentId'].toString()] =
-                  baseSeq + seq;
-            }
-          }
-          baseSeq += 1000;
-        }
-      }
-    }
+    final orderedStops = OrderTypeHelper.orderedVendorStops(
+      order,
+      isArabic: isAr,
+      activeDeliveryGroupId: activeGroupId,
+    );
     final List<Map<String, dynamic>> pickupStops = [];
-    if (order['vendorFulfillments'] is List && (order['vendorFulfillments'] as List).isNotEmpty) {
-      final rawFulfillments = List<dynamic>.from(order['vendorFulfillments'] as List);
-      rawFulfillments.sort((a, b) {
-        final aId = (a is Map ? a['id'] : null)?.toString() ?? '';
-        final bId = (b is Map ? b['id'] : null)?.toString() ?? '';
-        final aSeq = stopSequenceByFulfillmentId[aId] ?? 999999;
-        final bSeq = stopSequenceByFulfillmentId[bId] ?? 999999;
-        return aSeq.compareTo(bSeq);
+    for (final stop in orderedStops) {
+      final f = stop.rawFulfillment;
+      final branch = f['vendorBranch'] is Map ? (f['vendorBranch'] as Map) : {};
+      final v = f['vendor'] is Map ? (f['vendor'] as Map) : {};
+
+      final double bLat = stop.latitude ?? 0.0;
+      final double bLng = stop.longitude ?? 0.0;
+
+      final phone = (branch['phone'] ?? v['phone'] ?? v['user']?['phone'] ?? '').toString();
+      final address = (branch['address'] ?? v['address'] ?? '').toString();
+      final subtotal = double.tryParse(f['subtotal']?.toString() ?? '0') ?? 0.0;
+      final isContracted = (f['isContracted'] as bool?) ??
+          (branch['isContracted'] as bool?) ??
+          (v['isContracted'] as bool?) ??
+          false;
+      final commRate = double.tryParse(f['commissionRate']?.toString() ?? '10') ?? 10.0;
+      final netContracted = subtotal - (subtotal * (commRate / 100)).roundToDouble();
+      final double cashToPay = f['cashToPay'] != null
+          ? (double.tryParse(f['cashToPay'].toString()) ?? 0.0)
+          : (isContracted
+              ? (netContracted < 0 ? 0.0 : netContracted)
+              : subtotal);
+
+      final fId = stop.fulfillmentId;
+      final rawFItems = f['items'];
+      final stopItems = (rawFItems is List && rawFItems.isNotEmpty)
+          ? rawFItems
+          : allItems
+              .where((it) => it is Map && it['fulfillmentId'] == fId)
+              .toList();
+
+      pickupStops.add({
+        'fulfillmentId': fId,
+        'vendorId': stop.vendorId,
+        'sequence': stop.sequence,
+        'roleBadge': stop.stopRoleBadge(
+          totalStops: orderedStops.length,
+          isArabic: isAr,
+        ),
+        'distanceToCustomerKm': stop.distanceToCustomerKm,
+        'storeName': stop.storeName,
+        'branchName': stop.branchName,
+        'vendorLogo': (v['logo'] ?? v['logoUrl'])?.toString(),
+        'name': stop.displayName,
+        'phone': phone,
+        'address': address,
+        'lat': bLat,
+        'lng': bLng,
+        'subtotal': subtotal,
+        'isContracted': isContracted,
+        'cashToPay': cashToPay,
+        'items': stopItems,
+        'status': stop.status,
+        'pickedUpAt': f['pickedUpAt'],
+        'pickupImageUrl': f['pickupImageUrl']?.toString(),
       });
-      for (final f in rawFulfillments) {
-        if (f is Map && f['status'] != 'REJECTED' && f['status'] != 'CANCELLED') {
-          final branch = f['vendorBranch'] is Map ? (f['vendorBranch'] as Map) : {};
-          final v = f['vendor'] is Map ? (f['vendor'] as Map) : {};
-          
-          double bLng = 0.0;
-          double bLat = 0.0;
-          if (branch['location'] is List && (branch['location'] as List).length > 1) {
-            bLng = double.tryParse(branch['location'][0].toString()) ?? 0.0;
-            bLat = double.tryParse(branch['location'][1].toString()) ?? 0.0;
-          } else if (branch['lng'] != null && branch['lat'] != null) {
-            bLng = double.tryParse(branch['lng'].toString()) ?? 0.0;
-            bLat = double.tryParse(branch['lat'].toString()) ?? 0.0;
-          } else if (v['latitude'] != null && v['longitude'] != null) {
-            bLat = double.tryParse(v['latitude'].toString()) ?? 0.0;
-            bLng = double.tryParse(v['longitude'].toString()) ?? 0.0;
-          }
-
-          final storeName = (v['storeNameAr'] ?? v['storeName'] ?? v['name'] ?? 'Store').toString();
-          final branchName = (branch['nameAr'] ?? branch['name'] ?? '').toString();
-          final phone = (branch['phone'] ?? v['phone'] ?? v['user']?['phone'] ?? '').toString();
-          final address = (branch['address'] ?? v['address'] ?? '').toString();
-          final subtotal = double.tryParse(f['subtotal']?.toString() ?? '0') ?? 0.0;
-          final isContracted = (f['isContracted'] as bool?) ??
-              (branch['isContracted'] as bool?) ??
-              (v['isContracted'] as bool?) ??
-              false;
-          final commRate = double.tryParse(f['commissionRate']?.toString() ?? '10') ?? 10.0;
-          final netContracted = subtotal - (subtotal * (commRate / 100)).roundToDouble();
-          final double cashToPay = f['cashToPay'] != null
-              ? (double.tryParse(f['cashToPay'].toString()) ?? 0.0)
-              : (isContracted
-                  ? (netContracted < 0 ? 0.0 : netContracted)
-                  : subtotal);
-
-          final fId = f['id']?.toString() ?? '';
-          final rawFItems = f['items'];
-          final stopItems = (rawFItems is List && rawFItems.isNotEmpty)
-              ? rawFItems
-              : allItems
-                  .where((it) => it is Map && it['fulfillmentId'] == fId)
-                  .toList();
-
-          pickupStops.add({
-            'fulfillmentId': fId,
-            'vendorId': f['vendorId']?.toString() ?? '',
-            'storeName': storeName,
-            'branchName': branchName,
-            'vendorLogo': (v['logo'] ?? v['logoUrl'])?.toString(),
-            'name': branchName.isNotEmpty ? '$storeName ($branchName)' : storeName,
-            'phone': phone,
-            'address': address,
-            'lat': bLat,
-            'lng': bLng,
-            'subtotal': subtotal,
-            'isContracted': isContracted,
-            'cashToPay': cashToPay,
-            'items': stopItems,
-            'status': f['status']?.toString() ?? 'PENDING',
-            'pickedUpAt': f['pickedUpAt'],
-            'pickupImageUrl': f['pickupImageUrl']?.toString(),
-          });
-          if (vendorLat == 0.0 && vendorLng == 0.0 && bLat != 0.0 && bLng != 0.0) {
-            vendorLat = bLat;
-            vendorLng = bLng;
-          }
-        }
+      if (vendorLat == 0.0 && vendorLng == 0.0 && bLat != 0.0 && bLng != 0.0) {
+        vendorLat = bLat;
+        vendorLng = bLng;
       }
     }
 
@@ -1096,7 +1064,7 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
         }
       } else {
         for (int i = 0; i < pickupStops.length; i++) {
-          if (_collectedStopIndices.contains(i) && i < _currentStopIndex) continue;
+          if (_collectedStopIndices.contains(i)) continue;
           final stop = pickupStops[i];
           final sLat = stop['lat'] as double;
           final sLng = stop['lng'] as double;
@@ -1256,41 +1224,154 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // 1. Multi-Stop Waypoint Bar (when multiple pickup stops exist)
-                    if (pickupStops.length > 1 && !isDelivering) ...[
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (int i = 0; i < pickupStops.length; i++) ...[
-                              _buildStopChip(
-                                index: i,
-                                totalStops: pickupStops.length,
-                                stop: pickupStops[i],
-                                isActive: _currentStopIndex == i,
-                                isCollected: _collectedStopIndices.contains(i),
-                                isAr: isAr,
-                                onTap: () {
-                                  setState(() => _currentStopIndex = i);
-                                  final sLat = pickupStops[i]['lat'] as double;
-                                  final sLng = pickupStops[i]['lng'] as double;
-                                  if (sLat != 0 && sLng != 0 && _isMapReady) {
-                                    _mapController.move(LatLng(sLat, sLng), 15);
-                                  }
-                                },
+                    // 1. Multi-Stop Route Steps Bar (Farthest → Nearest → Customer)
+                    if (pickupStops.length > 1) ...[
+                      Builder(
+                        builder: (context) {
+                          final collectedCount = _collectedStopIndices.length;
+                          final allCollected =
+                              isDelivering || collectedCount >= pickupStops.length;
+                          final theme = Theme.of(context);
+                          return Container(
+                            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.onSurface.withValues(alpha: 0.03),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: theme.dividerColor.withValues(alpha: 0.25),
                               ),
-                              if (i < pickupStops.length - 1)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                                  child: Icon(
-                                    isAr ? LucideIcons.chevronLeft : LucideIcons.chevronRight,
-                                    size: 14,
-                                    color: Theme.of(context).dividerColor,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      LucideIcons.route,
+                                      size: 13.5,
+                                      color: allCollected
+                                          ? AppColors.success
+                                          : AppColors.primary,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        isAr
+                                            ? 'خطوات الاستلام (من الأبعد إلى الأقرب)'
+                                            : 'Pickup Steps (Farthest → Nearest)',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: theme.colorScheme.onSurface
+                                              .withValues(alpha: 0.85),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: (allCollected
+                                                ? AppColors.success
+                                                : AppColors.primary)
+                                            .withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        '$collectedCount / ${pickupStops.length}',
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: allCollected
+                                              ? AppColors.success
+                                              : AppColors.primary,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: Row(
+                                    children: [
+                                      for (int i = 0; i < pickupStops.length; i++) ...[
+                                        _buildStopChip(
+                                          index: i,
+                                          totalStops: pickupStops.length,
+                                          stop: pickupStops[i],
+                                          isActive: !isDelivering && _currentStopIndex == i,
+                                          isCollected: isDelivering ||
+                                              _collectedStopIndices.contains(i),
+                                          isAr: isAr,
+                                          onTap: () {
+                                            if (!isDelivering) {
+                                              setState(() => _currentStopIndex = i);
+                                            }
+                                            final sLat = pickupStops[i]['lat'] as double;
+                                            final sLng = pickupStops[i]['lng'] as double;
+                                            if (sLat != 0 && sLng != 0 && _isMapReady) {
+                                              _mapController.move(LatLng(sLat, sLng), 15);
+                                            }
+                                          },
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                                          child: Icon(
+                                            isAr
+                                                ? LucideIcons.chevronLeft
+                                                : LucideIcons.chevronRight,
+                                            size: 13,
+                                            color: (_collectedStopIndices.contains(i) ||
+                                                    isDelivering)
+                                                ? AppColors.success
+                                                : theme.dividerColor,
+                                          ),
+                                        ),
+                                      ],
+                                      _buildCustomerStepChip(
+                                        isActive: isDelivering,
+                                        isUnlocked: allCollected,
+                                        isAr: isAr,
+                                        onTap: () {
+                                          if (!allCollected) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  isAr
+                                                      ? 'يجب استلام جميع الأصناف من المتاجر أولاً (من الأبعد إلى الأقرب) قبل التوجه للعميل'
+                                                      : 'Collect all items from all stores first (farthest to nearest) before going to the customer',
+                                                ),
+                                                behavior: SnackBarBehavior.floating,
+                                              ),
+                                            );
+                                            return;
+                                          }
+                                          if (customerLat != 0 &&
+                                              customerLng != 0 &&
+                                              _isMapReady) {
+                                            _mapController.move(
+                                              LatLng(customerLat, customerLng),
+                                              15,
+                                            );
+                                          }
+                                        },
+                                      ),
+                                    ],
                                   ),
                                 ),
-                            ],
-                          ],
-                        ),
+                              ],
+                            ),
+                          );
+                        },
                       ),
                       const SizedBox(height: 14),
                     ],
@@ -1348,7 +1429,13 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
                                                       ? (isAr ? 'تم الوصول لنقطة الركوب' : 'Arrived at Pickup')
                                                       : (isAr ? 'تم الوصول لموقع الاستلام' : 'Arrived at Pickup'))
                                                   : (pickupStops.length > 1
-                                                      ? (isAr ? 'المحطة ${_currentStopIndex + 1} من ${pickupStops.length} (استلام)' : 'Stop ${_currentStopIndex + 1} of ${pickupStops.length} (Pickup)')
+                                                      ? () {
+                                                          final role = (currentStop?['roleBadge']?.toString() ?? '').trim();
+                                                          final base = isAr
+                                                              ? 'المحطة ${_currentStopIndex + 1} من ${pickupStops.length} (استلام)'
+                                                              : 'Stop ${_currentStopIndex + 1} of ${pickupStops.length} (Pickup)';
+                                                          return role.isNotEmpty ? '$base • $role' : base;
+                                                        }()
                                                       : (orderType.isRide
                                                           ? (isAr ? 'التوجه إلى نقطة الركوب' : 'Navigate to Pickup')
                                                           : (orderType.isCustomDelivery
@@ -1783,6 +1870,10 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
     required bool isAr,
     required VoidCallback onTap,
   }) {
+    final roleBadge = (stop['roleBadge']?.toString() ?? '').trim();
+    final stopLabel = (stop['storeName']?.toString().trim().isNotEmpty == true)
+        ? stop['storeName'].toString().trim()
+        : (stop['name']?.toString() ?? '');
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
@@ -1792,7 +1883,7 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
         decoration: BoxDecoration(
           color: isCollected
               ? AppColors.success.withValues(alpha: 0.12)
-              : (isActive ? AppColors.primary.withValues(alpha: 0.18) : Colors.transparent),
+              : (isActive ? AppColors.primary.withValues(alpha: 0.16) : Colors.transparent),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: isCollected
@@ -1811,11 +1902,86 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
             ),
             const SizedBox(width: 5),
             Text(
-              isAr ? 'محطة ${index + 1}: ${stop['name'] ?? stop['storeName']}' : 'Stop ${index + 1}: ${stop['name'] ?? stop['storeName']}',
+              '${index + 1}. $stopLabel',
               style: TextStyle(
-                fontSize: 11,
-                fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+                fontSize: 11.5,
+                fontWeight: isActive || isCollected ? FontWeight.w700 : FontWeight.w500,
                 color: isCollected ? AppColors.success : (isActive ? AppColors.primary : null),
+              ),
+            ),
+            if (roleBadge.isNotEmpty) ...[
+              const SizedBox(width: 5),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                decoration: BoxDecoration(
+                  color: (isCollected
+                          ? AppColors.success
+                          : (isActive ? AppColors.primary : Colors.grey))
+                      .withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  roleBadge,
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                    color: isCollected
+                        ? AppColors.success
+                        : (isActive ? AppColors.primary : Colors.grey.shade600),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCustomerStepChip({
+    required bool isActive,
+    required bool isUnlocked,
+    required bool isAr,
+    required VoidCallback onTap,
+  }) {
+    final color = isActive
+        ? AppColors.primary
+        : (isUnlocked ? AppColors.success : Colors.grey);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: isActive
+              ? AppColors.primary.withValues(alpha: 0.16)
+              : (isUnlocked
+                  ? AppColors.success.withValues(alpha: 0.10)
+                  : Colors.grey.withValues(alpha: 0.08)),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: isActive
+                ? AppColors.primary
+                : (isUnlocked ? AppColors.success : Colors.grey.shade400),
+            width: isActive ? 1.5 : 1.0,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isUnlocked ? LucideIcons.navigation : LucideIcons.lock,
+              size: 13,
+              color: color,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              isAr ? 'العميل' : 'Customer',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
+                color: isActive ? AppColors.primary : color,
               ),
             ),
           ],
@@ -2319,8 +2485,8 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
 
       final pickupCtaLabel = hasMultiple
           ? (isAr
-              ? 'تأكيد استلام المحطة الأخيرة مع الصورة'
-              : 'Confirm Final Stop Pickup (Photo)')
+              ? 'تأكيد استلام المحطة الأخيرة والتوجه للعميل'
+              : 'Confirm Final Stop & Go to Customer')
           : orderType.isRide
               ? (isAr ? 'بدء الرحلة' : 'Start Ride')
               : (orderType.isCustomDelivery

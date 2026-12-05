@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { OrderStatus, OrderType, Role } from '@prisma/client';
 import { JwtAccessPayload } from '../../common/interfaces/jwt-payload.interface';
-import { GeoPoint } from '../../common/geo/geo.utils';
+import { GeoPoint, haversineKm } from '../../common/geo/geo.utils';
 import { extractGeoPointFromUnknown } from '../../common/geo/polyline.utils';
 import { DriverTrackingService } from '../location/driver-tracking.service';
 import { RoutingService } from '../location/routing.service';
@@ -18,7 +18,9 @@ interface ProjectedBranchOrVendorView {
 
 interface ProjectedFulfillmentView {
   status?: string | null;
+  pickedUpAt?: unknown;
   stopSequence?: number | null;
+  groupSequence?: number | null;
   vendorBranch?: ProjectedBranchOrVendorView | null;
   vendor?: ProjectedBranchOrVendorView | null;
 }
@@ -88,6 +90,7 @@ export class OrderRouteService {
       order,
       status,
       driverPoint !== null,
+      destination,
     );
 
     const orderedWaypoints: GeoPoint[] = [];
@@ -171,6 +174,7 @@ export class OrderRouteService {
     order: ProjectedOrderView,
     status: string,
     hasLiveDriver: boolean,
+    destination: GeoPoint | null,
   ): GeoPoint[] {
     const fulfillments = Array.isArray(order.vendorFulfillments)
       ? order.vendorFulfillments
@@ -178,22 +182,54 @@ export class OrderRouteService {
 
     const activeFulfillments = fulfillments
       .filter((f) => !DEAD_FULFILLMENT_STATUSES.has(String(f.status ?? '')))
-      .map((f, idx) => ({ f, idx }))
-      .sort((a, b) => {
-        const seqA = Number.isFinite(Number(a.f.stopSequence))
-          ? Number(a.f.stopSequence)
-          : Number.MAX_SAFE_INTEGER;
-        const seqB = Number.isFinite(Number(b.f.stopSequence))
-          ? Number(b.f.stopSequence)
-          : Number.MAX_SAFE_INTEGER;
-        if (seqA !== seqB) return seqA - seqB;
-        return a.idx - b.idx;
+      .map((f, idx) => {
+        const loc = extractGeoPointFromUnknown(
+          f.vendorBranch?.location ??
+            f.vendor?.location ??
+            order.vendorBranch?.location ??
+            order.pickupLocation,
+        );
+        const distToCustomerKm =
+          loc && destination ? haversineKm(loc, destination) : null;
+        return { f, idx, loc, distToCustomerKm };
       })
-      .map((entry) => entry.f);
+      .sort((a, b) => {
+        const grpA =
+          a.f.groupSequence != null && Number.isFinite(Number(a.f.groupSequence))
+            ? Number(a.f.groupSequence)
+            : Number.MAX_SAFE_INTEGER;
+        const grpB =
+          b.f.groupSequence != null && Number.isFinite(Number(b.f.groupSequence))
+            ? Number(b.f.groupSequence)
+            : Number.MAX_SAFE_INTEGER;
+        if (grpA !== grpB) return grpA - grpB;
+
+        const seqA =
+          a.f.stopSequence != null && Number.isFinite(Number(a.f.stopSequence))
+            ? Number(a.f.stopSequence)
+            : Number.MAX_SAFE_INTEGER;
+        const seqB =
+          b.f.stopSequence != null && Number.isFinite(Number(b.f.stopSequence))
+            ? Number(b.f.stopSequence)
+            : Number.MAX_SAFE_INTEGER;
+        if (seqA !== seqB) return seqA - seqB;
+
+        // Fallback when stopSequence is missing/equal: farthest from customer first
+        if (
+          a.distToCustomerKm != null &&
+          b.distToCustomerKm != null &&
+          Math.abs(a.distToCustomerKm - b.distToCustomerKm) > 1e-6
+        ) {
+          return b.distToCustomerKm - a.distToCustomerKm;
+        }
+        return a.idx - b.idx;
+      });
 
     if (activeFulfillments.length > 0) {
       const unpicked = activeFulfillments.filter(
-        (f) => !PICKED_UP_FULFILLMENT_STATUSES.has(String(f.status ?? '')),
+        ({ f }) =>
+          !Boolean(f.pickedUpAt) &&
+          !PICKED_UP_FULFILLMENT_STATUSES.has(String(f.status ?? '')),
       );
       // Include all active stores when order is past pickup without a live driver
       // (or on completed views) so store -> delivery road geometry still renders.
@@ -205,14 +241,8 @@ export class OrderRouteService {
             : [];
 
       const points: GeoPoint[] = [];
-      for (const f of stopsSource) {
-        const loc = extractGeoPointFromUnknown(
-          f.vendorBranch?.location ??
-            f.vendor?.location ??
-            order.vendorBranch?.location ??
-            order.pickupLocation,
-        );
-        if (loc) points.push(loc);
+      for (const entry of stopsSource) {
+        if (entry.loc) points.push(entry.loc);
       }
       if (points.length > 0) return points;
     }

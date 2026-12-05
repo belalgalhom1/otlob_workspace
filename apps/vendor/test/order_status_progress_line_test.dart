@@ -207,5 +207,116 @@ void main() {
       expect(find.text('تم الاستلام'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'renders multi-vendor farthest-to-nearest pickup steps cleanly in EN LTR and AR RTL on 340px phone',
+      (tester) async {
+        final multiOrder = {
+          'id': 'ord-mv-widget',
+          'type': 'STANDARD',
+          'status': 'PARTIALLY_PICKED_UP',
+          'deliveryLocation': {
+            'type': 'Point',
+            'coordinates': [31.20, 30.00],
+          },
+          'vendorFulfillments': [
+            {
+              'id': 'ff-near',
+              'status': 'READY_FOR_PICKUP',
+              'vendor': {'storeName': 'Near Cafe', 'storeNameAr': 'كافيه قريب'},
+              'vendorBranch': {
+                'location': {'type': 'Point', 'coordinates': [31.21, 30.00]},
+              },
+            },
+            {
+              'id': 'ff-far',
+              'status': 'PICKED_UP',
+              'pickedUpAt': '2026-12-05T10:00:00Z',
+              'vendor': {'storeName': 'Far Grill', 'storeNameAr': 'مشويات بعيد'},
+              'vendorBranch': {
+                'location': {'type': 'Point', 'coordinates': [31.32, 30.00]},
+              },
+            },
+          ],
+        };
+
+        for (final isArabic in [false, true]) {
+          final steps = OrderTypeHelper.progressSteps(
+            AppOrderType.standard,
+            isArabic: isArabic,
+            order: multiOrder,
+          )
+              .map(
+                (s) => OrderProgressStepItem(
+                  label: s.label,
+                  icon: OrderStatusProgressLine.iconForStageKey(s.key),
+                  subtitle: s.subtitle,
+                ),
+              )
+              .toList();
+          final currentStep = OrderTypeHelper.currentProgressStepIndex(
+            AppOrderType.standard,
+            'PARTIALLY_PICKED_UP',
+            order: multiOrder,
+          );
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(brightness: Brightness.dark),
+              home: Directionality(
+                textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
+                child: MediaQuery(
+                  data: const MediaQueryData(
+                    textScaler: TextScaler.linear(1.3),
+                  ),
+                  child: Scaffold(
+                    body: Center(
+                      child: SizedBox(
+                        width: 340,
+                        child: OrderStatusProgressLine(
+                          steps: steps,
+                          currentStep: currentStep,
+                          activeStatusLabel:
+                              OrderTypeHelper.activeProgressStatusLabel(
+                            AppOrderType.standard,
+                            'PARTIALLY_PICKED_UP',
+                            isArabic: isArabic,
+                            order: multiOrder,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('8 / 10'), findsOneWidget);
+          expect(
+            find.text(isArabic ? '1. مشويات بعيد' : '1. Far Grill'),
+            findsOneWidget,
+          );
+          expect(
+            find.text(isArabic ? 'الأبعد' : 'Farthest'),
+            findsOneWidget,
+          );
+          expect(
+            find.text(isArabic ? '2. كافيه قريب' : '2. Near Cafe'),
+            findsOneWidget,
+          );
+          expect(
+            find.text(isArabic ? 'الأقرب' : 'Nearest'),
+            findsOneWidget,
+          );
+          expect(
+            find.text(isArabic ? 'التوجه للعميل' : 'To Customer'),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
   });
 }

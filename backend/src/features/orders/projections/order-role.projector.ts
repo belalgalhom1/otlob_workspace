@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { OrderType, Role } from '@prisma/client';
+import { GeoPoint, haversineKm } from '../../../common/geo/geo.utils';
+import { extractGeoPointFromUnknown } from '../../../common/geo/polyline.utils';
 import { JwtAccessPayload } from '../../../common/interfaces/jwt-payload.interface';
 import { OrderEarningsCalculator } from '../../../common/orders/order-earnings.calculator';
 import {
@@ -401,27 +403,37 @@ export class OrderRoleProjector {
                 (fulfillmentIds.size === 0 ? true : fulfillmentIds.has(f.id)),
             );
 
-            myFulfillments.sort((a, b) => {
-              const metaA = groupItemMetaByFulfillmentId.get(a.id);
-              const metaB = groupItemMetaByFulfillmentId.get(b.id);
-              const isActiveA =
-                a.id && activeGroupFulfillmentIds.has(a.id) ? 0 : 1;
-              const isActiveB =
-                b.id && activeGroupFulfillmentIds.has(b.id) ? 0 : 1;
-              if (isActiveA !== isActiveB) return isActiveA - isActiveB;
-              if ((metaA?.groupSequence ?? 0) !== (metaB?.groupSequence ?? 0)) {
-                return (
-                  (metaA?.groupSequence ?? 0) - (metaB?.groupSequence ?? 0)
-                );
-              }
-              return (metaA?.stopSequence ?? 0) - (metaB?.stopSequence ?? 0);
-            });
+            const customerPoint = extractGeoPointFromUnknown(
+              order.deliveryLocation,
+            );
+            const sortedDriverFulfillments = this.sortFulfillmentsByRoute(
+              myFulfillments,
+              groupItemMetaByFulfillmentId,
+              customerPoint,
+              activeGroupFulfillmentIds,
+            );
+            myFulfillments.splice(
+              0,
+              myFulfillments.length,
+              ...sortedDriverFulfillments,
+            );
 
-            for (const f of myFulfillments) {
+            for (let idx = 0; idx < myFulfillments.length; idx++) {
+              const f = myFulfillments[idx];
               const meta = groupItemMetaByFulfillmentId.get(f.id);
               if (meta) {
                 f.deliveryGroupId = meta.deliveryGroupId;
+                f.groupSequence = meta.groupSequence;
                 f.stopSequence = meta.stopSequence;
+              } else if (myFulfillments.length > 1) {
+                f.stopSequence = idx + 1;
+              }
+              const distKm = this.resolveFulfillmentDistanceKm(
+                f,
+                customerPoint,
+              );
+              if (distKm != null) {
+                f.distanceToCustomerKm = Math.round(distKm * 100) / 100;
               }
               f.isContracted =
                 f.isContracted ??
@@ -1175,11 +1187,16 @@ export class OrderRoleProjector {
       Array.isArray(sanitized.vendorFulfillments) &&
       sanitized.vendorFulfillments.length > 0
     ) {
-      const allGroupItems = (order.deliveryGroups ?? []).flatMap((g: any) =>
-        Array.isArray(g.items) ? g.items : [],
+      const customerPoint = extractGeoPointFromUnknown(order.deliveryLocation);
+      const groupItemMeta = this.buildGroupItemMeta(order.deliveryGroups);
+      const sortedCustomerFulfillments = this.sortFulfillmentsByRoute(
+        sanitized.vendorFulfillments,
+        groupItemMeta,
+        customerPoint,
       );
 
-      sanitized.vendorFulfillments = sanitized.vendorFulfillments.map(
+      let liveOrdinal = 0;
+      sanitized.vendorFulfillments = sortedCustomerFulfillments.map(
         (f: any) => {
           const safeF: any = omitKeys(f, ['commissionRate']);
           if (safeF.vendor) {
@@ -1193,6 +1210,10 @@ export class OrderRoleProjector {
               'commissionRate',
             ]);
           }
+          const isLive = f.status !== 'REJECTED' && f.status !== 'CANCELLED';
+          if (isLive) liveOrdinal += 1;
+          const meta = groupItemMeta.get(f.id);
+          const distKm = this.resolveFulfillmentDistanceKm(f, customerPoint);
           const stage =
             f.status === 'REJECTED' || f.status === 'CANCELLED'
               ? f.status
@@ -1205,49 +1226,28 @@ export class OrderRoleProjector {
                     : f.status;
           return {
             ...safeF,
+            ...(meta
+              ? {
+                  deliveryGroupId: meta.deliveryGroupId,
+                  groupSequence: meta.groupSequence,
+                  stopSequence: meta.stopSequence,
+                }
+              : isLive && sortedCustomerFulfillments.length > 1
+                ? { stopSequence: liveOrdinal }
+                : {}),
+            ...(distKm != null
+              ? { distanceToCustomerKm: Math.round(distKm * 100) / 100 }
+              : {}),
             stage,
           };
         },
       );
 
-      sanitized.vendorFulfillments.sort((a: any, b: any) => {
-        const seqA =
-          allGroupItems.find((it: any) => it.fulfillmentId === a.id)
-            ?.sequence ?? 0;
-        const seqB =
-          allGroupItems.find((it: any) => it.fulfillmentId === b.id)
-            ?.sequence ?? 0;
-        return seqA - seqB;
-      });
-
-      const liveFulfillments = sanitized.vendorFulfillments.filter(
-        (f: any) => f.status !== 'REJECTED' && f.status !== 'CANCELLED',
-      );
-      const activeFulfillment = liveFulfillments.find(
-        (f: any) => !f.pickedUpAt && f.status !== 'PICKED_UP',
-      );
-      const totalStops = liveFulfillments.length;
-      const completedStops = liveFulfillments.filter(
-        (f: any) => Boolean(f.pickedUpAt) || f.status === 'PICKED_UP',
-      ).length;
-
       if (order.type == null || order.type === OrderType.STANDARD) {
-        fulfillmentSummary = {
-          totalStops,
-          completedStops,
-          currentStopSequence: activeFulfillment
-            ? (allGroupItems.find(
-                (it: any) => it.fulfillmentId === activeFulfillment.id,
-              )?.sequence ?? 1)
-            : totalStops,
-          currentStopBranchName:
-            activeFulfillment?.vendorBranch?.nameAr ??
-            activeFulfillment?.vendorBranch?.name ??
-            activeFulfillment?.vendor?.storeNameAr ??
-            activeFulfillment?.vendor?.storeName ??
-            null,
-          isFullyCollected: completedStops >= totalStops,
-        };
+        fulfillmentSummary = this.buildFulfillmentSummary(
+          sanitized.vendorFulfillments,
+          groupItemMeta,
+        );
       }
 
       if (!sanitized.vendor && sanitized.vendorFulfillments.length === 1) {
@@ -1343,9 +1343,38 @@ export class OrderRoleProjector {
       Boolean(g.isStacked),
     );
 
-    const fulfillments = Array.isArray(order.vendorFulfillments)
+    const customerPoint = extractGeoPointFromUnknown(order.deliveryLocation);
+    const adminGroupItemMeta = this.buildGroupItemMeta(order.deliveryGroups);
+    const rawFulfillments = Array.isArray(order.vendorFulfillments)
       ? order.vendorFulfillments
       : [];
+    const sortedAdminFulfillments = this.sortFulfillmentsByRoute(
+      rawFulfillments,
+      adminGroupItemMeta,
+      customerPoint,
+    );
+    let adminLiveOrdinal = 0;
+    const fulfillments = sortedAdminFulfillments.map((f: any) => {
+      const isLive = f.status !== 'REJECTED' && f.status !== 'CANCELLED';
+      if (isLive) adminLiveOrdinal += 1;
+      const meta = adminGroupItemMeta.get(f.id);
+      const distKm = this.resolveFulfillmentDistanceKm(f, customerPoint);
+      return {
+        ...f,
+        ...(meta
+          ? {
+              deliveryGroupId: meta.deliveryGroupId,
+              groupSequence: meta.groupSequence,
+              stopSequence: meta.stopSequence,
+            }
+          : isLive && sortedAdminFulfillments.length > 1
+            ? { stopSequence: adminLiveOrdinal }
+            : {}),
+        ...(distKm != null
+          ? { distanceToCustomerKm: Math.round(distKm * 100) / 100 }
+          : {}),
+      };
+    });
     const activeFulfillmentsCount = fulfillments.filter(
       (f: any) => f.status !== 'REJECTED' && f.status !== 'CANCELLED',
     ).length;
@@ -1460,6 +1489,12 @@ export class OrderRoleProjector {
     const storePayments = fulfillments.map((f: any) => ({
       ...this.buildStorePaymentBase(f, true),
       status: f.status,
+      ...(f.deliveryGroupId !== undefined
+        ? { deliveryGroupId: f.deliveryGroupId }
+        : {}),
+      ...(f.stopSequence !== undefined
+        ? { stopSequence: f.stopSequence }
+        : {}),
     }));
     const activeStorePayments = storePayments.filter(
       (sp: any) => sp.status !== 'REJECTED' && sp.status !== 'CANCELLED',
@@ -1518,6 +1553,14 @@ export class OrderRoleProjector {
       ? this.normalizeDeliveryGroupsDrivers(order.deliveryGroups)
       : order.deliveryGroups;
     const normalizedAssistDriver = this.normalizeDriverProjection(assistDriver);
+    const adminFulfillmentSummary =
+      fulfillments.length > 0 &&
+      (order.type == null || order.type === OrderType.STANDARD)
+        ? this.buildFulfillmentSummary(
+            normalizedAdminFulfillments,
+            adminGroupItemMeta,
+          )
+        : null;
 
     return {
       ...order,
@@ -1544,6 +1587,7 @@ export class OrderRoleProjector {
       ...(normalizedAssistDriver
         ? { assistDriver: normalizedAssistDriver }
         : {}),
+      fulfillmentSummary: adminFulfillmentSummary,
       financials: {
         viewRole: 'ADMIN',
         cashToCollect,
@@ -1740,5 +1784,171 @@ export class OrderRoleProjector {
           .map((i: any) => this.normalizeItemImage(i)),
       };
     });
+  }
+
+  private buildGroupItemMeta(deliveryGroups: any): Map<
+    string,
+    {
+      deliveryGroupId: string;
+      stopSequence: number;
+      groupSequence: number;
+    }
+  > {
+    const map = new Map<
+      string,
+      {
+        deliveryGroupId: string;
+        stopSequence: number;
+        groupSequence: number;
+      }
+    >();
+    const groups = (Array.isArray(deliveryGroups) ? deliveryGroups : [])
+      .filter((g: any) => g && g.status !== 'CANCELLED')
+      .sort(
+        (a: any, b: any) => Number(a.sequence ?? 0) - Number(b.sequence ?? 0),
+      );
+    for (const g of groups) {
+      const gSeq = Number(g.sequence ?? 0);
+      const items = (Array.isArray(g.items) ? g.items : [])
+        .slice()
+        .sort(
+          (a: any, b: any) => Number(a.sequence ?? 0) - Number(b.sequence ?? 0),
+        );
+      for (const it of items) {
+        if (!it?.fulfillmentId) continue;
+        map.set(it.fulfillmentId, {
+          deliveryGroupId: g.id,
+          stopSequence: Number(it.sequence ?? 0),
+          groupSequence: gSeq,
+        });
+      }
+    }
+    return map;
+  }
+
+  private resolveFulfillmentDistanceKm(
+    f: any,
+    customerPoint: GeoPoint | null,
+  ): number | null {
+    if (!customerPoint || !f || typeof f !== 'object') return null;
+    const branch = f.vendorBranch;
+    const vendor = f.vendor;
+    const stopPoint =
+      extractGeoPointFromUnknown(branch?.location) ??
+      extractGeoPointFromUnknown(
+        branch?.lat != null && branch?.lng != null
+          ? { lat: branch.lat, lng: branch.lng }
+          : null,
+      ) ??
+      extractGeoPointFromUnknown(vendor?.location) ??
+      extractGeoPointFromUnknown(
+        vendor?.latitude != null && vendor?.longitude != null
+          ? { lat: vendor.latitude, lng: vendor.longitude }
+          : null,
+      );
+    if (!stopPoint) return null;
+    return haversineKm(stopPoint, customerPoint);
+  }
+
+  /**
+   * Orders vendor fulfillments along the canonical pickup sequence:
+   * active group first (when provided) -> live stops before cancelled/rejected
+   * -> deliveryGroup.sequence asc -> deliveryGroupItem.sequence asc (which is
+   * farthest-from-customer first) -> descending distance to customer fallback
+   * -> stable input order.
+   */
+  private sortFulfillmentsByRoute(
+    fulfillments: any[],
+    metaMap: Map<
+      string,
+      {
+        deliveryGroupId: string;
+        stopSequence: number;
+        groupSequence: number;
+      }
+    >,
+    customerPoint: GeoPoint | null,
+    activeGroupFulfillmentIds?: Set<string>,
+  ): any[] {
+    return fulfillments
+      .map((f, idx) => ({
+        f,
+        idx,
+        isDead: f?.status === 'REJECTED' || f?.status === 'CANCELLED' ? 1 : 0,
+        meta: f?.id ? metaMap.get(f.id) : undefined,
+        distKm: this.resolveFulfillmentDistanceKm(f, customerPoint),
+      }))
+      .sort((a, b) => {
+        if (activeGroupFulfillmentIds && activeGroupFulfillmentIds.size > 0) {
+          const isActiveA =
+            a.f?.id && activeGroupFulfillmentIds.has(a.f.id) ? 0 : 1;
+          const isActiveB =
+            b.f?.id && activeGroupFulfillmentIds.has(b.f.id) ? 0 : 1;
+          if (isActiveA !== isActiveB) return isActiveA - isActiveB;
+        }
+        if (a.isDead !== b.isDead) return a.isDead - b.isDead;
+
+        if (a.meta && b.meta) {
+          if (a.meta.groupSequence !== b.meta.groupSequence) {
+            return a.meta.groupSequence - b.meta.groupSequence;
+          }
+          if (a.meta.stopSequence !== b.meta.stopSequence) {
+            return a.meta.stopSequence - b.meta.stopSequence;
+          }
+        } else if (a.meta !== b.meta) {
+          return a.meta ? -1 : 1;
+        }
+
+        if (
+          a.distKm != null &&
+          b.distKm != null &&
+          Math.abs(a.distKm - b.distKm) > 1e-6
+        ) {
+          return b.distKm - a.distKm;
+        }
+
+        return a.idx - b.idx;
+      })
+      .map((entry) => entry.f);
+  }
+
+  private buildFulfillmentSummary(
+    orderedFulfillments: any[],
+    metaMap: Map<
+      string,
+      {
+        deliveryGroupId: string;
+        stopSequence: number;
+        groupSequence: number;
+      }
+    >,
+  ) {
+    const liveFulfillments = orderedFulfillments.filter(
+      (f: any) => f.status !== 'REJECTED' && f.status !== 'CANCELLED',
+    );
+    const activeIndex = liveFulfillments.findIndex(
+      (f: any) => !f.pickedUpAt && f.status !== 'PICKED_UP',
+    );
+    const activeFulfillment =
+      activeIndex >= 0 ? liveFulfillments[activeIndex] : null;
+    const totalStops = liveFulfillments.length;
+    const completedStops = liveFulfillments.filter(
+      (f: any) => Boolean(f.pickedUpAt) || f.status === 'PICKED_UP',
+    ).length;
+
+    return {
+      totalStops,
+      completedStops,
+      currentStopSequence: activeFulfillment
+        ? (metaMap.get(activeFulfillment.id)?.stopSequence ?? activeIndex + 1)
+        : totalStops,
+      currentStopBranchName:
+        activeFulfillment?.vendorBranch?.nameAr ??
+        activeFulfillment?.vendorBranch?.name ??
+        activeFulfillment?.vendor?.storeNameAr ??
+        activeFulfillment?.vendor?.storeName ??
+        null,
+      isFullyCollected: completedStops >= totalStops,
+    };
   }
 }

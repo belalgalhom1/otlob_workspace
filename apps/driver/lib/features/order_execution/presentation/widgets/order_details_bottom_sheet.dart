@@ -246,7 +246,15 @@ class OrderDetailsBottomSheet extends ConsumerWidget {
               // Vendor Details / Pickup Details
               () {
                 final isCustomOrRide = order['type'] == 'CUSTOM_DELIVERY' || order['type'] == 'RIDE';
-                final List<dynamic> fulfillments = (order['vendorFulfillments'] as List?) ?? [];
+                final orderedStops = !isCustomOrRide
+                    ? OrderTypeHelper.orderedVendorStops(
+                        order,
+                        isArabic: isAr,
+                      )
+                    : const <OrderVendorStop>[];
+                final List<dynamic> fulfillments = orderedStops.isNotEmpty
+                    ? orderedStops.map((s) => s.rawFulfillment).toList()
+                    : ((order['vendorFulfillments'] as List?) ?? []);
                 final bool isMultiVendor = !isCustomOrRide && fulfillments.length > 1;
 
                 return Column(
@@ -266,6 +274,18 @@ class OrderDetailsBottomSheet extends ConsumerWidget {
                         color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
+                    if (isMultiVendor) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        isAr
+                            ? 'ترتيب الاستلام: من المتجر الأبعد إلى الأقرب للعميل قبل التوجه للتسليم'
+                            : 'Pickup sequence: farthest store to nearest before heading to the customer',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     if (isCustomOrRide) ...[
                       _buildInfoRow(
@@ -279,6 +299,12 @@ class OrderDetailsBottomSheet extends ConsumerWidget {
                       for (var i = 0; i < fulfillments.length; i++) ...[
                         () {
                           final f = fulfillments[i] is Map ? fulfillments[i] as Map : {};
+                          final stopMeta = i < orderedStops.length ? orderedStops[i] : null;
+                          final roleBadge = stopMeta?.stopRoleBadge(
+                                totalStops: orderedStops.length,
+                                isArabic: isAr,
+                              ) ??
+                              '';
                           final fVendor = f['vendor'] is Map ? f['vendor'] as Map : {};
                           final fBranch = f['vendorBranch'] is Map ? f['vendorBranch'] as Map : {};
                           final vName = (fVendor['storeName'] ?? fVendor['name'] ?? 'Store ${i + 1}').toString();
@@ -333,8 +359,8 @@ class OrderDetailsBottomSheet extends ConsumerWidget {
                                       ),
                                       child: Text(
                                         l10n.localeName == 'ar'
-                                            ? 'المحطة ${i + 1} من ${fulfillments.length}${isPickedUp ? ' (تم الاستلام ✓)' : ''}'
-                                            : 'Stop ${i + 1} of ${fulfillments.length}${isPickedUp ? ' (Picked Up ✓)' : ''}',
+                                            ? 'المحطة ${i + 1} من ${fulfillments.length}${roleBadge.isNotEmpty ? ' • $roleBadge' : ''}${isPickedUp ? ' (تم الاستلام ✓)' : ''}'
+                                            : 'Stop ${i + 1} of ${fulfillments.length}${roleBadge.isNotEmpty ? ' • $roleBadge' : ''}${isPickedUp ? ' (Picked Up ✓)' : ''}',
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(

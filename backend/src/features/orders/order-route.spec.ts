@@ -255,4 +255,63 @@ describe('OrderRouteService', () => {
     expect(res.isRoadRoute).toBe(true);
     expect(res.destination).toEqual({ latitude: 30.065, longitude: 31.26 });
   });
+
+  it('falls back to farthest-from-customer first when stopSequence is missing, and skips collected stops on PARTIALLY_PICKED_UP', async () => {
+    const nearStore = { type: 'Point', coordinates: [31.258, 30.062] }; // very close to dest
+    const farStore = { type: 'Point', coordinates: [31.20, 30.01] }; // far from dest
+
+    const ordersService = {
+      getOne: jest.fn().mockResolvedValue({
+        id: 'ord-mv-fallback',
+        type: OrderType.STANDARD,
+        status: OrderStatus.DRIVER_ASSIGNED,
+        driverId: 'drv-1',
+        deliveryLocation: dest,
+        vendorFulfillments: [
+          { id: 'f-near', status: 'READY_FOR_PICKUP', vendorBranch: { location: nearStore } },
+          { id: 'f-far', status: 'READY_FOR_PICKUP', vendorBranch: { location: farStore } },
+        ],
+      }),
+    };
+    const driverTracking = {
+      getDriverLocationWithState: jest.fn().mockResolvedValue({
+        lat: 30.02,
+        lng: 31.21,
+      }),
+    };
+    const routingService = makeRoutingMock();
+    const service = new OrderRouteService(
+      ordersService as unknown as OrdersService,
+      driverTracking as unknown as DriverTrackingService,
+      routingService as unknown as RoutingService,
+    );
+
+    await service.getOrderRoute(makeActor('u-drv', Role.DRIVER), 'ord-mv-fallback');
+
+    expect(routingService.computeRoute).toHaveBeenCalledWith([
+      { lat: 30.02, lng: 31.21 },
+      { lat: 30.01, lng: 31.2 }, // farthest store first
+      { lat: 30.062, lng: 31.258 }, // nearest store second
+      { lat: 30.065, lng: 31.26 }, // customer last
+    ]);
+
+    // Once farthest store is picked up (PARTIALLY_PICKED_UP), route goes directly to nearest store -> customer
+    ordersService.getOne.mockResolvedValueOnce({
+      id: 'ord-mv-fallback',
+      type: OrderType.STANDARD,
+      status: OrderStatus.PARTIALLY_PICKED_UP,
+      driverId: 'drv-1',
+      deliveryLocation: dest,
+      vendorFulfillments: [
+        { id: 'f-far', stopSequence: 1, status: 'PICKED_UP', pickedUpAt: new Date().toISOString(), vendorBranch: { location: farStore } },
+        { id: 'f-near', stopSequence: 2, status: 'READY_FOR_PICKUP', vendorBranch: { location: nearStore } },
+      ],
+    });
+    await service.getOrderRoute(makeActor('u-drv', Role.DRIVER), 'ord-mv-fallback');
+    expect(routingService.computeRoute).toHaveBeenLastCalledWith([
+      { lat: 30.02, lng: 31.21 },
+      { lat: 30.062, lng: 31.258 }, // remaining nearest store before customer
+      { lat: 30.065, lng: 31.26 }, // customer last
+    ]);
+  });
 });

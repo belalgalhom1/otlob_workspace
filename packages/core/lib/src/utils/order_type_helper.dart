@@ -1,3 +1,5 @@
+import '../location/road_route_utils.dart';
+
 /// Canonical client-side request-type classification & presentation helpers,
 /// mirrored 1:1 from backend `OrderType` (`STANDARD`, `CUSTOM_DELIVERY`, `RIDE`).
 enum AppOrderType {
@@ -25,11 +27,69 @@ enum AppOrderType {
 class OrderProgressStep {
   final String key;
   final String label;
+  final String? subtitle;
 
   const OrderProgressStep({
     required this.key,
     required this.label,
+    this.subtitle,
   });
+}
+
+/// Canonical ordered pickup stop for a multi-vendor standard order.
+///
+/// Mirrors backend `OrderGroupingService.plan()` and `OrderRoleProjector`:
+/// stops are always ordered **farthest-from-customer → nearest-to-customer**
+/// so the driver collects every store's items before heading to the customer.
+class OrderVendorStop {
+  final String fulfillmentId;
+  final String vendorId;
+  final String? deliveryGroupId;
+
+  /// 1-based pickup sequence in canonical farthest-to-nearest order.
+  final int sequence;
+  final int? backendStopSequence;
+  final int? groupSequence;
+  final String storeName;
+  final String branchName;
+  final String displayName;
+  final String status;
+  final bool isPickedUp;
+  final bool isReady;
+  final bool isRejectedOrCancelled;
+  final double? distanceToCustomerKm;
+  final double? latitude;
+  final double? longitude;
+  final Map<String, dynamic> rawFulfillment;
+
+  const OrderVendorStop({
+    required this.fulfillmentId,
+    required this.vendorId,
+    required this.deliveryGroupId,
+    required this.sequence,
+    required this.backendStopSequence,
+    required this.groupSequence,
+    required this.storeName,
+    required this.branchName,
+    required this.displayName,
+    required this.status,
+    required this.isPickedUp,
+    required this.isReady,
+    required this.isRejectedOrCancelled,
+    required this.distanceToCustomerKm,
+    required this.latitude,
+    required this.longitude,
+    required this.rawFulfillment,
+  });
+
+  /// Concise localized positional hint (`Farthest` / `Nearest` / `Stop k`)
+  /// when multiple stops exist on the same order.
+  String stopRoleBadge({required int totalStops, required bool isArabic}) {
+    if (totalStops <= 1) return '';
+    if (sequence == 1) return isArabic ? 'الأبعد' : 'Farthest';
+    if (sequence == totalStops) return isArabic ? 'الأقرب' : 'Nearest';
+    return isArabic ? 'محطة $sequence' : 'Stop $sequence';
+  }
 }
 
 /// Shared single-source-of-truth helpers for distinguishing normal passenger
@@ -410,11 +470,233 @@ class OrderTypeHelper {
     }
   }
 
+  /// Resolves the canonical ordered pickup stops for a `STANDARD` order.
+  ///
+  /// Ordering mirrors the backend (`OrderGroupingService.plan()` and
+  /// `OrderRoleProjector`):
+  /// 1. Active delivery group sequence ascending (`deliveryGroups.sequence`).
+  /// 2. Stop sequence ascending (`deliveryGroups.items[].sequence` / `stopSequence`),
+  ///    which the backend assigns **farthest-from-customer first**.
+  /// 3. Fallback when sequence metadata is absent or tied: descending Haversine
+  ///    distance from the customer's delivery address (farthest → nearest).
+  /// 4. Stable original array order.
+  static List<OrderVendorStop> orderedVendorStops(
+    Map<dynamic, dynamic>? order, {
+    required bool isArabic,
+    String? activeDeliveryGroupId,
+    bool includeRejectedOrCancelled = false,
+  }) {
+    if (order == null) return const [];
+    final rawFulfillments = order['vendorFulfillments'];
+    if (rawFulfillments is! List || rawFulfillments.isEmpty) return const [];
+
+    final customerPoint = _extractCustomerPoint(order);
+
+    // Build canonical (deliveryGroupId, groupSequence, stopSequence) lookup
+    final metaByFulfillmentId = <String, _GroupStopMeta>{};
+    final activeGroupFulfillmentIds = <String>{};
+    final rawGroups = order['deliveryGroups'];
+    if (rawGroups is List && rawGroups.isNotEmpty) {
+      final nonCancelledGroups = rawGroups
+          .whereType<Map>()
+          .where((g) => (g['status']?.toString().toUpperCase() ?? '') != 'CANCELLED')
+          .toList()
+        ..sort((a, b) {
+          final sa = (a['sequence'] as num?)?.toInt() ?? 0;
+          final sb = (b['sequence'] as num?)?.toInt() ?? 0;
+          return sa.compareTo(sb);
+        });
+
+      for (final grp in nonCancelledGroups) {
+        final grpId = grp['id']?.toString();
+        final matchesActiveScope = activeDeliveryGroupId == null ||
+            activeDeliveryGroupId.isEmpty ||
+            grpId == activeDeliveryGroupId;
+        final grpSeq = (grp['sequence'] as num?)?.toInt() ?? 0;
+        final grpItems = grp['items'];
+        if (grpItems is List) {
+          final sortedItems = grpItems.whereType<Map>().toList()
+            ..sort((a, b) {
+              final ia = (a['sequence'] as num?)?.toInt() ?? 0;
+              final ib = (b['sequence'] as num?)?.toInt() ?? 0;
+              return ia.compareTo(ib);
+            });
+          for (final gi in sortedItems) {
+            final fId = gi['fulfillmentId']?.toString();
+            if (fId == null || fId.isEmpty) continue;
+            if (matchesActiveScope) {
+              activeGroupFulfillmentIds.add(fId);
+            }
+            metaByFulfillmentId[fId] = _GroupStopMeta(
+              deliveryGroupId: grpId,
+              groupSequence: grpSeq,
+              stopSequence: (gi['sequence'] as num?)?.toInt() ?? 0,
+            );
+          }
+        }
+      }
+    }
+
+    final shouldScopeToActiveGroup = activeDeliveryGroupId != null &&
+        activeDeliveryGroupId.isNotEmpty &&
+        activeGroupFulfillmentIds.isNotEmpty;
+
+    final entries = <_IndexedStop>[];
+    for (int i = 0; i < rawFulfillments.length; i++) {
+      final raw = rawFulfillments[i];
+      if (raw is! Map) continue;
+      final f = Map<String, dynamic>.from(raw);
+      final fId = f['id']?.toString() ?? '';
+      final fStatus = (f['status']?.toString() ?? 'PENDING').trim().toUpperCase();
+      final isDead = fStatus == 'REJECTED' || fStatus == 'CANCELLED';
+      if (isDead && !includeRejectedOrCancelled) continue;
+
+      if (shouldScopeToActiveGroup &&
+          fId.isNotEmpty &&
+          !activeGroupFulfillmentIds.contains(fId)) {
+        continue;
+      }
+
+      final v = f['vendor'] is Map
+          ? Map<String, dynamic>.from(f['vendor'] as Map)
+          : const <String, dynamic>{};
+      final b = f['vendorBranch'] is Map
+          ? Map<String, dynamic>.from(f['vendorBranch'] as Map)
+          : const <String, dynamic>{};
+
+      final storeName = (isArabic
+              ? (v['storeNameAr'] ?? v['storeName'] ?? v['name'])
+              : (v['storeName'] ?? v['storeNameAr'] ?? v['name']))
+          ?.toString()
+          .trim();
+      final resolvedStore = (storeName != null && storeName.isNotEmpty)
+          ? storeName
+          : (isArabic ? 'متجر' : 'Store');
+      final branchName = (isArabic
+              ? (b['nameAr'] ?? b['name'])
+              : (b['name'] ?? b['nameAr']))
+          ?.toString()
+          .trim() ??
+          '';
+      final displayName = branchName.isNotEmpty
+          ? '$resolvedStore ($branchName)'
+          : resolvedStore;
+
+      final stopPoint = GeoPointUtils.extractPoint(b['location']) ??
+          GeoPointUtils.extractPoint({'lat': b['lat'], 'lng': b['lng']}) ??
+          GeoPointUtils.extractPoint(v['location']) ??
+          GeoPointUtils.extractPoint({
+            'lat': v['latitude'],
+            'lng': v['longitude'],
+          });
+
+      double? distanceKm;
+      final rawBackendDist = f['distanceToCustomerKm'];
+      if (rawBackendDist is num && rawBackendDist.isFinite) {
+        distanceKm = rawBackendDist.toDouble();
+      } else if (stopPoint != null && customerPoint != null) {
+        distanceKm = GeoPointUtils.distanceKm(stopPoint, customerPoint);
+      }
+
+      final meta = fId.isNotEmpty ? metaByFulfillmentId[fId] : null;
+      final backendStopSeq = meta?.stopSequence ??
+          (f['stopSequence'] is num ? (f['stopSequence'] as num).toInt() : null);
+      final groupSeq = meta?.groupSequence ??
+          (f['groupSequence'] is num ? (f['groupSequence'] as num).toInt() : null);
+      final deliveryGroupId =
+          meta?.deliveryGroupId ?? _nonEmptyString(f['deliveryGroupId']);
+
+      final isPickedUp = fStatus == 'PICKED_UP' ||
+          fStatus == 'DELIVERED' ||
+          f['pickedUpAt'] != null;
+      final isReady = fStatus == 'READY_FOR_PICKUP' || isPickedUp;
+
+      entries.add(
+        _IndexedStop(
+          originalIndex: i,
+          isDead: isDead,
+          groupSequence: groupSeq,
+          backendStopSequence: backendStopSeq,
+          distanceToCustomerKm: distanceKm,
+          fulfillmentId: fId,
+          vendorId: f['vendorId']?.toString() ?? '',
+          deliveryGroupId: deliveryGroupId,
+          storeName: resolvedStore,
+          branchName: branchName,
+          displayName: displayName,
+          status: fStatus,
+          isPickedUp: isPickedUp,
+          isReady: isReady,
+          latitude: stopPoint?.latitude,
+          longitude: stopPoint?.longitude,
+          rawFulfillment: f,
+        ),
+      );
+    }
+
+    entries.sort((a, b) {
+      if (a.isDead != b.isDead) return a.isDead ? 1 : -1;
+
+      final aHasSeq = a.backendStopSequence != null;
+      final bHasSeq = b.backendStopSequence != null;
+      if (aHasSeq && bHasSeq) {
+        final ga = a.groupSequence ?? 0;
+        final gb = b.groupSequence ?? 0;
+        if (ga != gb) return ga.compareTo(gb);
+        final sa = a.backendStopSequence!;
+        final sb = b.backendStopSequence!;
+        if (sa != sb) return sa.compareTo(sb);
+      } else if (aHasSeq != bHasSeq) {
+        return aHasSeq ? -1 : 1;
+      }
+
+      // Fallback: farthest from customer first -> nearest to customer last
+      if (a.distanceToCustomerKm != null &&
+          b.distanceToCustomerKm != null &&
+          (a.distanceToCustomerKm! - b.distanceToCustomerKm!).abs() > 1e-6) {
+        return b.distanceToCustomerKm!.compareTo(a.distanceToCustomerKm!);
+      }
+
+      return a.originalIndex.compareTo(b.originalIndex);
+    });
+
+    var liveSeq = 0;
+    return entries.map((e) {
+      if (!e.isDead) liveSeq += 1;
+      return OrderVendorStop(
+        fulfillmentId: e.fulfillmentId,
+        vendorId: e.vendorId,
+        deliveryGroupId: e.deliveryGroupId,
+        sequence: e.isDead ? 0 : liveSeq,
+        backendStopSequence: e.backendStopSequence,
+        groupSequence: e.groupSequence,
+        storeName: e.storeName,
+        branchName: e.branchName,
+        displayName: e.displayName,
+        status: e.status,
+        isPickedUp: e.isPickedUp,
+        isReady: e.isReady,
+        isRejectedOrCancelled: e.isDead,
+        distanceToCustomerKm: e.distanceToCustomerKm,
+        latitude: e.latitude,
+        longitude: e.longitude,
+        rawFulfillment: e.rawFulfillment,
+      );
+    }).toList(growable: false);
+  }
+
   /// Ordered lifecycle steps for the order progress line, mirroring the
   /// backend `OrderStatus` state machine for each [AppOrderType].
+  ///
+  /// When [order] represents a multi-vendor `STANDARD` order (2+ active vendor
+  /// stops), each vendor pickup stop is expanded in canonical
+  /// **farthest-from-customer → nearest-to-customer** order before the final
+  /// customer delivery stages so every item is collected before heading to
+  /// the customer.
   static List<OrderProgressStep> progressSteps(
     AppOrderType type, {
     required bool isArabic,
+    Map<dynamic, dynamic>? order,
   }) {
     switch (type) {
       case AppOrderType.ride:
@@ -472,6 +754,55 @@ class OrderTypeHelper {
           ),
         ];
       case AppOrderType.standard:
+        final stops = order != null
+            ? orderedVendorStops(order, isArabic: isArabic)
+            : const <OrderVendorStop>[];
+        if (stops.length > 1) {
+          return [
+            OrderProgressStep(
+              key: 'PENDING',
+              label: isArabic ? 'تم الطلب' : 'Placed',
+            ),
+            OrderProgressStep(
+              key: 'ACCEPTED',
+              label: isArabic ? 'تم القبول' : 'Accepted',
+            ),
+            OrderProgressStep(
+              key: 'LOOKING_FOR_DRIVER',
+              label: isArabic ? 'بحث عن سائق' : 'Finding Driver',
+            ),
+            OrderProgressStep(
+              key: 'DRIVER_ASSIGNED',
+              label: isArabic ? 'تعيين سائق' : 'Driver Assigned',
+            ),
+            OrderProgressStep(
+              key: 'PREPARING',
+              label: isArabic ? 'التحضير' : 'Preparing',
+            ),
+            OrderProgressStep(
+              key: 'READY_FOR_PICKUP',
+              label: isArabic ? 'جاهز' : 'Ready',
+            ),
+            for (final stop in stops)
+              OrderProgressStep(
+                key: 'PICKUP_STOP_${stop.sequence}',
+                label: '${stop.sequence}. ${stop.storeName}',
+                subtitle: stop.stopRoleBadge(
+                  totalStops: stops.length,
+                  isArabic: isArabic,
+                ),
+              ),
+            OrderProgressStep(
+              key: 'PICKED_UP',
+              label: isArabic ? 'التوجه للعميل' : 'To Customer',
+              subtitle: isArabic ? 'كل الأصناف' : 'All Items',
+            ),
+            OrderProgressStep(
+              key: 'DELIVERED',
+              label: isArabic ? 'تم التوصيل' : 'Delivered',
+            ),
+          ];
+        }
         return [
           OrderProgressStep(
             key: 'PENDING',
@@ -513,8 +844,9 @@ class OrderTypeHelper {
   /// or `-1` when the order is cancelled (timeline should be hidden).
   static int currentProgressStepIndex(
     AppOrderType type,
-    String? rawStatus,
-  ) {
+    String? rawStatus, {
+    Map<dynamic, dynamic>? order,
+  }) {
     final s = (rawStatus ?? '').trim().toUpperCase();
     if (s == 'CANCELLED') return -1;
 
@@ -539,6 +871,42 @@ class OrderTypeHelper {
         case 'ACCEPTED':
         default:
           return 0;
+      }
+    }
+
+    if (order != null) {
+      final stops = orderedVendorStops(order, isArabic: false);
+      if (stops.length > 1) {
+        final n = stops.length;
+        final completedCount = stops.where((st) => st.isPickedUp).length;
+        if (s == 'DELIVERED') return 6 + n + 1;
+        if (s == 'PICKED_UP' || s == 'IN_TRANSIT' || s == 'ARRIVING') {
+          if (completedCount > 0 && completedCount < n) {
+            return 6 + completedCount;
+          }
+          return 6 + n;
+        }
+        if (completedCount >= n) return 6 + n;
+        if (completedCount > 0) return 6 + completedCount;
+        if (s == 'PARTIALLY_PICKED_UP') return 6;
+        switch (s) {
+          case 'ACCEPTED':
+            return 1;
+          case 'LOOKING_FOR_DRIVER':
+            return 2;
+          case 'DRIVER_ASSIGNED':
+          case 'PENDING_PAYMENT':
+            return 3;
+          case 'PREPARING':
+          case 'COOKING':
+            return 4;
+          case 'READY_FOR_PICKUP':
+            return 5;
+          case 'PENDING':
+          case 'CHANGES_REQUESTED':
+          default:
+            return 0;
+        }
       }
     }
 
@@ -569,9 +937,126 @@ class OrderTypeHelper {
     }
   }
 
+  /// Concise header status text for the progress timeline, enriched with
+  /// live multi-vendor stop progress (farthest → nearest → customer).
+  static String activeProgressStatusLabel(
+    AppOrderType type,
+    String? rawStatus, {
+    required bool isArabic,
+    Map<dynamic, dynamic>? order,
+  }) {
+    if (type.isStandard && order != null) {
+      final stops = orderedVendorStops(order, isArabic: isArabic);
+      if (stops.length > 1) {
+        final s = (rawStatus ?? '').trim().toUpperCase();
+        if (s == 'DELIVERED' || s == 'CANCELLED') {
+          return customerStatusLabel(type, rawStatus, isArabic: isArabic);
+        }
+        final completed = stops.where((st) => st.isPickedUp).length;
+        if (completed > 0 && completed < stops.length) {
+          final nextStop = stops.firstWhere(
+            (st) => !st.isPickedUp,
+            orElse: () => stops.last,
+          );
+          return isArabic
+              ? 'تم استلام $completed/${stops.length} • التالي: ${nextStop.storeName}'
+              : 'Collected $completed/${stops.length} • Next: ${nextStop.storeName}';
+        }
+        if (s == 'PARTIALLY_PICKED_UP') {
+          return isArabic
+              ? 'استلام المحطة 1 (الأبعد): ${stops.first.storeName}'
+              : 'Collecting Stop 1 (Farthest): ${stops.first.storeName}';
+        }
+        if (s == 'PICKED_UP' ||
+            s == 'IN_TRANSIT' ||
+            s == 'ARRIVING' ||
+            completed >= stops.length) {
+          return isArabic
+              ? 'تم استلام كل الأصناف (${stops.length}/${stops.length}) • في الطريق للعميل'
+              : 'All items collected (${stops.length}/${stops.length}) • Heading to customer';
+        }
+        if (s == 'READY_FOR_PICKUP') {
+          return isArabic
+              ? 'جاهز • المحطة 1 (الأبعد): ${stops.first.storeName}'
+              : 'Ready • Stop 1 (Farthest): ${stops.first.storeName}';
+        }
+      }
+    }
+    return customerStatusLabel(type, rawStatus, isArabic: isArabic);
+  }
+
+  static RoadRoutePoint? _extractCustomerPoint(Map<dynamic, dynamic> order) {
+    final direct = GeoPointUtils.extractPoint(order['deliveryLocation']) ??
+        GeoPointUtils.extractPoint(
+          order['customer'] is Map ? order['customer']['location'] : null,
+        ) ??
+        GeoPointUtils.extractPoint(order['destinationLocation']);
+    if (direct != null) return direct;
+    final addr = order['deliveryAddress'];
+    if (addr is Map) {
+      return GeoPointUtils.extractPoint({
+        'lat': addr['latitude'] ?? addr['lat'],
+        'lng': addr['longitude'] ?? addr['lng'] ?? addr['long'],
+      });
+    }
+    return null;
+  }
+
   static String? _nonEmptyString(dynamic value) {
     if (value == null) return null;
     final str = value.toString().trim();
     return str.isEmpty ? null : str;
   }
+}
+
+class _GroupStopMeta {
+  final String? deliveryGroupId;
+  final int groupSequence;
+  final int stopSequence;
+
+  const _GroupStopMeta({
+    required this.deliveryGroupId,
+    required this.groupSequence,
+    required this.stopSequence,
+  });
+}
+
+class _IndexedStop {
+  final int originalIndex;
+  final bool isDead;
+  final int? groupSequence;
+  final int? backendStopSequence;
+  final double? distanceToCustomerKm;
+  final String fulfillmentId;
+  final String vendorId;
+  final String? deliveryGroupId;
+  final String storeName;
+  final String branchName;
+  final String displayName;
+  final String status;
+  final bool isPickedUp;
+  final bool isReady;
+  final double? latitude;
+  final double? longitude;
+  final Map<String, dynamic> rawFulfillment;
+
+  const _IndexedStop({
+    required this.originalIndex,
+    required this.isDead,
+    required this.groupSequence,
+    required this.backendStopSequence,
+    required this.distanceToCustomerKm,
+    required this.fulfillmentId,
+    required this.vendorId,
+    required this.deliveryGroupId,
+    required this.storeName,
+    required this.branchName,
+    required this.displayName,
+    required this.status,
+    required this.isPickedUp,
+    required this.isReady,
+    required this.latitude,
+    required this.longitude,
+    required this.rawFulfillment,
+  });
 }

@@ -821,6 +821,22 @@ class _OrderTrackingSheetOverlayState extends State<OrderTrackingSheetOverlay> {
 
     if (fulfillments.isEmpty) return const [];
 
+    final orderedStops = OrderTypeHelper.orderedVendorStops(
+      details,
+      isArabic: s.isArabic,
+      includeRejectedOrCancelled: true,
+    );
+    final activeStopsCount = orderedStops
+        .where((st) => !st.isRejectedOrCancelled)
+        .length;
+    final hasMultiRoute = activeStopsCount > 1;
+    final allStopsCollected = activeStopsCount > 0 &&
+        (orderedStops
+                .where((st) => !st.isRejectedOrCancelled)
+                .every((st) => st.isPickedUp) ||
+            widget.orderStatus == 'PICKED_UP' ||
+            widget.orderStatus == 'DELIVERED');
+
     return [
       Container(
         margin: const EdgeInsets.only(bottom: 10),
@@ -856,32 +872,39 @@ class _OrderTrackingSheetOverlayState extends State<OrderTrackingSheetOverlay> {
                 ),
               ],
             ),
+            if (hasMultiRoute) ...[
+              const SizedBox(height: 4),
+              Text(
+                s.isArabic
+                    ? 'مسار الاستلام: من المتجر الأبعد إلى الأقرب قبل التوصيل إليك'
+                    : 'Pickup steps: farthest store to nearest before delivering to you',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  height: 1.3,
+                  color: isDark ? Colors.white60 : Colors.grey.shade600,
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
-            ...fulfillments.map((f) {
-              if (f is! Map) return const SizedBox.shrink();
+            ...orderedStops.map((stop) {
+              final f = stop.rawFulfillment;
               final v = f['vendor'] is Map ? f['vendor'] as Map : const {};
-              final b = f['vendorBranch'] is Map
-                  ? f['vendorBranch'] as Map
+              final storeName = stop.storeName;
+              final branchName = stop.branchName.isNotEmpty
+                  ? stop.branchName
                   : null;
-              final storeName =
-                  (s.isArabic
-                          ? (v['storeNameAr'] ?? v['storeName'])
-                          : (v['storeName'] ?? v['name']))
-                      ?.toString() ??
-                  'Store';
-              final branchName = b != null
-                  ? (s.isArabic
-                            ? (b['nameAr'] ?? b['name'])
-                            : (b['name'] ?? b['nameAr']))
-                        ?.toString()
-                  : null;
-              final fStatus = f['status']?.toString() ?? 'PENDING';
-              final isRejected =
-                  fStatus == 'REJECTED' || fStatus == 'CANCELLED';
+              final fStatus = stop.status;
+              final isRejected = stop.isRejectedOrCancelled;
               final isReadyOrDone =
                   fStatus == 'READY_FOR_PICKUP' ||
                   fStatus == 'PICKED_UP' ||
                   fStatus == 'DELIVERED';
+              final roleBadge = hasMultiRoute && !isRejected
+                  ? stop.stopRoleBadge(
+                      totalStops: activeStopsCount,
+                      isArabic: s.isArabic,
+                    )
+                  : '';
               final rejectionReason =
                   (s.isArabic
                           ? (f['rejectionReasonAr'] ?? f['rejectionReason'])
@@ -909,6 +932,43 @@ class _OrderTrackingSheetOverlayState extends State<OrderTrackingSheetOverlay> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (hasMultiRoute && !isRejected) ...[
+                      Container(
+                        width: 22,
+                        height: 22,
+                        margin: const EdgeInsets.only(top: 5),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: stop.isPickedUp
+                              ? Colors.green
+                              : AppColors.primary.withValues(alpha: 0.14),
+                          border: Border.all(
+                            color: stop.isPickedUp
+                                ? Colors.green
+                                : AppColors.primary,
+                            width: 1.2,
+                          ),
+                        ),
+                        child: Center(
+                          child: stop.isPickedUp
+                              ? const Icon(
+                                  Icons.check_rounded,
+                                  size: 13,
+                                  color: Colors.white,
+                                )
+                              : Text(
+                                  '${stop.sequence}',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.primary,
+                                    fontFeatures: [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     AppNetworkAvatar(
                       imageUrl: ImageUtils.formatImageUrl(rawLogo),
                       size: 32,
@@ -921,17 +981,45 @@ class _OrderTrackingSheetOverlayState extends State<OrderTrackingSheetOverlay> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            storeName,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              decoration: isRejected
-                                  ? TextDecoration.lineThrough
-                                  : null,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 3,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                storeName,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  decoration: isRejected
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              if (roleBadge.isNotEmpty)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary.withValues(
+                                      alpha: 0.12,
+                                    ),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    roleBadge,
+                                    style: const TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                           if (branchName != null && branchName.isNotEmpty)
                             Text(
@@ -982,6 +1070,57 @@ class _OrderTrackingSheetOverlayState extends State<OrderTrackingSheetOverlay> {
                 ),
               );
             }),
+            if (hasMultiRoute) ...[
+              Divider(
+                height: 14,
+                color: isDark ? Colors.white12 : Colors.grey.shade200,
+              ),
+              Row(
+                children: [
+                  Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: widget.orderStatus == 'DELIVERED'
+                          ? Colors.green
+                          : (allStopsCollected
+                                ? AppColors.primary
+                                : (isDark
+                                      ? Colors.white10
+                                      : Colors.grey.shade200)),
+                    ),
+                    child: Icon(
+                      widget.orderStatus == 'DELIVERED'
+                          ? Icons.check_rounded
+                          : Icons.home_rounded,
+                      size: 13,
+                      color: widget.orderStatus == 'DELIVERED' ||
+                              allStopsCollected
+                          ? Colors.white
+                          : (isDark ? Colors.white54 : Colors.grey.shade600),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      s.isArabic
+                          ? 'التوصيل إليك (بعد استلام جميع الأصناف)'
+                          : 'Deliver to you (after all items are collected)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: allStopsCollected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: allStopsCollected
+                            ? (isDark ? Colors.white : Colors.black87)
+                            : (isDark ? Colors.white54 : Colors.grey.shade600),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),

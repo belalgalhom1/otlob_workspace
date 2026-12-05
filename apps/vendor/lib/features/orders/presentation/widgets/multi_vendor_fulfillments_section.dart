@@ -51,6 +51,20 @@ class MultiVendorFulfillmentsSection extends StatelessWidget {
         userRole == 'VENDOR_MEMBER' ||
         canManageVendors ||
         canManageOrders;
+    final orderedStops = OrderTypeHelper.orderedVendorStops(
+      {
+        ...order,
+        'vendorFulfillments': fulfillments,
+      },
+      isArabic: isArabic,
+      includeRejectedOrCancelled: true,
+    );
+    final displayFulfillments = orderedStops.isNotEmpty
+        ? orderedStops.map((s) => s.rawFulfillment).toList(growable: false)
+        : fulfillments;
+    final activeStopsCount = orderedStops
+        .where((s) => !s.isRejectedOrCancelled)
+        .length;
 
     return Container(
       width: double.infinity,
@@ -65,24 +79,24 @@ class MultiVendorFulfillmentsSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildSectionHeader(theme),
+          _buildSectionHeader(theme, activeStopsCount: activeStopsCount),
           SizedBox(height: isCompact ? 10 : 14),
-          for (var i = 0; i < fulfillments.length; i++)
+          for (var i = 0; i < displayFulfillments.length; i++)
             _buildFulfillmentCard(
               context: context,
               theme: theme,
               index: i,
-              rawFulfillment: fulfillments[i],
+              rawFulfillment: displayFulfillments[i],
               isCompact: isCompact,
               canManagePortions: canManagePortions,
-              isLast: i == fulfillments.length - 1,
+              isLast: i == displayFulfillments.length - 1,
             ),
         ],
       ),
     );
   }
 
-  Widget _buildSectionHeader(ThemeData theme) {
+  Widget _buildSectionHeader(ThemeData theme, {required int activeStopsCount}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -140,9 +154,13 @@ class MultiVendorFulfillmentsSection extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          isArabic
-              ? 'تفاصيل كل متجر والفرع والأصناف المستقلة وحالة التحضير'
-              : 'Each store has a distinct branch stop, status, items, and settlement',
+          activeStopsCount > 1
+              ? (isArabic
+                    ? 'مسار السائق: استلام الأصناف من المتجر الأبعد إلى الأقرب قبل التوجه للعميل'
+                    : 'Driver route: collect items from farthest store to nearest before customer dropoff')
+              : (isArabic
+                    ? 'تفاصيل كل متجر والفرع والأصناف المستقلة وحالة التحضير'
+                    : 'Each store has a distinct branch stop, status, items, and settlement'),
           style: TextStyle(
             fontSize: 11.5,
             height: 1.35,

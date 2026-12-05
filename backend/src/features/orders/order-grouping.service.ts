@@ -116,10 +116,20 @@ export class OrderGroupingService {
       return { groups: [], isSplit: false, thresholds };
     }
 
+    const hasValidCoords = (s: { lat: number; lng: number }): boolean =>
+      Number.isFinite(s.lat) &&
+      Number.isFinite(s.lng) &&
+      (Math.abs(s.lat) > 0.0001 || Math.abs(s.lng) > 0.0001);
+
     const ordered = [...stops].sort((a, b) => {
-      const da = haversineKm(a, customer);
-      const db = haversineKm(b, customer);
-      if (Math.abs(da - db) > 1e-9) return db - da;
+      const aValid = hasValidCoords(a);
+      const bValid = hasValidCoords(b);
+      if (aValid !== bValid) return aValid ? -1 : 1;
+      if (aValid && bValid) {
+        const da = haversineKm(a, customer);
+        const db = haversineKm(b, customer);
+        if (Math.abs(da - db) > 1e-9) return db - da;
+      }
       const keyA = a.vendorBranchId ?? a.vendorId;
       const keyB = b.vendorBranchId ?? b.vendorId;
       return keyA.localeCompare(keyB);
@@ -152,8 +162,11 @@ export class OrderGroupingService {
     }
 
     const plans = groups.map((group, index) => {
+      const calibratedStops = group.filter(hasValidCoords);
+      const distanceSource =
+        calibratedStops.length > 0 ? calibratedStops : group;
       const farthestToCustomerKm = Math.max(
-        ...group.map((s) => haversineKm(s, customer)),
+        ...distanceSource.map((s) => haversineKm(s, customer)),
       );
       return {
         sequence: index + 1,

@@ -176,8 +176,21 @@ export class OrderRejectionRecomputor {
     try {
       const remainingItems = await tx.orderDeliveryGroupItem.findMany({
         where: { deliveryGroupId },
-        select: { fulfillmentId: true },
+        orderBy: { sequence: 'asc' },
+        select: { id: true, fulfillmentId: true, sequence: true },
       });
+      if (typeof tx.orderDeliveryGroupItem?.update === 'function') {
+        for (let idx = 0; idx < remainingItems.length; idx++) {
+          const expectedSeq = idx + 1;
+          const row = remainingItems[idx];
+          if (row.id && row.sequence !== expectedSeq) {
+            await tx.orderDeliveryGroupItem.update({
+              where: { id: row.id },
+              data: { sequence: expectedSeq },
+            });
+          }
+        }
+      }
       const fulfillmentIds = remainingItems.map((i) => i.fulfillmentId);
       const fulfillments = await tx.orderVendorFulfillment.findMany({
         where: { id: { in: fulfillmentIds } },

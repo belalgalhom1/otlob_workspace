@@ -10,6 +10,7 @@ import 'package:core/core.dart'
         CancelToken,
         GeoPointUtils,
         OrderTypeHelper,
+        OrderVendorStop,
         RoadRoutePoint,
         SocketEvent,
         VehicleTypeHelper,
@@ -1185,43 +1186,30 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
     final List<Map<String, dynamic>> stops = [];
     if (_orderDetails == null) return stops;
 
-    final fulfillments = _orderDetails!['vendorFulfillments'];
-    if (_orderType.isStandard &&
-        fulfillments is List &&
-        fulfillments.isNotEmpty) {
-      for (int i = 0; i < fulfillments.length; i++) {
-        final f = fulfillments[i];
-        if (f is! Map) continue;
-        final v = f['vendor'] is Map ? f['vendor'] as Map : {};
-        final b = f['vendorBranch'] is Map ? f['vendorBranch'] as Map : {};
-
-        final stopPoint =
-            extractGeoPoint(b['location']) ??
-            extractGeoPoint({'lat': b['lat'], 'lng': b['lng']}) ??
-            extractGeoPoint({'lat': v['latitude'], 'lng': v['longitude']});
-        if (stopPoint == null) continue;
-        final double sLat = stopPoint.latitude;
-        final double sLng = stopPoint.longitude;
-
-        final storeName = (isArabic
-                ? (v['storeNameAr'] ?? v['storeName'] ?? v['name'] ?? 'متجر')
-                : (v['storeName'] ?? v['storeNameAr'] ?? v['name'] ?? 'Store'))
-            .toString();
-        final branchName = (isArabic
-                ? (b['nameAr'] ?? b['name'] ?? '')
-                : (b['name'] ?? b['nameAr'] ?? ''))
-            .toString();
-        final fStatus = f['status']?.toString() ?? 'PENDING';
-        if (fStatus == 'REJECTED' || fStatus == 'CANCELLED') continue;
-        final isPickedUp = fStatus == 'PICKED_UP' || f['pickedUpAt'] != null || _orderStatus == 'PICKED_UP' || _orderStatus == 'DELIVERED';
+    final orderedVendorStops = _orderType.isStandard
+        ? OrderTypeHelper.orderedVendorStops(
+            _orderDetails,
+            isArabic: isArabic,
+          )
+        : const <OrderVendorStop>[];
+    if (_orderType.isStandard && orderedVendorStops.isNotEmpty) {
+      for (final stop in orderedVendorStops) {
+        if (stop.latitude == null || stop.longitude == null) continue;
+        final isPickedUp = stop.isPickedUp ||
+            _orderStatus == 'PICKED_UP' ||
+            _orderStatus == 'DELIVERED';
 
         stops.add({
-          'index': i + 1,
-          'name': branchName.isNotEmpty ? '$storeName ($branchName)' : storeName,
-          'storeName': storeName,
-          'lat': sLat,
-          'lng': sLng,
-          'status': fStatus,
+          'index': stop.sequence,
+          'name': stop.displayName,
+          'storeName': stop.storeName,
+          'roleBadge': stop.stopRoleBadge(
+            totalStops: orderedVendorStops.length,
+            isArabic: isArabic,
+          ),
+          'lat': stop.latitude!,
+          'lng': stop.longitude!,
+          'status': stop.status,
           'isPickedUp': isPickedUp,
         });
       }

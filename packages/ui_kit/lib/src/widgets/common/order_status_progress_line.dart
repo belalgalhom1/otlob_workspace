@@ -7,17 +7,19 @@ import '../../theme/app_colors.dart';
 class OrderProgressStepItem {
   final String label;
   final IconData icon;
+  final String? subtitle;
 
   const OrderProgressStepItem({
     required this.label,
     required this.icon,
+    this.subtitle,
   });
 }
 
 /// Reusable, presentation-only multi-stage order progress timeline.
 ///
 /// Adapts automatically between a full-width balanced row on wide screens and
-/// an auto-centering horizontal track on compact phones so 6–8 lifecycle
+/// an auto-centering horizontal track on compact phones so 6–12 lifecycle
 /// stages remain crisp and readable in both LTR English and RTL Arabic.
 class OrderStatusProgressLine extends StatefulWidget {
   final List<OrderProgressStepItem> steps;
@@ -37,7 +39,11 @@ class OrderStatusProgressLine extends StatefulWidget {
 
   /// Presentation-only icon mapping for canonical lifecycle stage keys.
   static IconData iconForStageKey(String key) {
-    switch (key.trim().toUpperCase()) {
+    final normalized = key.trim().toUpperCase();
+    if (normalized.startsWith('PICKUP_STOP')) {
+      return LucideIcons.store;
+    }
+    switch (normalized) {
       case 'PENDING':
         return LucideIcons.shoppingBag;
       case 'ACCEPTED':
@@ -48,7 +54,7 @@ class OrderStatusProgressLine extends StatefulWidget {
       case 'PENDING_PAYMENT':
         return LucideIcons.user;
       case 'PREPARING':
-        return LucideIcons.store;
+        return LucideIcons.utensils;
       case 'READY_FOR_PICKUP':
         return LucideIcons.packageCheck;
       case 'PICKED_UP':
@@ -68,6 +74,7 @@ class OrderStatusProgressLine extends StatefulWidget {
 
 class _OrderStatusProgressLineState extends State<OrderStatusProgressLine> {
   static const double _baseStepWidth = 76.0;
+  static const double _subtitleStepWidth = 86.0;
   final ScrollController _scrollController = ScrollController();
   double _lastViewportWidth = 0;
   double _lastStepWidth = _baseStepWidth;
@@ -235,10 +242,16 @@ class _OrderStatusProgressLineState extends State<OrderStatusProgressLine> {
           // Responsive connected step track (adapts to TextScaler & width)
           LayoutBuilder(
             builder: (context, constraints) {
+              final hasSubtitles = widget.steps.any(
+                (s) => s.subtitle != null && s.subtitle!.trim().isNotEmpty,
+              );
               final textScaleFactor =
                   (MediaQuery.textScalerOf(context).scale(10.5) / 10.5)
                       .clamp(1.0, 1.45);
-              final stepWidth = (_baseStepWidth * textScaleFactor).ceilToDouble();
+              final baseWidth = hasSubtitles
+                  ? _subtitleStepWidth
+                  : _baseStepWidth;
+              final stepWidth = (baseWidth * textScaleFactor).ceilToDouble();
               _lastStepWidth = stepWidth;
               final maxWidth = constraints.maxWidth.isFinite
                   ? constraints.maxWidth
@@ -262,6 +275,7 @@ class _OrderStatusProgressLineState extends State<OrderStatusProgressLine> {
                     : (index < clampedStep ? activeAccent : inactiveLineColor);
 
                 final nodeSize = isCurrent ? 28.0 : 24.0;
+                final subtitle = step.subtitle?.trim();
 
                 return Column(
                   mainAxisSize: MainAxisSize.min,
@@ -350,6 +364,39 @@ class _OrderStatusProgressLineState extends State<OrderStatusProgressLine> {
                         ),
                       ),
                     ),
+                    if (subtitle != null && subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isCurrent
+                              ? activeAccent.withValues(alpha: 0.14)
+                              : (isCompleted
+                                  ? activeAccent.withValues(alpha: 0.08)
+                                  : (isDark
+                                      ? Colors.white.withValues(alpha: 0.06)
+                                      : Colors.black.withValues(alpha: 0.05))),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 9,
+                            height: 1.15,
+                            fontWeight: FontWeight.w600,
+                            color: isCurrent || isCompleted
+                                ? activeAccent
+                                : upcomingLabelColor,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 );
               }
