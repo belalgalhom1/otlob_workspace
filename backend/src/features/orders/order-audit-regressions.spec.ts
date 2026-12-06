@@ -1142,7 +1142,14 @@ describe('Audit 8c1c1fa Backend Regressions', () => {
           },
           orderDeliveryGroupItem: {
             count: jest.fn().mockResolvedValue(1),
-            findMany: jest.fn().mockResolvedValue([{ fulfillmentId: 'ff-1' }]),
+            findMany: jest.fn().mockResolvedValue([
+              {
+                deliveryGroupId: 'grp-rem-1',
+                fulfillmentId: 'ff-1',
+                sequence: 2,
+              },
+            ]),
+            update: jest.fn().mockResolvedValue({}),
           },
           orderVendorFulfillment: {
             findMany: jest.fn().mockResolvedValue([
@@ -1181,6 +1188,15 @@ describe('Audit 8c1c1fa Backend Regressions', () => {
           OrderStatus.PENDING,
         );
 
+        expect(txPrisma.orderDeliveryGroupItem.update).toHaveBeenCalledWith({
+          where: {
+            deliveryGroupId_fulfillmentId: {
+              deliveryGroupId: 'grp-rem-1',
+              fulfillmentId: 'ff-1',
+            },
+          },
+          data: { sequence: 1 },
+        });
         expect(settingsSvc.calculateGroupDeliveryFee).toHaveBeenCalledWith(
           expect.any(Array),
           null,

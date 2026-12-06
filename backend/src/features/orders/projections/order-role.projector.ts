@@ -390,8 +390,12 @@ export class OrderRoleProjector {
           const activeGroupItems = Array.isArray(activeGroup?.items)
             ? activeGroup.items
             : [];
-          const activeGroupFulfillmentIds = new Set(
-            activeGroupItems.map((it: any) => it.fulfillmentId).filter(Boolean),
+          const activeGroupFulfillmentIds = new Set<string>(
+            activeGroupItems
+              .map((it: any) =>
+                typeof it?.fulfillmentId === 'string' ? it.fulfillmentId : '',
+              )
+              .filter(Boolean),
           );
 
           if (order.vendorFulfillments) {
