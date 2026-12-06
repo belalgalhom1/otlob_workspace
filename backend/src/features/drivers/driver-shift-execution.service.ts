@@ -67,6 +67,12 @@ export class DriverShiftExecutionService {
     if (!driver.isApproved) {
       throw new ForbiddenException(DriverErrors.NOT_APPROVED);
     }
+    if (
+      typeof this.driversRepository.countActiveMobileWallets === 'function' &&
+      (await this.driversRepository.countActiveMobileWallets(driver.id)) === 0
+    ) {
+      throw new BadRequestException(DriverErrors.MOBILE_WALLET_REQUIRED);
+    }
     const shift = await this.driversRepository.findShiftById(
       shiftId,
       driver.id,

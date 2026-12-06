@@ -733,6 +733,69 @@ describe('Drivers & Assist Clean Architecture', () => {
       ).rejects.toThrow(new BadRequestException(DriverErrors.SHIFT_TOO_EARLY));
     });
 
+    it('blocks startShift with MOBILE_WALLET_REQUIRED when driver has no active mobile wallet and allows once added', async () => {
+      const now = Date.now();
+      const countActiveMobileWallets = jest.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+      const storage = {
+        upload: jest.fn().mockResolvedValue('/media/drivers/shift-starts/selfie.jpg'),
+        delete: jest.fn().mockResolvedValue(undefined),
+      };
+      const driversRepository: any = {
+        findByUserId: jest.fn().mockResolvedValue({
+          id: 'drv-1',
+          userId: 'drv-user-1',
+          status: DriverStatus.OFFLINE,
+          isApproved: true,
+        }),
+        countActiveMobileWallets,
+        findShiftById: jest.fn().mockResolvedValue({
+          id: 'shift-1',
+          driverId: 'drv-1',
+          status: DriverShiftStatus.SCHEDULED,
+          zoneId: null,
+          startTime: new Date(now - 5 * 60_000),
+          endTime: new Date(now + 4 * 60 * 60_000),
+        }),
+        startShiftSafely: jest.fn().mockResolvedValue({
+          id: 'shift-1',
+          status: DriverShiftStatus.ACTIVE,
+          startPhotoUrl: '/media/drivers/shift-starts/selfie.jpg',
+        }),
+        findById: jest.fn().mockResolvedValue({
+          id: 'drv-1',
+          userId: 'drv-user-1',
+          status: DriverStatus.OFFLINE,
+        }),
+        updateStatus: jest.fn().mockResolvedValue(undefined),
+      };
+      const execService = new DriverShiftExecutionService(
+        driversRepository,
+        storage as any,
+        {} as any,
+        { trackDriverLocation: jest.fn() } as any,
+        {} as any,
+        { emit: jest.fn() } as any,
+      );
+
+      // 0 wallets -> rejected before photo upload or shift start
+      await expect(
+        execService.startShift('drv-user-1', 'shift-1', {
+          buffer: Buffer.from('img'),
+        } as any),
+      ).rejects.toThrow(
+        new BadRequestException(DriverErrors.MOBILE_WALLET_REQUIRED),
+      );
+      expect(storage.upload).not.toHaveBeenCalled();
+      expect(driversRepository.startShiftSafely).not.toHaveBeenCalled();
+
+      // 1 active wallet -> succeeds cleanly
+      const started = await execService.startShift('drv-user-1', 'shift-1', {
+        buffer: Buffer.from('img'),
+      } as any);
+      expect(started.status).toBe(DriverShiftStatus.ACTIVE);
+      expect(storage.upload).toHaveBeenCalledTimes(1);
+    });
+
     it('DriverManagersService.assertManagesDriver authorizes in O(1) without scanning all drivers', async () => {
       const driverFindMany = jest.fn();
       const prisma: any = {

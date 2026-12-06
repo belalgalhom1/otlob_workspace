@@ -8,8 +8,13 @@ import 'package:driver/core/utils/error_utils.dart';
 
 class ManageWalletsBottomSheet extends ConsumerStatefulWidget {
   final List<dynamic> driverWallets;
+  final bool startInAddMode;
 
-  const ManageWalletsBottomSheet({super.key, required this.driverWallets});
+  const ManageWalletsBottomSheet({
+    super.key,
+    required this.driverWallets,
+    this.startInAddMode = false,
+  });
 
   @override
   ConsumerState<ManageWalletsBottomSheet> createState() => _ManageWalletsBottomSheetState();
@@ -19,8 +24,14 @@ class _ManageWalletsBottomSheetState extends ConsumerState<ManageWalletsBottomSh
   final _numberController = TextEditingController();
   String _selectedType = 'VODAFONE';
   bool _isLoading = false;
-  bool _isAddingNew = false;
+  late bool _isAddingNew;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _isAddingNew = widget.startInAddMode;
+  }
 
   @override
   void dispose() {
@@ -49,7 +60,7 @@ class _ManageWalletsBottomSheetState extends ConsumerState<ManageWalletsBottomSh
         _selectedType,
       );
       if (mounted) {
-        Navigator.of(context).pop();
+        Navigator.of(context).pop(true);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.walletAddedSuccessfully)),
         );

@@ -1754,6 +1754,7 @@
   "driver_error_status_managed_by_shift": "Online status is managed by your shifts. Start a shift to go online.",
   "driver_error_not_in_shift_zone": "You must be inside the shift zone to start this shift.",
   "driver_error_start_photo_required": "Please take a selfie photo to start your shift.",
+  "driver_error_mobile_wallet_required": "Please add at least one mobile wallet or InstaPay account before starting your shift.",
   "driver_error_shift_too_early": "It is too early to start this shift.",
   "driver_error_shift_already_ended": "This shift has already ended and cannot be started.",
   "driver_error_shift_pool_not_found": "Shift pool not found.",

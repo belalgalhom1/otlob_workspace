@@ -63,6 +63,16 @@ export class DriversRepository {
     });
   }
 
+  async countActiveMobileWallets(driverId: string): Promise<number> {
+    return this.prisma.mobileWallet.count({
+      where: {
+        driverId,
+        isPlatform: false,
+        isActive: true,
+      },
+    });
+  }
+
   async findByUserIdWithUser(userId: string) {
     return this.prisma.driver.findUnique({
       where: { userId },

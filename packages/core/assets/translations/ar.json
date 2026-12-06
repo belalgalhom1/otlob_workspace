@@ -1754,6 +1754,7 @@
   "driver_error_status_managed_by_shift": "تُدار حالة الاتصال تلقائياً عبر الورديات. ابدأ وردية لتصبح متصلاً.",
   "driver_error_not_in_shift_zone": "يجب أن تكون داخل نطاق منطقة الوردية لبدئها.",
   "driver_error_start_photo_required": "يرجى التقاط صورة شخصية لبدء الوردية.",
+  "driver_error_mobile_wallet_required": "يرجى إضافة محفظة إلكترونية أو حساب إنستا باي واحد على الأقل قبل بدء الوردية.",
   "driver_error_shift_too_early": "لا يمكن بدء الوردية مبكراً عن الوقت المسموح به.",
   "driver_error_shift_already_ended": "انتهت هذه الوردية بالفعل ولا يمكن بدؤها.",
   "driver_error_shift_pool_not_found": "مجموعة الورديات غير موجودة.",

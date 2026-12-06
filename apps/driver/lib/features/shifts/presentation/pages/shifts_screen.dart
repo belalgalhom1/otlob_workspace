@@ -13,6 +13,9 @@ import 'package:intl/intl.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:core/core.dart';
+import 'package:data/data.dart';
+import 'package:driver/features/wallet/presentation/wallet_provider.dart';
+import 'package:driver/features/wallet/presentation/widgets/manage_wallets_bottom_sheet.dart';
 
 import 'package:driver/features/shifts/presentation/widgets/available_shifts_tab.dart';
 import 'package:driver/features/shifts/presentation/widgets/swap_board_tab.dart';
@@ -169,9 +172,76 @@ class _MyShiftsTabState extends ConsumerState<_MyShiftsTab> {
     );
   }
 
+  Future<bool> _hasActiveDriverWallet() async {
+    try {
+      final cached = ref.read(driverWalletProvider).asData?.value;
+      List<dynamic>? wallets;
+      if (cached != null && cached['driverWallets'] is List) {
+        wallets = cached['driverWallets'] as List;
+      }
+      if (wallets == null || wallets.isEmpty) {
+        final raw = await ref
+            .read(driverWalletRepositoryProvider)
+            .getMyDriverWallets();
+        wallets = raw is List
+            ? raw
+            : (raw is Map && raw['data'] is List ? raw['data'] as List : []);
+      }
+      return wallets.any((w) => w is Map && w['isActive'] != false);
+    } catch (_) {
+      // Do not block offline/transient errors locally; backend remains authority.
+      return true;
+    }
+  }
+
+  Future<bool> _showWalletRequiredDialog(bool isAr) async {
+    final openWalletSheet = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AppDialog(
+        maxWidth: 420,
+        header: AppDialogHeader(
+          icon: LucideIcons.wallet,
+          title: isAr ? 'إضافة محفظة مطلوبة' : 'Wallet Required',
+          onClose: () => Navigator.pop(ctx, false),
+        ),
+        body: Text(
+          isAr
+              ? 'لا يمكنك بدء الوردية قبل إضافة محفظة إلكترونية أو حساب إنستا باي واحد على الأقل لاستقبال المدفوعات.'
+              : 'You must add at least one mobile wallet or InstaPay account before starting your shift.',
+          style: TextStyle(
+            fontSize: 14,
+            height: 1.5,
+            color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        footer: AppDialogFooter(
+          cancelLabel: isAr ? 'إلغاء' : 'Cancel',
+          onCancel: () => Navigator.pop(ctx, false),
+          confirmLabel: isAr ? 'إضافة محفظة الآن' : 'Add Wallet Now',
+          confirmIcon: LucideIcons.plus,
+          onConfirm: () => Navigator.pop(ctx, true),
+        ),
+      ),
+    );
+
+    if (openWalletSheet != true || !mounted) return false;
+
+    final added = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const ManageWalletsBottomSheet(
+        driverWallets: [],
+        startInAddMode: true,
+      ),
+    );
+    return added == true;
+  }
+
   /// Selfie + GPS start flow: capture a front-camera selfie, confirm it,
-  /// then start. The backend requires the photo and verifies the driver
-  /// is inside the shift zone; on success the driver goes ONLINE.
+  /// then start. The backend requires an active driver wallet, the photo, and
+  /// verifies the driver is inside the shift zone; on success the driver goes ONLINE.
   Future<void> _startShiftWithSelfie(
     Map<String, dynamic> shift,
     AppLocalizations l10n,
@@ -179,6 +249,15 @@ class _MyShiftsTabState extends ConsumerState<_MyShiftsTab> {
     final isAr = l10n.localeName == 'ar';
     final shiftId = shift['id']?.toString() ?? '';
     if (shiftId.isEmpty) return;
+
+    // Pre-check wallet before opening the camera so the driver isn't asked to
+    // take a selfie only to be rejected by the backend.
+    if (!await _hasActiveDriverWallet()) {
+      if (!mounted) return;
+      final added = await _showWalletRequiredDialog(isAr);
+      if (!added || !mounted) return;
+    }
+
     XFile? photo;
     try {
       photo = await ImagePicker().pickImage(
@@ -306,6 +385,12 @@ class _MyShiftsTabState extends ConsumerState<_MyShiftsTab> {
       }
     } catch (e) {
       if (mounted) {
+        if (ApiErrorMapper.fromError(e) ==
+            'driver_error_mobile_wallet_required') {
+          setState(() => _startingShiftId = null);
+          await _showWalletRequiredDialog(isAr);
+          return;
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(ErrorUtils.translate(context, e)),
