@@ -93,6 +93,24 @@ class EnvironmentVariables {
   @IsOptional()
   @IsString()
   OSRM_BASE_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  ENABLE_SWAGGER?: string;
+}
+
+/**
+ * Swagger (/docs, /docs-json) is disabled by default when NODE_ENV=production
+ * unless explicitly opted in with ENABLE_SWAGGER=true.
+ */
+export function isSwaggerEnabled(
+  nodeEnv?: string,
+  enableSwagger?: string,
+): boolean {
+  const flag = enableSwagger?.trim().toLowerCase();
+  if (flag === 'true') return true;
+  if (flag === 'false') return false;
+  return nodeEnv?.trim().toLowerCase() !== 'production';
 }
 
 export function envValidate(config: Record<string, unknown>) {
