@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:api/api.dart';
-import 'package:built_value/json_object.dart';
 import 'package:core/core.dart' show ImageUtils;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -346,6 +345,25 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
                         (vertical?['name'] ?? '').toString().toLowerCase();
                     final verticalNameAr =
                         (vertical?['nameAr'] ?? '').toString().toLowerCase();
+                    final verticalsList = (p['verticals'] is List)
+                        ? (p['verticals'] as List).whereType<Map>()
+                        : const Iterable<Map>.empty();
+                    final matchesAnyVertical = verticalsList.any((v) {
+                      final entry = v['vertical'] is Map
+                          ? v['vertical'] as Map
+                          : v;
+                      final nEn = (entry['name'] ?? '').toString().toLowerCase();
+                      final nAr =
+                          (entry['nameAr'] ?? '').toString().toLowerCase();
+                      return nEn.contains(_searchQuery) ||
+                          nAr.contains(_searchQuery);
+                    });
+                    final isHomePlacement = p['showOnHome'] is bool
+                        ? p['showOnHome'] == true
+                        : (vertical == null && verticalsList.isEmpty);
+                    final matchesHome = isHomePlacement &&
+                        ('home screen'.contains(_searchQuery) ||
+                            'الصفحة الرئيسية'.contains(_searchQuery));
                     return title.contains(_searchQuery) ||
                         titleAr.contains(_searchQuery) ||
                         desc.contains(_searchQuery) ||
@@ -359,7 +377,9 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
                         vendorName.contains(_searchQuery) ||
                         vendorNameAr.contains(_searchQuery) ||
                         verticalName.contains(_searchQuery) ||
-                        verticalNameAr.contains(_searchQuery);
+                        verticalNameAr.contains(_searchQuery) ||
+                        matchesAnyVertical ||
+                        matchesHome;
                   }).toList();
                 }
 
@@ -781,19 +801,25 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
     if (result != null && context.mounted) {
       bool offerSaved = false;
       try {
-        final nextVerticalId = result['verticalId']?.toString();
+        final rawVerticalIds = result['verticalIds'];
+        final verticalIds = rawVerticalIds is List
+            ? rawVerticalIds
+                .map((e) => e.toString().trim())
+                .where((e) => e.isNotEmpty)
+                .toList()
+            : <String>[];
+        final showOnHome = result['showOnHome'] is bool
+            ? result['showOnHome'] as bool
+            : verticalIds.isEmpty;
+
         if (offer != null) {
           final offerId = (offer['id'] ?? offer['_id']).toString();
-          final previousVerticalId =
-              offer['verticalId']?.toString() ??
-              offer['vertical']?['id']?.toString();
           await ref.read(adminOffersRepositoryProvider).offersUpdate(
             id: offerId,
             updateOfferDto: UpdateOfferDto((b) {
               b.variantId = result['variantId'];
-              if (nextVerticalId != null && nextVerticalId.isNotEmpty) {
-                b.verticalId = JsonObject(nextVerticalId);
-              }
+              b.showOnHome = showOnHome;
+              b.verticalIds.replace(verticalIds);
               b.originalPrice = result['originalPrice'];
               b.offerPrice = result['offerPrice'];
               b.sortOrder = result['sortOrder'];
@@ -807,24 +833,14 @@ class _PromotionsScreenState extends ConsumerState<PromotionsScreen> {
             }),
           );
           offerSaved = true;
-          // built_value omits null fields on serialization, so send an explicit
-          // null PATCH only when clearing an existing business-type placement.
-          if (previousVerticalId != null &&
-              previousVerticalId.isNotEmpty &&
-              (nextVerticalId == null || nextVerticalId.isEmpty)) {
-            await ref
-                .read(adminOffersRepositoryProvider)
-                .updateOfferVertical(offerId, null);
-          }
         } else {
           await ref.read(adminOffersRepositoryProvider).createOffer(
             CreateOfferDto((b) {
               b.productId = result['productId'] ?? '';
               b.variantId = result['variantId'];
               b.vendorId = result['vendorId'] ?? '';
-              if (nextVerticalId != null && nextVerticalId.isNotEmpty) {
-                b.verticalId = JsonObject(nextVerticalId);
-              }
+              b.showOnHome = showOnHome;
+              b.verticalIds.replace(verticalIds);
               b.originalPrice = result['originalPrice'] ?? 0;
               b.offerPrice = result['offerPrice'] ?? 0;
               b.sortOrder = result['sortOrder'] ?? 0;
@@ -1017,6 +1033,53 @@ class _PromotionBannerCardState extends State<_PromotionBannerCard> {
     final variant = promo['variant'] as Map?;
     final vendor = promo['vendor'] as Map?;
     final vertical = promo['vertical'] as Map?;
+    final List<({String label, bool isHome})> placements = [];
+    final seenVerticalIds = <String>{};
+    final List<Map> resolvedVerticals = [];
+
+    if (promo['verticals'] is List) {
+      for (final item in (promo['verticals'] as List)) {
+        if (item is Map) {
+          final vMap = item['vertical'] is Map ? item['vertical'] as Map : item;
+          final id = vMap['id']?.toString().trim() ?? '';
+          if (id.isNotEmpty && seenVerticalIds.add(id)) {
+            resolvedVerticals.add(vMap);
+          }
+        }
+      }
+    }
+    if (resolvedVerticals.isEmpty && vertical != null) {
+      resolvedVerticals.add(vertical);
+    }
+
+    final bool showOnHome = isOffer
+        ? (promo['showOnHome'] is bool
+            ? promo['showOnHome'] as bool
+            : resolvedVerticals.isEmpty)
+        : resolvedVerticals.isEmpty;
+
+    if (showOnHome) {
+      placements.add((
+        label: isArabic ? 'الصفحة الرئيسية' : 'Home Screen',
+        isHome: true,
+      ));
+    }
+    for (final vMap in resolvedVerticals) {
+      final vLabel = (isArabic
+              ? (vMap['nameAr'] ?? vMap['name'] ?? '')
+              : (vMap['name'] ?? vMap['nameAr'] ?? ''))
+          .toString()
+          .trim();
+      if (vLabel.isNotEmpty) {
+        placements.add((label: vLabel, isHome: false));
+      }
+    }
+    if (placements.isEmpty) {
+      placements.add((
+        label: isArabic ? 'الصفحة الرئيسية' : 'Home Screen',
+        isHome: true,
+      ));
+    }
 
     final variantName = (isArabic
             ? (variant?['nameAr'] ?? variant?['name'])
@@ -1051,17 +1114,6 @@ class _PromotionBannerCardState extends State<_PromotionBannerCard> {
             : (vendor?['storeName'] ?? vendor?['storeNameAr']))
         ?.toString()
         .trim();
-
-    final verticalLabel = vertical != null
-        ? (isArabic
-            ? (vertical['nameAr'] ?? vertical['name'] ?? '')
-            : (vertical['name'] ?? vertical['nameAr'] ?? ''))
-            .toString()
-            .trim()
-        : '';
-    final placementLabel = verticalLabel.isNotEmpty
-        ? verticalLabel
-        : (isArabic ? 'الصفحة الرئيسية' : 'Home Screen');
 
     final offerPriceNum = num.tryParse(promo['offerPrice']?.toString() ?? '');
     final originalPriceNum =
@@ -1280,17 +1332,35 @@ class _PromotionBannerCardState extends State<_PromotionBannerCard> {
                         spacing: 8,
                         runSpacing: 6,
                         children: [
-                          _buildMetaChip(
-                            context,
-                            icon: vertical != null
-                                ? LucideIcons.layoutGrid
-                                : LucideIcons.house,
-                            label: placementLabel,
-                            tint: vertical != null
-                                ? const Color(0xFF4F46E5)
-                                : const Color(0xFF0D9488),
-                            isDark: isDark,
-                          ),
+                          ...placements
+                              .take(placements.length > 4 ? 3 : placements.length)
+                              .map(
+                                (p) => _buildMetaChip(
+                                  context,
+                                  icon: p.isHome
+                                      ? LucideIcons.house
+                                      : LucideIcons.layoutGrid,
+                                  label: p.label,
+                                  tint: p.isHome
+                                      ? const Color(0xFF0D9488)
+                                      : const Color(0xFF4F46E5),
+                                  isDark: isDark,
+                                ),
+                              ),
+                          if (placements.length > 4)
+                            Tooltip(
+                              message: placements
+                                  .skip(3)
+                                  .map((p) => p.label)
+                                  .join(' • '),
+                              child: _buildMetaChip(
+                                context,
+                                icon: LucideIcons.plus,
+                                label: '+${placements.length - 3}',
+                                tint: const Color(0xFF4F46E5),
+                                isDark: isDark,
+                              ),
+                            ),
                           if (isOffer &&
                               variantName != null &&
                               variantName.isNotEmpty)

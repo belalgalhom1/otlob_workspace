@@ -1,4 +1,5 @@
 import {
+  IsArray,
   IsString,
   IsNotEmpty,
   IsOptional,
@@ -141,13 +142,35 @@ export class CreateOfferDto {
     required: false,
     nullable: true,
     description:
-      'Optional business type (VendorVertical) ID. When set, the offer appears at the top of that business type screen; when omitted/null, it appears on the Home screen.',
+      'Legacy single business type (VendorVertical) ID. Prefer showOnHome + verticalIds for multi-place offers.',
   })
   @Transform(({ value }) => (value === '' ? null : value))
   @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsUUID()
   @IsOptional()
   verticalId?: string | null;
+
+  @ApiProperty({
+    required: false,
+    default: true,
+    description:
+      'Whether this offer appears on the Customer Home Screen (Hot Deals). Can be combined with verticalIds.',
+  })
+  @IsBoolean()
+  @IsOptional()
+  showOnHome?: boolean;
+
+  @ApiProperty({
+    required: false,
+    type: [String],
+    example: ['550e8400-e29b-41d4-a716-446655440000'],
+    description:
+      'List of business type (VendorVertical) IDs where this offer should appear (e.g., Restaurants, Pharmacies). Can be combined with showOnHome.',
+  })
+  @IsArray()
+  @IsUUID(undefined, { each: true })
+  @IsOptional()
+  verticalIds?: string[];
 
   @ApiProperty()
   @IsInt()
@@ -187,13 +210,33 @@ export class UpdateOfferDto {
     required: false,
     nullable: true,
     description:
-      'Optional business type (VendorVertical) ID. Pass null to move offer back to Home screen.',
+      'Legacy single business type (VendorVertical) ID. Prefer showOnHome + verticalIds for multi-place offers.',
   })
   @Transform(({ value }) => (value === '' ? null : value))
   @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsUUID()
   @IsOptional()
   verticalId?: string | null;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Whether this offer appears on the Customer Home Screen (Hot Deals). Can be combined with verticalIds.',
+  })
+  @IsBoolean()
+  @IsOptional()
+  showOnHome?: boolean;
+
+  @ApiProperty({
+    required: false,
+    type: [String],
+    description:
+      'Full list of business type (VendorVertical) IDs where this offer should appear. Replaces existing vertical placements.',
+  })
+  @IsArray()
+  @IsUUID(undefined, { each: true })
+  @IsOptional()
+  verticalIds?: string[];
 
   @ApiProperty({ required: false })
   @IsInt()

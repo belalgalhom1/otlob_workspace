@@ -208,12 +208,13 @@ class OffersApi {
     );
   }
 
-  /// Get all active product offers (optionally filtered by business type verticalId or verticalSlug)
+  /// Get all active product offers (optionally filtered by showOnHome, business type verticalId, or verticalSlug)
   /// 
   ///
   /// Parameters:
   /// * [verticalId] 
   /// * [verticalSlug] 
+  /// * [showOnHome] 
   /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
   /// * [headers] - Can be used to add additional headers to the request
   /// * [extras] - Can be used to add flags to the request
@@ -226,6 +227,7 @@ class OffersApi {
   Future<Response<ApiControllerRoot200Response>> offersControllerFindAllActive({ 
     String? verticalId,
     String? verticalSlug,
+    bool? showOnHome,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -249,6 +251,7 @@ class OffersApi {
     final _queryParameters = <String, dynamic>{
       if (verticalId != null) r'verticalId': encodeQueryParameter(_serializers, verticalId, const FullType(String)),
       if (verticalSlug != null) r'verticalSlug': encodeQueryParameter(_serializers, verticalSlug, const FullType(String)),
+      if (showOnHome != null) r'showOnHome': encodeQueryParameter(_serializers, showOnHome, const FullType(bool)),
     };
 
     final _response = await _dio.request<Object>(

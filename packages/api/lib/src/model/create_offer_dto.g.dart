@@ -16,6 +16,10 @@ class _$CreateOfferDto extends CreateOfferDto {
   @override
   final JsonObject? verticalId;
   @override
+  final bool? showOnHome;
+  @override
+  final BuiltList<String>? verticalIds;
+  @override
   final num originalPrice;
   @override
   final num offerPrice;
@@ -34,6 +38,8 @@ class _$CreateOfferDto extends CreateOfferDto {
     this.variantId,
     required this.vendorId,
     this.verticalId,
+    this.showOnHome,
+    this.verticalIds,
     required this.originalPrice,
     required this.offerPrice,
     this.sortOrder,
@@ -55,6 +61,8 @@ class _$CreateOfferDto extends CreateOfferDto {
         variantId == other.variantId &&
         vendorId == other.vendorId &&
         verticalId == other.verticalId &&
+        showOnHome == other.showOnHome &&
+        verticalIds == other.verticalIds &&
         originalPrice == other.originalPrice &&
         offerPrice == other.offerPrice &&
         sortOrder == other.sortOrder &&
@@ -69,6 +77,8 @@ class _$CreateOfferDto extends CreateOfferDto {
     _$hash = $jc(_$hash, variantId.hashCode);
     _$hash = $jc(_$hash, vendorId.hashCode);
     _$hash = $jc(_$hash, verticalId.hashCode);
+    _$hash = $jc(_$hash, showOnHome.hashCode);
+    _$hash = $jc(_$hash, verticalIds.hashCode);
     _$hash = $jc(_$hash, originalPrice.hashCode);
     _$hash = $jc(_$hash, offerPrice.hashCode);
     _$hash = $jc(_$hash, sortOrder.hashCode);
@@ -85,6 +95,8 @@ class _$CreateOfferDto extends CreateOfferDto {
           ..add('variantId', variantId)
           ..add('vendorId', vendorId)
           ..add('verticalId', verticalId)
+          ..add('showOnHome', showOnHome)
+          ..add('verticalIds', verticalIds)
           ..add('originalPrice', originalPrice)
           ..add('offerPrice', offerPrice)
           ..add('sortOrder', sortOrder)
@@ -113,6 +125,16 @@ class CreateOfferDtoBuilder
   JsonObject? _verticalId;
   JsonObject? get verticalId => _$this._verticalId;
   set verticalId(JsonObject? verticalId) => _$this._verticalId = verticalId;
+
+  bool? _showOnHome;
+  bool? get showOnHome => _$this._showOnHome;
+  set showOnHome(bool? showOnHome) => _$this._showOnHome = showOnHome;
+
+  ListBuilder<String>? _verticalIds;
+  ListBuilder<String> get verticalIds =>
+      _$this._verticalIds ??= ListBuilder<String>();
+  set verticalIds(ListBuilder<String>? verticalIds) =>
+      _$this._verticalIds = verticalIds;
 
   num? _originalPrice;
   num? get originalPrice => _$this._originalPrice;
@@ -146,6 +168,8 @@ class CreateOfferDtoBuilder
       _variantId = $v.variantId;
       _vendorId = $v.vendorId;
       _verticalId = $v.verticalId;
+      _showOnHome = $v.showOnHome;
+      _verticalIds = $v.verticalIds?.toBuilder();
       _originalPrice = $v.originalPrice;
       _offerPrice = $v.offerPrice;
       _sortOrder = $v.sortOrder;
@@ -170,35 +194,53 @@ class CreateOfferDtoBuilder
   CreateOfferDto build() => _build();
 
   _$CreateOfferDto _build() {
-    final _$result =
-        _$v ??
-        _$CreateOfferDto._(
-          productId: BuiltValueNullFieldError.checkNotNull(
-            productId,
-            r'CreateOfferDto',
-            'productId',
-          ),
-          variantId: variantId,
-          vendorId: BuiltValueNullFieldError.checkNotNull(
-            vendorId,
-            r'CreateOfferDto',
-            'vendorId',
-          ),
-          verticalId: verticalId,
-          originalPrice: BuiltValueNullFieldError.checkNotNull(
-            originalPrice,
-            r'CreateOfferDto',
-            'originalPrice',
-          ),
-          offerPrice: BuiltValueNullFieldError.checkNotNull(
-            offerPrice,
-            r'CreateOfferDto',
-            'offerPrice',
-          ),
-          sortOrder: sortOrder,
-          startDate: startDate,
-          endDate: endDate,
+    _$CreateOfferDto _$result;
+    try {
+      _$result =
+          _$v ??
+          _$CreateOfferDto._(
+            productId: BuiltValueNullFieldError.checkNotNull(
+              productId,
+              r'CreateOfferDto',
+              'productId',
+            ),
+            variantId: variantId,
+            vendorId: BuiltValueNullFieldError.checkNotNull(
+              vendorId,
+              r'CreateOfferDto',
+              'vendorId',
+            ),
+            verticalId: verticalId,
+            showOnHome: showOnHome,
+            verticalIds: _verticalIds?.build(),
+            originalPrice: BuiltValueNullFieldError.checkNotNull(
+              originalPrice,
+              r'CreateOfferDto',
+              'originalPrice',
+            ),
+            offerPrice: BuiltValueNullFieldError.checkNotNull(
+              offerPrice,
+              r'CreateOfferDto',
+              'offerPrice',
+            ),
+            sortOrder: sortOrder,
+            startDate: startDate,
+            endDate: endDate,
+          );
+    } catch (_) {
+      late String _$failedField;
+      try {
+        _$failedField = 'verticalIds';
+        _verticalIds?.build();
+      } catch (e) {
+        throw BuiltValueNestedFieldError(
+          r'CreateOfferDto',
+          _$failedField,
+          e.toString(),
         );
+      }
+      rethrow;
+    }
     replace(_$result);
     return _$result;
   }

@@ -89,7 +89,7 @@ Widget _wrapApp({
 
 void main() {
   testWidgets(
-    'AddOfferDialog supports searching Business Type, Vendor, and Product and submits verticalId',
+    'AddOfferDialog supports multi-place selection (Home + multiple business types), vendor/product search, and submits showOnHome + verticalIds',
     (tester) async {
       tester.view.physicalSize = const Size(900, 1000);
       tester.view.devicePixelRatio = 1.0;
@@ -117,7 +117,10 @@ void main() {
       await tester.tap(find.text('Open Offer'));
       await tester.pumpAndSettle();
 
-      // 1. Open Business Type searchable selector and search in English/Arabic
+      // Home Screen is selected by default as a chip
+      expect(find.text('الصفحة الرئيسية (عام)'), findsOneWidget);
+
+      // 1. Open multi-select Display Placements picker, search & add Restaurants + Pharmacies alongside Home
       await tester.tap(find.byKey(const ValueKey('offer_vertical_selector')));
       await tester.pumpAndSettle();
 
@@ -130,8 +133,23 @@ void main() {
       await tester.tap(find.text('مطاعم'));
       await tester.pumpAndSettle();
 
+      // Clear search and also select Pharmacies
+      await tester.enterText(find.byType(TextField).last, 'صيدل');
+      await tester.pumpAndSettle();
+      expect(find.text('صيدليات'), findsOneWidget);
+      await tester.tap(find.text('صيدليات'));
+      await tester.pumpAndSettle();
+
+      // Confirm multi-selection (3 places: Home + Restaurants + Pharmacies)
+      await tester.tap(find.text('تأكيد (3)'));
+      await tester.pumpAndSettle();
+
+      // All 3 placement chips show inside the field
+      expect(find.text('الصفحة الرئيسية (عام)'), findsOneWidget);
+      expect(find.text('مطاعم'), findsOneWidget);
+      expect(find.text('صيدليات'), findsOneWidget);
+
       // Ensure empty vendor selector renders a single non-overlapping hint text
-      // (regression guard against InputDecorator duplicating hintText behind child).
       final vendorSelectorFinder = find.byKey(
         const ValueKey('offer_vendor_selector'),
       );
@@ -175,15 +193,103 @@ void main() {
 
       // Submit dialog
       final createButton = find.byType(ElevatedButton).last;
+      await tester.ensureVisible(createButton);
+      await tester.pumpAndSettle();
       await tester.tap(createButton);
       await tester.pumpAndSettle();
 
       expect(submittedResult, isNotNull);
+      expect(submittedResult!['showOnHome'], isTrue);
+      expect(
+        submittedResult!['verticalIds'],
+        const ['vert-restaurants', 'vert-pharmacy'],
+      );
       expect(submittedResult!['verticalId'], 'vert-restaurants');
       expect(submittedResult!['vendorId'], 'v-burger');
       expect(submittedResult!['productId'], 'p-whopper');
       expect(submittedResult!['originalPrice'], 180);
       expect(submittedResult!['offerPrice'], 120);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'AddOfferDialog requires at least one placement and preserves existing multi-place selections on edit',
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      Map<String, dynamic>? submittedResult;
+
+      await tester.pumpWidget(
+        _wrapApp(
+          locale: const Locale('en'),
+          child: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () async {
+                submittedResult = await showDialog<Map<String, dynamic>>(
+                  context: context,
+                  builder: (_) => const AddOfferDialog(
+                    userRole: 'ADMIN',
+                    offer: {
+                      'id': 'offer-edit',
+                      'vendorId': 'v-burger',
+                      'productId': 'p-whopper',
+                      'originalPrice': 180,
+                      'offerPrice': 130,
+                      'showOnHome': false,
+                      'verticalIds': ['vert-restaurants', 'vert-pharmacy'],
+                    },
+                  ),
+                );
+              },
+              child: const Text('Edit Offer'),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Edit Offer'));
+      await tester.pumpAndSettle();
+
+      // Pre-populated with Restaurants + Pharmacies only (not Home)
+      expect(find.text('Restaurants'), findsOneWidget);
+      expect(find.text('Pharmacies'), findsOneWidget);
+      expect(find.text('Home Screen (General)'), findsNothing);
+
+      // Clear all placements and verify validation blocks submission
+      await tester.tap(find.byKey(const ValueKey('offer_vertical_selector')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(ElevatedButton).last);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Please select at least one display placement'),
+        findsOneWidget,
+      );
+      expect(submittedResult, isNull);
+
+      // Re-select Restaurants only and submit
+      await tester.tap(find.byKey(const ValueKey('offer_vertical_selector')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Restaurants'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply (1)'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(ElevatedButton).last);
+      await tester.pumpAndSettle();
+
+      expect(submittedResult, isNotNull);
+      expect(submittedResult!['showOnHome'], isFalse);
+      expect(submittedResult!['verticalIds'], const ['vert-restaurants']);
       expect(tester.takeException(), isNull);
     },
   );

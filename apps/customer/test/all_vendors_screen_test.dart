@@ -308,6 +308,75 @@ void main() {
   );
 
   test(
+    'offerMatchesHome and offerMatchesVertical support multi-place offers (Home + multiple verticals) and legacy payloads',
+    () {
+      const multiPlaceOffer = <String, dynamic>{
+        'id': 'o-multi',
+        'showOnHome': true,
+        'verticalIds': ['vert-restaurants', 'vert-pharmacy'],
+        'verticalSlugs': ['restaurants', 'pharmacy'],
+        'verticalId': 'vert-restaurants',
+        'verticalSlug': 'restaurants',
+      };
+      const verticalOnlyOffer = <String, dynamic>{
+        'id': 'o-vert-only',
+        'showOnHome': false,
+        'verticalIds': ['vert-restaurants', 'vert-grocery'],
+        'verticalSlugs': ['restaurants', 'grocery'],
+      };
+      const legacyHomeOffer = <String, dynamic>{
+        'id': 'o-legacy-home',
+        'verticalId': null,
+      };
+
+      expect(offerMatchesHome(multiPlaceOffer), isTrue);
+      expect(offerMatchesHome(verticalOnlyOffer), isFalse);
+      expect(offerMatchesHome(legacyHomeOffer), isTrue);
+
+      expect(
+        offerMatchesVertical(
+          multiPlaceOffer,
+          type: 'restaurants',
+          currentVerticalId: 'vert-restaurants',
+        ),
+        isTrue,
+      );
+      expect(
+        offerMatchesVertical(
+          multiPlaceOffer,
+          type: 'pharmacy',
+          currentVerticalId: 'vert-pharmacy',
+        ),
+        isTrue,
+      );
+      expect(
+        offerMatchesVertical(
+          multiPlaceOffer,
+          type: 'grocery',
+          currentVerticalId: 'vert-grocery',
+        ),
+        isFalse,
+      );
+      expect(
+        offerMatchesVertical(
+          verticalOnlyOffer,
+          type: 'all',
+          currentVerticalId: null,
+        ),
+        isFalse,
+      );
+      expect(
+        offerMatchesVertical(
+          verticalOnlyOffer,
+          type: 'grocery',
+          currentVerticalId: 'vert-grocery',
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  test(
     'vendor card helpers prioritize logo over coverImage, compute delivery price, and filter duplicate descriptions',
     () {
       expect(

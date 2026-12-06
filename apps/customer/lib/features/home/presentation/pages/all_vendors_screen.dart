@@ -87,25 +87,15 @@ class _AllVendorsScreenState extends ConsumerState<AllVendorsScreen> {
               }
 
               // Business-type-specific featured offers (same design as Home Hot Deals, banner sized)
-              final verticalOffers = data.offers.where((offer) {
-                final offerVerticalId =
-                    offer['verticalId']?.toString().trim() ?? '';
-                final offerVerticalSlug =
-                    offer['verticalSlug']?.toString().trim() ?? '';
-                if (widget.type == 'all') {
-                  return offerVerticalId.isEmpty;
-                }
-                if (currentVerticalId != null &&
-                    currentVerticalId.isNotEmpty &&
-                    offerVerticalId == currentVerticalId) {
-                  return true;
-                }
-                if (offerVerticalSlug.isNotEmpty &&
-                    offerVerticalSlug == widget.type) {
-                  return true;
-                }
-                return false;
-              }).toList();
+              final verticalOffers = data.offers
+                  .where(
+                    (offer) => offerMatchesVertical(
+                      offer,
+                      type: widget.type,
+                      currentVerticalId: currentVerticalId,
+                    ),
+                  )
+                  .toList();
 
               // Search results from Discovery Search
               final discoverySearch = _searchQuery.isEmpty

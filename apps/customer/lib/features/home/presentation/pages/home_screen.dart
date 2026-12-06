@@ -414,13 +414,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   bottomInset -
                                   6)
                               .clamp(420.0, 1200.0);
-                          final homeOffers = data.offers
-                              .where(
-                                (o) =>
-                                    (o['verticalId']?.toString().trim() ?? '')
-                                        .isEmpty,
-                              )
-                              .toList();
+                          final homeOffers =
+                              data.offers.where(offerMatchesHome).toList();
                           final hasOffers = homeOffers.isNotEmpty;
                           final double sectionGap =
                               (viewportHeight * 0.015).clamp(8.0, 12.0);

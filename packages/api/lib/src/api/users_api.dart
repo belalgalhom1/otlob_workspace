@@ -1866,7 +1866,7 @@ class UsersApi {
     );
   }
 
-  /// Verify the 6-digit code sent to the new email, update email, and automatically unlink Google
+  /// Verify the 6-digit code sent to the new email and update email
   /// 
   ///
   /// Parameters:

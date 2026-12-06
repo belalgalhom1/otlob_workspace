@@ -70,7 +70,12 @@ final List<Map<String, dynamic>> _sampleBannerItems = [
     },
     'variant': {'id': 'var-1', 'name': '6 Pack', 'nameAr': '6 عبوات'},
     'vendor': {'id': 'v-2', 'storeName': 'Super Market', 'storeNameAr': 'سوبر ماركت'},
+    'showOnHome': true,
     'vertical': {'id': 'vert-2', 'name': 'Supermarkets', 'nameAr': 'السوبر ماركت'},
+    'verticals': [
+      {'id': 'vert-2', 'name': 'Supermarkets', 'nameAr': 'السوبر ماركت'},
+      {'id': 'vert-3', 'name': 'Pharmacies', 'nameAr': 'الصيدليات'},
+    ],
   },
 ];
 
@@ -244,10 +249,11 @@ void main() {
         expect(find.text('بانر متجر'), findsOneWidget);
         expect(find.text('بانر عرض خصم'), findsOneWidget);
 
-        // Placement & discount details
-        expect(find.text('الصفحة الرئيسية'), findsOneWidget);
+        // Placement & discount details (offer-1 shows Home + Supermarkets + Pharmacies)
+        expect(find.text('الصفحة الرئيسية'), findsNWidgets(2));
         expect(find.text('المطاعم'), findsOneWidget);
         expect(find.text('السوبر ماركت'), findsOneWidget);
+        expect(find.text('الصيدليات'), findsOneWidget);
         expect(find.text('خصم 25%'), findsOneWidget);
         expect(find.text('75 ج.م'), findsOneWidget);
 
@@ -288,7 +294,9 @@ void main() {
         expect(find.text('Promotion Banner'), findsOneWidget);
         expect(find.text('Store Banner'), findsOneWidget);
         expect(find.text('Offer Banner'), findsOneWidget);
-        expect(find.text('Home Screen'), findsOneWidget);
+        expect(find.text('Home Screen'), findsNWidgets(2));
+        expect(find.text('Supermarkets'), findsOneWidget);
+        expect(find.text('Pharmacies'), findsOneWidget);
         expect(find.text('25% OFF'), findsOneWidget);
         expect(find.text('75 EGP'), findsOneWidget);
         expect(find.text('100 EGP'), findsOneWidget);

@@ -237,7 +237,7 @@ Class | Method | HTTP request | Description
 [*NotificationsApi*](doc/NotificationsApi.md) | [**notificationsControllerUnreadCount**](doc/NotificationsApi.md#notificationscontrollerunreadcount) | **GET** /notifications/unread-count | Get unread notifications count
 [*OffersApi*](doc/OffersApi.md) | [**offersControllerCreate**](doc/OffersApi.md#offerscontrollercreate) | **POST** /offers/admin | Create new product offer
 [*OffersApi*](doc/OffersApi.md) | [**offersControllerFindAll**](doc/OffersApi.md#offerscontrollerfindall) | **GET** /offers/admin | Get all offers (Admin)
-[*OffersApi*](doc/OffersApi.md) | [**offersControllerFindAllActive**](doc/OffersApi.md#offerscontrollerfindallactive) | **GET** /offers | Get all active product offers (optionally filtered by business type verticalId or verticalSlug)
+[*OffersApi*](doc/OffersApi.md) | [**offersControllerFindAllActive**](doc/OffersApi.md#offerscontrollerfindallactive) | **GET** /offers | Get all active product offers (optionally filtered by showOnHome, business type verticalId, or verticalSlug)
 [*OffersApi*](doc/OffersApi.md) | [**offersControllerRemove**](doc/OffersApi.md#offerscontrollerremove) | **DELETE** /offers/admin/{id} | Delete product offer
 [*OffersApi*](doc/OffersApi.md) | [**offersControllerUpdate**](doc/OffersApi.md#offerscontrollerupdate) | **PATCH** /offers/admin/{id} | Update product offer
 [*OrdersApi*](doc/OrdersApi.md) | [**orderAssistDecisionControllerDecideAssist**](doc/OrdersApi.md#orderassistdecisioncontrollerdecideassist) | **POST** /orders/{orderId}/delivery-groups/{deliveryGroupId}/assist/decision | [Customer] Approve or decline an assisted delivery (and its fee)
@@ -332,7 +332,7 @@ Class | Method | HTTP request | Description
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerUpdateNotificationSettings**](doc/UsersApi.md#userscontrollerupdatenotificationsettings) | **PATCH** /users/me/notification-settings | Update my notification settings
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerUpdateUser**](doc/UsersApi.md#userscontrollerupdateuser) | **PATCH** /users/me | Update my profile (name, email, phone, language)
 [*UsersApi*](doc/UsersApi.md) | [**usersControllerUploadAvatar**](doc/UsersApi.md#userscontrolleruploadavatar) | **POST** /users/me/avatar | Upload my avatar
-[*UsersApi*](doc/UsersApi.md) | [**usersControllerVerifyEmailChange**](doc/UsersApi.md#userscontrollerverifyemailchange) | **POST** /users/me/email-change/verify | Verify the 6-digit code sent to the new email, update email, and automatically unlink Google
+[*UsersApi*](doc/UsersApi.md) | [**usersControllerVerifyEmailChange**](doc/UsersApi.md#userscontrollerverifyemailchange) | **POST** /users/me/email-change/verify | Verify the 6-digit code sent to the new email and update email
 [*VendorsBranchesApi*](doc/VendorsBranchesApi.md) | [**vendorBranchesControllerAdminCreate**](doc/VendorsBranchesApi.md#vendorbranchescontrolleradmincreate) | **POST** /vendors/{vendorId}/branches/admin | Create a new branch (Admin Override)
 [*VendorsBranchesApi*](doc/VendorsBranchesApi.md) | [**vendorBranchesControllerAdminRemove**](doc/VendorsBranchesApi.md#vendorbranchescontrolleradminremove) | **DELETE** /vendors/{vendorId}/branches/admin/{branchId} | Delete a branch (Admin Override)
 [*VendorsBranchesApi*](doc/VendorsBranchesApi.md) | [**vendorBranchesControllerAdminUpdate**](doc/VendorsBranchesApi.md#vendorbranchescontrolleradminupdate) | **PATCH** /vendors/{vendorId}/branches/admin/{branchId} | Update a branch (Admin Override)

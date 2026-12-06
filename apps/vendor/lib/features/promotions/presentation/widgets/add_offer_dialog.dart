@@ -20,6 +20,8 @@ class AddOfferDialog extends ConsumerStatefulWidget {
 }
 
 class _AddOfferDialogState extends ConsumerState<AddOfferDialog> {
+  static const String _homePlacementKey = '__HOME__';
+
   final _formKey = GlobalKey<FormState>();
   late TextEditingController _originalPriceController;
   late TextEditingController _offerPriceController;
@@ -29,7 +31,7 @@ class _AddOfferDialogState extends ConsumerState<AddOfferDialog> {
   String? _selectedVendorId;
   String? _selectedProductId;
   String? _selectedVariantId;
-  String? _selectedVerticalId;
+  List<String> _selectedPlacements = const [_homePlacementKey];
 
   DateTime? _startDate;
   DateTime? _endDate;
@@ -62,8 +64,7 @@ class _AddOfferDialogState extends ConsumerState<AddOfferDialog> {
         o?['vendorId'] ?? (isVendorRole ? widget.vendorId : null);
     _selectedProductId = o?['productId'];
     _selectedVariantId = o?['variantId'];
-    _selectedVerticalId =
-        o?['verticalId']?.toString() ?? o?['vertical']?['id']?.toString();
+    _selectedPlacements = _extractInitialPlacements(o);
 
     if (o?['startDate'] != null) {
       _startDate = DateTime.tryParse(o['startDate'].toString());
@@ -90,6 +91,48 @@ class _AddOfferDialogState extends ConsumerState<AddOfferDialog> {
     _offerPriceController.dispose();
     _sortOrderController.dispose();
     super.dispose();
+  }
+
+  List<String> _extractInitialPlacements(dynamic o) {
+    if (o == null) return [_homePlacementKey];
+
+    final seen = <String>{};
+    final verticalIds = <String>[];
+
+    void addVerticalId(dynamic raw) {
+      final id = raw?.toString().trim() ?? '';
+      if (id.isNotEmpty && seen.add(id)) {
+        verticalIds.add(id);
+      }
+    }
+
+    if (o is Map) {
+      if (o['verticalIds'] is List) {
+        for (final item in (o['verticalIds'] as List)) {
+          addVerticalId(item);
+        }
+      }
+      if (o['verticals'] is List) {
+        for (final item in (o['verticals'] as List)) {
+          if (item is Map) {
+            addVerticalId(item['id'] ?? item['vertical']?['id']);
+          }
+        }
+      }
+      addVerticalId(o['verticalId'] ?? o['vertical']?['id']);
+
+      final showOnHome = o['showOnHome'] is bool
+          ? o['showOnHome'] as bool
+          : verticalIds.isEmpty;
+
+      final placements = <String>[
+        if (showOnHome) _homePlacementKey,
+        ...verticalIds,
+      ];
+      return placements.isNotEmpty ? placements : [_homePlacementKey];
+    }
+
+    return [_homePlacementKey];
   }
 
   Future<void> _fetchVerticals() async {
@@ -189,8 +232,9 @@ class _AddOfferDialogState extends ConsumerState<AddOfferDialog> {
           children: [
             AppFieldLabel(
               label: isAr
-                  ? 'مكان العرض (نوع العمل)'
-                  : 'Display Placement (Business Type)',
+                  ? 'أماكن العرض (يمكن اختيار أكثر من مكان)'
+                  : 'Display Placements (Select one or more)',
+              isRequired: true,
             ),
             _buildVerticalSelector(isAr),
             const SizedBox(height: 16),
@@ -270,22 +314,28 @@ class _AddOfferDialogState extends ConsumerState<AddOfferDialog> {
         .map((v) => v['id']?.toString())
         .whereType<String>()
         .toSet();
-    final safeValue =
-        (_selectedVerticalId != null &&
-            validVerticalIds.contains(_selectedVerticalId))
-        ? _selectedVerticalId
-        : null;
+    final safeValues = _selectedPlacements
+        .where(
+          (id) => id == _homePlacementKey || validVerticalIds.contains(id),
+        )
+        .toList();
 
-    final items = <AppSearchableSelectItem<String?>>[
-      AppSearchableSelectItem<String?>(
-        value: null,
+    final items = <AppSearchableSelectItem<String>>[
+      AppSearchableSelectItem<String>(
+        value: _homePlacementKey,
         label: isAr ? 'الصفحة الرئيسية (عام)' : 'Home Screen (General)',
         icon: LucideIcons.house,
         isEmphasized: true,
-        searchTerms: const ['home', 'general', 'الصفحة الرئيسية', 'عام', 'الرئيسية'],
+        searchTerms: const [
+          'home',
+          'general',
+          'الصفحة الرئيسية',
+          'عام',
+          'الرئيسية',
+        ],
       ),
       ..._verticals.map((v) {
-        final id = v['id']?.toString();
+        final id = v['id']?.toString() ?? '';
         final nameEn = (v['name'] ?? '').toString().trim();
         final nameAr = (v['nameAr'] ?? '').toString().trim();
         final slug = (v['slug'] ?? '').toString().trim();
@@ -295,29 +345,44 @@ class _AddOfferDialogState extends ConsumerState<AddOfferDialog> {
         final secondary = isAr
             ? (nameEn.isNotEmpty && nameEn != primary ? nameEn : null)
             : (nameAr.isNotEmpty && nameAr != primary ? nameAr : null);
-        return AppSearchableSelectItem<String?>(
+        return AppSearchableSelectItem<String>(
           value: id,
           label: primary,
           subtitle: secondary,
           icon: LucideIcons.layoutGrid,
           searchTerms: [nameEn, nameAr, slug],
         );
-      }),
+      }).where((item) => item.value.isNotEmpty),
     ];
 
-    return AppSearchableSelectField<String?>(
+    return AppSearchableMultiSelectField<String>(
       key: const ValueKey('offer_vertical_selector'),
-      value: safeValue,
+      values: safeValues,
       items: items,
       icon: LucideIcons.layoutGrid,
-      dialogTitle: isAr
-          ? 'اختر مكان العرض (نوع العمل)'
-          : 'Select Display Placement',
-      searchHintText: isAr ? 'ابحث عن نوع العمل...' : 'Search business type...',
+      hintText: isAr
+          ? 'اختر مكاناً واحداً أو أكثر (الرئيسية، مطاعم، صيدليات...)'
+          : 'Select one or more places (Home, Restaurants, Pharmacies...)',
+      dialogTitle: isAr ? 'اختر أماكن العرض' : 'Select Display Placements',
+      searchHintText: isAr
+          ? 'ابحث عن الرئيسية أو نوع العمل...'
+          : 'Search Home or business type...',
       emptyResultsText: isAr
-          ? 'لا توجد أنواع عمل مطابقة'
-          : 'No matching business types',
-      onChanged: (v) => setState(() => _selectedVerticalId = v),
+          ? 'لا توجد أماكن عرض مطابقة'
+          : 'No matching display placements',
+      confirmLabel: isAr ? 'تأكيد' : 'Apply',
+      cancelLabel: isAr ? 'إلغاء' : 'Cancel',
+      selectAllLabel: isAr ? 'تحديد الكل' : 'Select All',
+      clearAllLabel: isAr ? 'مسح' : 'Clear',
+      validator: (selected) {
+        if (selected == null || selected.isEmpty) {
+          return isAr
+              ? 'يرجى اختيار مكان عرض واحد على الأقل'
+              : 'Please select at least one display placement';
+        }
+        return null;
+      },
+      onChanged: (next) => setState(() => _selectedPlacements = next),
     );
   }
 
@@ -693,11 +758,17 @@ class _AddOfferDialogState extends ConsumerState<AddOfferDialog> {
 
   void _submit() {
     if (_formKey.currentState?.validate() ?? false) {
+      final showOnHome = _selectedPlacements.contains(_homePlacementKey);
+      final verticalIds = _selectedPlacements
+          .where((id) => id != _homePlacementKey)
+          .toList();
       Navigator.pop(context, {
         'productId': _selectedProductId,
         'variantId': _selectedVariantId,
         'vendorId': _selectedVendorId,
-        'verticalId': _selectedVerticalId,
+        'showOnHome': showOnHome,
+        'verticalIds': verticalIds,
+        'verticalId': verticalIds.isNotEmpty ? verticalIds.first : null,
         'originalPrice': double.tryParse(_originalPriceController.text) ?? 0,
         'offerPrice': double.tryParse(_offerPriceController.text) ?? 0,
         'isActive': _isActive,

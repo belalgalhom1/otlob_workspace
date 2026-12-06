@@ -164,6 +164,43 @@ class HomeController extends _$HomeController {
       final offers = offersData
           .map((o) {
             final Map<String, dynamic> offer = Map<String, dynamic>.from(o as Map);
+            final seenIds = <String>{};
+            final verticalIds = <String>[];
+            final seenSlugs = <String>{};
+            final verticalSlugs = <String>[];
+
+            void collectVertical(dynamic raw) {
+              if (raw is! Map) return;
+              final entry = raw['vertical'] is Map ? raw['vertical'] as Map : raw;
+              final id = entry['id']?.toString().trim() ?? '';
+              final slug = entry['slug']?.toString().trim() ?? '';
+              if (id.isNotEmpty && seenIds.add(id)) verticalIds.add(id);
+              if (slug.isNotEmpty && seenSlugs.add(slug)) {
+                verticalSlugs.add(slug);
+              }
+            }
+
+            if (offer['verticals'] is List) {
+              for (final item in (offer['verticals'] as List)) {
+                collectVertical(item);
+              }
+            }
+            if (offer['verticalIds'] is List) {
+              for (final rawId in (offer['verticalIds'] as List)) {
+                final id = rawId?.toString().trim() ?? '';
+                if (id.isNotEmpty && seenIds.add(id)) verticalIds.add(id);
+              }
+            }
+            collectVertical(offer['vertical']);
+            final legacyId = offer['verticalId']?.toString().trim() ?? '';
+            if (legacyId.isNotEmpty && seenIds.add(legacyId)) {
+              verticalIds.add(legacyId);
+            }
+
+            final showOnHome = offer['showOnHome'] is bool
+                ? offer['showOnHome'] as bool
+                : verticalIds.isEmpty;
+
             return {
               'id': offer['id'],
               'originalPrice': offer['originalPrice'],
@@ -171,8 +208,12 @@ class HomeController extends _$HomeController {
               'vendorId': offer['vendorId'],
               'productId': offer['productId'],
               'variantId': offer['variantId'],
-              'verticalId': offer['verticalId'] ?? offer['vertical']?['id'],
-              'verticalSlug': offer['vertical']?['slug'],
+              'showOnHome': showOnHome,
+              'verticalIds': verticalIds,
+              'verticalSlugs': verticalSlugs,
+              'verticalId': verticalIds.isNotEmpty ? verticalIds.first : null,
+              'verticalSlug':
+                  verticalSlugs.isNotEmpty ? verticalSlugs.first : null,
               'isActive': offer['isActive'],
               'sortOrder': offer['sortOrder'],
               'startDate': offer['startDate'],
@@ -216,4 +257,59 @@ class HomeController extends _$HomeController {
       throw ApiErrorMapper.fromError(e);
     }
   }
+}
+
+/// Returns true when an offer is placed on the Customer Home Screen (Hot Deals).
+///
+/// Honors backend `showOnHome` first; falls back to legacy empty-vertical check
+/// when reading cached/older payloads that predate multi-placement support.
+bool offerMatchesHome(Map<String, dynamic> offer) {
+  if (offer['showOnHome'] is bool) {
+    return offer['showOnHome'] as bool;
+  }
+  final verticalIds = offer['verticalIds'];
+  if (verticalIds is List && verticalIds.isNotEmpty) {
+    return false;
+  }
+  return (offer['verticalId']?.toString().trim() ?? '').isEmpty;
+}
+
+/// Returns true when an offer targets the given business type screen ([type] /
+/// [currentVerticalId]). Supports multi-placement offers (`verticalIds` /
+/// `verticalSlugs`) as well as legacy single `verticalId` / `verticalSlug`.
+bool offerMatchesVertical(
+  Map<String, dynamic> offer, {
+  required String type,
+  String? currentVerticalId,
+}) {
+  if (type == 'all') {
+    return offerMatchesHome(offer);
+  }
+
+  final targetId = currentVerticalId?.trim() ?? '';
+  final targetSlug = type.trim();
+
+  if (targetId.isNotEmpty) {
+    final rawIds = offer['verticalIds'];
+    if (rawIds is List &&
+        rawIds.any((id) => id?.toString().trim() == targetId)) {
+      return true;
+    }
+    if ((offer['verticalId']?.toString().trim() ?? '') == targetId) {
+      return true;
+    }
+  }
+
+  if (targetSlug.isNotEmpty) {
+    final rawSlugs = offer['verticalSlugs'];
+    if (rawSlugs is List &&
+        rawSlugs.any((slug) => slug?.toString().trim() == targetSlug)) {
+      return true;
+    }
+    if ((offer['verticalSlug']?.toString().trim() ?? '') == targetSlug) {
+      return true;
+    }
+  }
+
+  return false;
 }

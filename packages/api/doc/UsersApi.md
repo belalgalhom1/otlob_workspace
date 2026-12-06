@@ -29,7 +29,7 @@ Method | HTTP request | Description
 [**usersControllerUpdateNotificationSettings**](UsersApi.md#userscontrollerupdatenotificationsettings) | **PATCH** /users/me/notification-settings | Update my notification settings
 [**usersControllerUpdateUser**](UsersApi.md#userscontrollerupdateuser) | **PATCH** /users/me | Update my profile (name, email, phone, language)
 [**usersControllerUploadAvatar**](UsersApi.md#userscontrolleruploadavatar) | **POST** /users/me/avatar | Upload my avatar
-[**usersControllerVerifyEmailChange**](UsersApi.md#userscontrollerverifyemailchange) | **POST** /users/me/email-change/verify | Verify the 6-digit code sent to the new email, update email, and automatically unlink Google
+[**usersControllerVerifyEmailChange**](UsersApi.md#userscontrollerverifyemailchange) | **POST** /users/me/email-change/verify | Verify the 6-digit code sent to the new email and update email
 
 
 # **usersControllerAdminBan**
@@ -853,7 +853,7 @@ Name | Type | Description  | Notes
 # **usersControllerVerifyEmailChange**
 > ApiControllerRoot200Response usersControllerVerifyEmailChange(verifyEmailChangeDto)
 
-Verify the 6-digit code sent to the new email, update email, and automatically unlink Google
+Verify the 6-digit code sent to the new email and update email
 
 ### Example
 ```dart

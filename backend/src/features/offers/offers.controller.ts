@@ -30,15 +30,23 @@ export class OffersController {
   @Get()
   @ApiOperation({
     summary:
-      'Get all active product offers (optionally filtered by business type verticalId or verticalSlug)',
+      'Get all active product offers (optionally filtered by showOnHome, business type verticalId, or verticalSlug)',
   })
   @ApiQuery({ name: 'verticalId', required: false, type: String })
   @ApiQuery({ name: 'verticalSlug', required: false, type: String })
+  @ApiQuery({ name: 'showOnHome', required: false, type: Boolean })
   findAllActive(
     @Query('verticalId') verticalId?: string,
     @Query('verticalSlug') verticalSlug?: string,
+    @Query('showOnHome') showOnHome?: string,
   ) {
-    return this.offersService.findAllActive(100, { verticalId, verticalSlug });
+    const parsedShowOnHome =
+      showOnHome === 'true' ? true : showOnHome === 'false' ? false : undefined;
+    return this.offersService.findAllActive(100, {
+      verticalId,
+      verticalSlug,
+      showOnHome: parsedShowOnHome,
+    });
   }
 
   @ApiStandardResponse()

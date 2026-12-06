@@ -62,9 +62,9 @@ part 'update_platform_settings_dto.g.dart';
 /// * [driverSearchRadiusStepKm] 
 /// * [driverSearchRadiusMaxKm] 
 /// * [driverSearchMaxAttempts] 
-/// * [driverSearchGeoCandidateLimit] - Max candidates to fetch from Redis geo-radius before SQL filtering (headroom for filters).
-/// * [driverLocationFreshnessTtlSecs] - Driver location freshness TTL in seconds (how long a position is considered live).
-/// * [driverLocationPrecisionMeters] - Location precision reduction in meters for customer-facing tracking (0 = exact).
+/// * [driverSearchGeoCandidateLimit] - Max candidates to fetch from Redis geo-radius before SQL filtering (10-2000).
+/// * [driverLocationFreshnessTtlSecs] - Driver location freshness TTL in seconds (15-3600; must exceed stationary GPS heartbeat).
+/// * [driverLocationPrecisionMeters] - Location precision reduction in meters for customer-facing tracking (0-5000; 0 = exact).
 /// * [groupingMaxBranchDistanceKm] - Smart grouping (km): max straight-line distance between any two vendor branches that may share one delivery group.
 /// * [groupingMaxVendorCustomerDistanceKm] - Smart grouping (km): max straight-line distance from a vendor branch to the customer drop-off for that vendor to be groupable at all.
 /// * [maxMultiVendorVendors] - Maximum unique stores or branches (pickup stops) allowed in a single order (1-20; setting to 1 restricts orders to a single store and single branch). Default 5.
@@ -83,8 +83,8 @@ part 'update_platform_settings_dto.g.dart';
 /// * [multiVendorDeliveryCommissionRate] - Platform delivery cut percentage for multi-vendor orders (0-100).
 /// * [multiVendorDriverManagerCommissionRate] - Driver manager cut percentage for multi-vendor orders (0-100).
 /// * [multiVendorDriverPercentage] - Driver delivery cut percentage for multi-vendor orders (0-100).
-/// * [batchMaxVendorDistanceKm] - Maximum straight-line distance (km) between vendor branches eligible for batch order assignment.
-/// * [batchMaxCustomerDistanceKm] - Maximum straight-line distance (km) between customer drop-off points eligible for batch order assignment.
+/// * [batchMaxVendorDistanceKm] - Maximum straight-line distance (km) between vendor branches eligible for batch order assignment (0-100).
+/// * [batchMaxCustomerDistanceKm] - Maximum straight-line distance (km) between customer drop-off points eligible for batch order assignment (0-100).
 /// * [isMaintenanceMode] 
 /// * [androidMinVersion] 
 /// * [androidLatestVersion] 
@@ -302,15 +302,15 @@ abstract class UpdatePlatformSettingsDto implements Built<UpdatePlatformSettings
   @BuiltValueField(wireName: r'driverSearchMaxAttempts')
   num? get driverSearchMaxAttempts;
 
-  /// Max candidates to fetch from Redis geo-radius before SQL filtering (headroom for filters).
+  /// Max candidates to fetch from Redis geo-radius before SQL filtering (10-2000).
   @BuiltValueField(wireName: r'driverSearchGeoCandidateLimit')
   num? get driverSearchGeoCandidateLimit;
 
-  /// Driver location freshness TTL in seconds (how long a position is considered live).
+  /// Driver location freshness TTL in seconds (15-3600; must exceed stationary GPS heartbeat).
   @BuiltValueField(wireName: r'driverLocationFreshnessTtlSecs')
   num? get driverLocationFreshnessTtlSecs;
 
-  /// Location precision reduction in meters for customer-facing tracking (0 = exact).
+  /// Location precision reduction in meters for customer-facing tracking (0-5000; 0 = exact).
   @BuiltValueField(wireName: r'driverLocationPrecisionMeters')
   num? get driverLocationPrecisionMeters;
 
@@ -379,11 +379,11 @@ abstract class UpdatePlatformSettingsDto implements Built<UpdatePlatformSettings
   @BuiltValueField(wireName: r'multiVendorDriverPercentage')
   num? get multiVendorDriverPercentage;
 
-  /// Maximum straight-line distance (km) between vendor branches eligible for batch order assignment.
+  /// Maximum straight-line distance (km) between vendor branches eligible for batch order assignment (0-100).
   @BuiltValueField(wireName: r'batchMaxVendorDistanceKm')
   num? get batchMaxVendorDistanceKm;
 
-  /// Maximum straight-line distance (km) between customer drop-off points eligible for batch order assignment.
+  /// Maximum straight-line distance (km) between customer drop-off points eligible for batch order assignment (0-100).
   @BuiltValueField(wireName: r'batchMaxCustomerDistanceKm')
   num? get batchMaxCustomerDistanceKm;
 
