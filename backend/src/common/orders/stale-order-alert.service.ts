@@ -1,13 +1,26 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
-import { NotificationType, Role } from '@prisma/client';
+import {
+  DeliveryGroupStatus,
+  NotificationType,
+  OrderStatus,
+  Role,
+} from '@prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
 import {
   EVENT_JOBS,
   QUEUES,
 } from '../../infrastructure/queue/queues.constants';
+
+const DRIVERLESS_GROUP_STATUSES: DeliveryGroupStatus[] = [
+  DeliveryGroupStatus.PENDING,
+  DeliveryGroupStatus.ACCEPTED,
+  DeliveryGroupStatus.LOOKING_FOR_DRIVER,
+  DeliveryGroupStatus.PREPARING,
+  DeliveryGroupStatus.READY_FOR_PICKUP,
+];
 
 export type StaleOrderAlertReason =
   | 'PENDING_VENDOR'
@@ -52,6 +65,17 @@ export class StaleOrderAlertService {
   async alertOrderIfDue(
     input: StaleOrderAlertInput,
   ): Promise<{ alerted: boolean; recipientCount: number }> {
+    const stillDue = await this.isOrderStillDueForReason(
+      input.orderId,
+      input.reason,
+    );
+    if (!stillDue) {
+      this.logger.debug(
+        `Skipping stale order alert [${input.reason}] for #${input.orderNumber}: order is already resolved or terminal`,
+      );
+      return { alerted: false, recipientCount: 0 };
+    }
+
     const intervalMins = this.resolveIntervalMins(input.intervalMins);
     const intervalSecs = Math.max(60, intervalMins * 60);
     const nowMs = Date.now();
@@ -156,6 +180,78 @@ export class StaleOrderAlertService {
     );
 
     return { alerted: true, recipientCount: recipientIds.length };
+  }
+
+  /**
+   * Re-verifies live DB state before sending a Super Admin alert so delayed
+   * queue waves, concurrent manual assignments, driver acceptances, payments,
+   * or cancellations can never fire a false alarm.
+   */
+  private async isOrderStillDueForReason(
+    orderId: string,
+    reason: StaleOrderAlertReason,
+  ): Promise<boolean> {
+    if (typeof this.prisma?.order?.findUnique !== 'function') {
+      return true;
+    }
+
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true,
+        status: true,
+        paymentStatus: true,
+        deletedAt: true,
+        vendorFulfillments: { select: { status: true } },
+        deliveryGroups: {
+          select: { status: true, primaryDriverId: true },
+        },
+      },
+    });
+
+    if (
+      !order ||
+      order.deletedAt != null ||
+      order.status === OrderStatus.DELIVERED ||
+      order.status === OrderStatus.CANCELLED
+    ) {
+      return false;
+    }
+
+    const fulfillments = Array.isArray(order.vendorFulfillments)
+      ? order.vendorFulfillments
+      : [];
+    const groups = Array.isArray(order.deliveryGroups)
+      ? order.deliveryGroups
+      : [];
+
+    switch (reason) {
+      case 'PENDING_VENDOR':
+        return (
+          order.status === OrderStatus.PENDING ||
+          fulfillments.some((f) => f.status === 'PENDING')
+        );
+      case 'NO_DRIVER_FOUND': {
+        if (order.status === OrderStatus.PENDING) return false;
+        if (groups.length > 0) {
+          return groups.some(
+            (g) =>
+              g.primaryDriverId == null &&
+              DRIVERLESS_GROUP_STATUSES.includes(g.status),
+          );
+        }
+        return (
+          order.status === OrderStatus.LOOKING_FOR_DRIVER ||
+          order.status === OrderStatus.ACCEPTED
+        );
+      }
+      case 'PENDING_PAYMENT':
+        return (
+          order.paymentStatus === 'PENDING' &&
+          (order.status === OrderStatus.PENDING_PAYMENT ||
+            groups.some((g) => g.status === DeliveryGroupStatus.PENDING_PAYMENT))
+        );
+    }
   }
 
   private buildCopy(

@@ -113,6 +113,20 @@ export class DispatchProcessor extends WorkerHost implements OnModuleInit {
       throw new UnrecoverableError(`Order ${orderNumber} not found`);
     }
 
+    // Never run dispatch waves or alert admins for terminal orders.
+    if (
+      order.status === OrderStatus.CANCELLED ||
+      order.status === OrderStatus.DELIVERED
+    ) {
+      await this.dispatchRepository.deleteDispatchState?.(
+        deliveryGroupId ?? orderId,
+      );
+      this.logger.warn(
+        `Dispatch skipped for ${orderNumber}: terminal status ${order.status}`,
+      );
+      return { skipped: true, status: order.status };
+    }
+
     // Valid entry states for dispatch (order can be dispatched while vendor prepares food)
     const dispatchableStatuses: OrderStatus[] = [
       OrderStatus.ACCEPTED,
@@ -120,9 +134,55 @@ export class DispatchProcessor extends WorkerHost implements OnModuleInit {
       OrderStatus.PREPARING,
       OrderStatus.READY_FOR_PICKUP,
     ];
+    const dispatchableGroupStatuses: DeliveryGroupStatus[] = [
+      DeliveryGroupStatus.PENDING,
+      DeliveryGroupStatus.ACCEPTED,
+      DeliveryGroupStatus.LOOKING_FOR_DRIVER,
+      DeliveryGroupStatus.PREPARING,
+      DeliveryGroupStatus.READY_FOR_PICKUP,
+    ];
 
-    // A grouped delivery is gated by its own DeliveryGroup status inside
-    // attemptDispatch, so the order-level gate only applies to legacy
+    // If a delayed wave targets a specific delivery group, verify BEFORE
+    // checking maxAttempts or alerting admins that the group has not already
+    // been manually assigned by an admin, accepted by a driver, or terminated.
+    if (
+      deliveryGroupId &&
+      typeof this.prisma.orderDeliveryGroup?.findUnique === 'function'
+    ) {
+      const group = await this.prisma.orderDeliveryGroup.findUnique({
+        where: { id: deliveryGroupId },
+        select: {
+          id: true,
+          orderId: true,
+          status: true,
+          primaryDriverId: true,
+        },
+      });
+      if (
+        !group ||
+        group.orderId !== orderId ||
+        group.primaryDriverId != null ||
+        !dispatchableGroupStatuses.includes(group.status)
+      ) {
+        await this.dispatchRepository.deleteDispatchState?.(deliveryGroupId);
+        this.logger.log(
+          `Dispatch skipped for ${orderNumber} (group ${deliveryGroupId}): ` +
+            (!group
+              ? 'group not found'
+              : group.primaryDriverId != null
+                ? `already assigned to driver ${group.primaryDriverId}`
+                : `non-dispatchable group status ${group.status}`),
+        );
+        return {
+          skipped: true,
+          status: group?.status ?? order.status,
+          alreadyAssigned: Boolean(group?.primaryDriverId),
+        };
+      }
+    }
+
+    // A grouped delivery is gated by its own DeliveryGroup status above and
+    // inside attemptDispatch, so the order-level gate only applies to legacy
     // single-vendor orders (which have no group).
     if (!deliveryGroupId && !dispatchableStatuses.includes(order.status)) {
       this.logger.warn(
@@ -210,6 +270,29 @@ export class DispatchProcessor extends WorkerHost implements OnModuleInit {
     }
 
     if (outcome === 'invalid') {
+      // Re-check whether the group was assigned/terminated concurrently during
+      // attemptDispatch before treating 'invalid' as a missing-driver alert.
+      if (
+        deliveryGroupId &&
+        typeof this.prisma.orderDeliveryGroup?.findUnique === 'function'
+      ) {
+        const freshGroup = await this.prisma.orderDeliveryGroup.findUnique({
+          where: { id: deliveryGroupId },
+          select: { status: true, primaryDriverId: true },
+        });
+        if (
+          !freshGroup ||
+          freshGroup.primaryDriverId != null ||
+          !dispatchableGroupStatuses.includes(freshGroup.status)
+        ) {
+          await this.dispatchRepository.deleteDispatchState?.(deliveryGroupId);
+          return {
+            skipped: true,
+            alreadyAssigned: Boolean(freshGroup?.primaryDriverId),
+          };
+        }
+      }
+
       this.logger.warn(
         `Dispatch invalid for ${orderNumber}${deliveryGroupId ? ` (group ${deliveryGroupId})` : ''} (attempt ${attempt}) — keeping order active and alerting Super Admin`,
       );

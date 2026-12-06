@@ -222,23 +222,50 @@ export class OrderEventsHandler {
       ),
     );
 
-    const customerMsg = this.buildCustomerStatusMessage(
-      event.newStatus,
-      orderType,
+    const isManualAdminAssign =
+      Boolean(event.driverId) &&
+      (event.note ?? '').includes('Driver manually assigned');
+    const isAutoDriverAssign =
+      Boolean(event.driverId) &&
+      (event.note ?? '').includes('Driver found and auto-assigned');
+    const isDriverReassign = Boolean(
+      event.previousDriverId &&
+        event.driverId &&
+        event.previousDriverId !== event.driverId,
     );
+
+    const refEn =
+      orderType === OrderType.RIDE
+        ? `Ride ${event.orderNumber}`
+        : orderType === OrderType.CUSTOM_DELIVERY
+          ? `Delivery ${event.orderNumber}`
+          : `Order ${event.orderNumber}`;
+    const refAr =
+      orderType === OrderType.RIDE
+        ? `رحلة ${event.orderNumber}`
+        : orderType === OrderType.CUSTOM_DELIVERY
+          ? `توصيل ${event.orderNumber}`
+          : `طلب ${event.orderNumber}`;
+
+    let customerMsg: { en: string; ar: string } | null = null;
+    if (isDriverReassign) {
+      customerMsg = {
+        en: 'A new driver has been assigned to your order',
+        ar: 'تم تعيين سائق جديد لطلبك',
+      };
+    } else if (
+      (isManualAdminAssign || isAutoDriverAssign) &&
+      event.oldStatus === event.newStatus
+    ) {
+      customerMsg = this.buildCustomerStatusMessage(
+        OrderStatus.DRIVER_ASSIGNED,
+        orderType,
+      );
+    } else if (event.oldStatus !== event.newStatus) {
+      customerMsg = this.buildCustomerStatusMessage(event.newStatus, orderType);
+    }
+
     if (customerMsg && customerUserId) {
-      const refEn =
-        orderType === OrderType.RIDE
-          ? `Ride ${event.orderNumber}`
-          : orderType === OrderType.CUSTOM_DELIVERY
-            ? `Delivery ${event.orderNumber}`
-            : `Order ${event.orderNumber}`;
-      const refAr =
-        orderType === OrderType.RIDE
-          ? `رحلة ${event.orderNumber}`
-          : orderType === OrderType.CUSTOM_DELIVERY
-            ? `توصيل ${event.orderNumber}`
-            : `طلب ${event.orderNumber}`;
       await this.notificationsService.create({
         userId: customerUserId,
         title: customerMsg.en,
@@ -253,6 +280,66 @@ export class OrderEventsHandler {
           status: event.newStatus,
         },
       });
+    }
+
+    // Notify a manually assigned driver so they receive a push alert even if
+    // the Driver App is backgrounded when an admin assigns them an order.
+    if (
+      isManualAdminAssign &&
+      driverUserId &&
+      driverUserId !== event.actorUserId &&
+      driverUserId !== customerUserId
+    ) {
+      await this.notificationsService.create({
+        userId: driverUserId,
+        title:
+          orderType === OrderType.RIDE
+            ? 'Ride Assigned to You'
+            : orderType === OrderType.CUSTOM_DELIVERY
+              ? 'Delivery Assigned to You'
+              : 'Order Assigned to You',
+        titleAr:
+          orderType === OrderType.RIDE
+            ? 'تم تعيين رحلة لك'
+            : orderType === OrderType.CUSTOM_DELIVERY
+              ? 'تم تعيين توصيل لك'
+              : 'تم تعيين طلب جديد لك',
+        body: `You have been assigned to ${refEn}. Open the app to start.`,
+        bodyAr: `تم تعيينك لـ ${refAr}. افتح التطبيق للبدء.`,
+        type: NotificationType.ORDER_UPDATE,
+        data: {
+          orderId: event.orderId,
+          orderNumber: event.orderNumber,
+          orderType,
+          status: event.newStatus,
+          eventType: 'DRIVER_MANUALLY_ASSIGNED',
+        },
+      });
+    }
+
+    // Notify the previous driver if an admin reassigned the order away from them.
+    if (isDriverReassign && event.previousDriverId) {
+      const prevDriverUserId = driverUserById.get(event.previousDriverId);
+      if (
+        prevDriverUserId &&
+        prevDriverUserId !== driverUserId &&
+        prevDriverUserId !== customerUserId
+      ) {
+        await this.notificationsService.create({
+          userId: prevDriverUserId,
+          title: 'Order Reassigned',
+          titleAr: 'تم إعادة تعيين الطلب',
+          body: `${refEn} has been reassigned to another driver.`,
+          bodyAr: `تم تحويل ${refAr} إلى سائق آخر.`,
+          type: NotificationType.ORDER_UPDATE,
+          data: {
+            orderId: event.orderId,
+            orderNumber: event.orderNumber,
+            orderType,
+            eventType: 'DRIVER_REASSIGNED_AWAY',
+          },
+        });
+      }
     }
 
     await this.syncOrderConversationLifecycle(event, orderType);
@@ -324,28 +411,29 @@ export class OrderEventsHandler {
       ),
     );
 
+    const actorEn = event.cancelledByName?.trim() || 'User';
+    const actorAr = event.cancelledByNameAr?.trim() || actorEn;
+    const cleanReason = event.reason?.trim();
+    const bodyEn = cleanReason
+      ? `Canceled by ${actorEn}: ${cleanReason}`
+      : `Canceled by ${actorEn}`;
+    const bodyAr = cleanReason
+      ? `تم الإلغاء بواسطة ${actorAr}: ${cleanReason}`
+      : `تم الإلغاء بواسطة ${actorAr}`;
+    const cancelTitleEn =
+      orderType === OrderType.RIDE
+        ? 'Ride Cancelled'
+        : orderType === OrderType.CUSTOM_DELIVERY
+          ? 'Delivery Cancelled'
+          : 'Order Cancelled';
+    const cancelTitleAr =
+      orderType === OrderType.RIDE
+        ? 'تم إلغاء الرحلة'
+        : orderType === OrderType.CUSTOM_DELIVERY
+          ? 'تم إلغاء التوصيل'
+          : 'تم إلغاء الطلب';
+
     if (customerUserId) {
-      const actorEn = event.cancelledByName?.trim() || 'User';
-      const actorAr = event.cancelledByNameAr?.trim() || actorEn;
-      const cleanReason = event.reason?.trim();
-      const bodyEn = cleanReason
-        ? `Canceled by ${actorEn}: ${cleanReason}`
-        : `Canceled by ${actorEn}`;
-      const bodyAr = cleanReason
-        ? `تم الإلغاء بواسطة ${actorAr}: ${cleanReason}`
-        : `تم الإلغاء بواسطة ${actorAr}`;
-      const cancelTitleEn =
-        orderType === OrderType.RIDE
-          ? 'Ride Cancelled'
-          : orderType === OrderType.CUSTOM_DELIVERY
-            ? 'Delivery Cancelled'
-            : 'Order Cancelled';
-      const cancelTitleAr =
-        orderType === OrderType.RIDE
-          ? 'تم إلغاء الرحلة'
-          : orderType === OrderType.CUSTOM_DELIVERY
-            ? 'تم إلغاء التوصيل'
-            : 'تم إلغاء الطلب';
       await this.notificationsService.create({
         userId: customerUserId,
         title: cancelTitleEn,
@@ -363,6 +451,49 @@ export class OrderEventsHandler {
           cancelledByRole: event.cancelledByRole ?? null,
         },
       });
+    }
+
+    // Also notify affected assigned drivers & vendors (excluding the actor who
+    // triggered the cancellation) so backgrounded apps stop preparing/heading out.
+    const otherAffectedUserIds = [...notifyUserIds].filter(
+      (uid) => uid !== customerUserId && uid !== event.cancelledByUserId,
+    );
+    if (otherAffectedUserIds.length > 0) {
+      const refEn =
+        orderType === OrderType.RIDE
+          ? `Ride ${event.orderNumber}`
+          : orderType === OrderType.CUSTOM_DELIVERY
+            ? `Delivery ${event.orderNumber}`
+            : `Order ${event.orderNumber}`;
+      const refAr =
+        orderType === OrderType.RIDE
+          ? `رحلة ${event.orderNumber}`
+          : orderType === OrderType.CUSTOM_DELIVERY
+            ? `توصيل ${event.orderNumber}`
+            : `طلب ${event.orderNumber}`;
+      const cancelDtos = otherAffectedUserIds.map((uid) => ({
+        userId: uid,
+        title: cancelTitleEn,
+        titleAr: cancelTitleAr,
+        body: `${refEn} — ${bodyEn}`,
+        bodyAr: `${refAr} — ${bodyAr}`,
+        type: NotificationType.ORDER_UPDATE,
+        data: {
+          orderId: event.orderId,
+          orderNumber: event.orderNumber,
+          orderType,
+          eventType: 'ORDER_CANCELLED',
+          cancelledByUserId: event.cancelledByUserId ?? null,
+          cancelledByRole: event.cancelledByRole ?? null,
+        },
+      }));
+      if (typeof this.notificationsService.createMany === 'function') {
+        await this.notificationsService.createMany(cancelDtos);
+      } else {
+        await Promise.all(
+          cancelDtos.map((dto) => this.notificationsService.create(dto)),
+        );
+      }
     }
 
     await this.conversationsService
@@ -722,6 +853,10 @@ export class OrderEventsHandler {
       [OrderStatus.DRIVER_ASSIGNED]: {
         en: 'A driver is on the way',
         ar: 'السائق في الطريق إليك',
+      },
+      [OrderStatus.PENDING_PAYMENT]: {
+        en: 'Driver assigned! Complete payment to confirm your order',
+        ar: 'تم تعيين سائق! أكمل الدفع لتأكيد طلبك',
       },
       [OrderStatus.PARTIALLY_PICKED_UP]: {
         en: 'The driver is collecting your order from stores',

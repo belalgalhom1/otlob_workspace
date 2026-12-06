@@ -149,6 +149,8 @@ export class DispatchEventsHandler {
 
     const recipients = await this.prisma.user.findMany({
       where: {
+        isBanned: false,
+        deletedAt: null,
         OR: [
           { role: { in: [Role.ADMIN, Role.SUPER_ADMIN] } },
           {

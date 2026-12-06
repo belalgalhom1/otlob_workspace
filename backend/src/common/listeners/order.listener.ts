@@ -101,6 +101,57 @@ export class OrderListener {
           ),
         );
     });
+
+    // Send durable push/in-app alerts for mobile-wallet receipt actions when
+    // the recipient's app may be backgrounded (COMPLETED already triggers a
+    // customer notification via ORDER_STATUS_CHANGED).
+    if (event.paymentStatus === 'PAID' && event.driverUserId) {
+      this.eventsQueue
+        .add(EVENT_JOBS.NOTIFY, {
+          dto: {
+            userId: event.driverUserId,
+            title: 'Payment Receipt Submitted',
+            titleAr: 'تم إرسال إيصال الدفع',
+            body: `Customer marked order ${event.orderNumber} as paid. Please review and confirm receipt.`,
+            bodyAr: `أكّد العميل دفع الطلب ${event.orderNumber}. يرجى المراجعة وتأكيد الاستلام.`,
+            type: NotificationType.PAYMENT,
+            data: {
+              orderId: event.orderId,
+              orderNumber: event.orderNumber,
+              paymentStatus: 'PAID',
+              eventType: 'ORDER_PAYMENT_SUBMITTED',
+            },
+          },
+        })
+        .catch((err: unknown) =>
+          this.logger.error(
+            `Failed to enqueue payment-submitted notification for driver ${event.driverUserId}: ${err instanceof Error ? err.message : String(err)}`,
+          ),
+        );
+    } else if (event.paymentStatus === 'PENDING' && event.customerUserId) {
+      this.eventsQueue
+        .add(EVENT_JOBS.NOTIFY, {
+          dto: {
+            userId: event.customerUserId,
+            title: 'Payment Not Confirmed',
+            titleAr: 'لم يتم تأكيد الدفع',
+            body: `The driver could not confirm payment for order ${event.orderNumber}. Please check and resend your receipt.`,
+            bodyAr: `لم يتمكن السائق من تأكيد دفع الطلب ${event.orderNumber}. يرجى التحقق وإعادة إرسال الإيصال.`,
+            type: NotificationType.PAYMENT,
+            data: {
+              orderId: event.orderId,
+              orderNumber: event.orderNumber,
+              paymentStatus: 'PENDING',
+              eventType: 'ORDER_PAYMENT_DENIED',
+            },
+          },
+        })
+        .catch((err: unknown) =>
+          this.logger.error(
+            `Failed to enqueue payment-denied notification for customer ${event.customerUserId}: ${err instanceof Error ? err.message : String(err)}`,
+          ),
+        );
+    }
   }
 
   // ─── Order status changed ─────────────────────────────────────────────────

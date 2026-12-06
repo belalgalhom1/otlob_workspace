@@ -437,6 +437,57 @@ export class DispatchLifecycleService {
     await Promise.all(
       activeDispatchIds.map((id) => this.cancelDispatchById(id, orderId)),
     );
+
+    // Also purge any delayed retry wave jobs and leftover dispatch state for
+    // every resolved scope (e.g., when an admin manually assigns a driver while
+    // the order is waiting between wave attempts with no active broadcast).
+    await Promise.all(
+      scopes.map((scope) => this.cleanupPendingWavesForScope(scope)),
+    );
+  }
+
+  private async cleanupPendingWavesForScope(scope: string): Promise<void> {
+    const candidateAttempts = new Set<number>([1]);
+    if (typeof this.dispatchRepository.readDispatchState === 'function') {
+      try {
+        const state = await this.dispatchRepository.readDispatchState(scope);
+        if (state && Number.isFinite(state.attempt) && state.attempt > 0) {
+          candidateAttempts.add(state.attempt);
+          if (state.attempt > 1) candidateAttempts.add(state.attempt - 1);
+          candidateAttempts.add(state.attempt + 1);
+        }
+      } catch {
+        // best-effort state lookup
+      }
+    }
+
+    if (typeof this.dispatchQueue?.getJob === 'function') {
+      await Promise.all(
+        Array.from(candidateAttempts).map(async (attempt) => {
+          try {
+            const job = await this.dispatchQueue.getJob(
+              `dispatch-wave-${scope}-${attempt}`,
+            );
+            if (!job) return;
+            const state =
+              typeof job.getState === 'function'
+                ? await job.getState().catch(() => null)
+                : null;
+            if (!state || state === 'delayed' || state === 'waiting') {
+              await job.remove().catch(() => undefined);
+            }
+          } catch {
+            // best-effort cleanup
+          }
+        }),
+      );
+    }
+
+    if (typeof this.dispatchRepository.deleteDispatchState === 'function') {
+      await this.dispatchRepository
+        .deleteDispatchState(scope)
+        .catch(() => undefined);
+    }
   }
 
   // ─── Private lifecycle helpers ────────────────────────────────────────────
@@ -1347,6 +1398,7 @@ export class DispatchLifecycleService {
       candidates,
       dispatchId,
     );
+    await this.cleanupPendingWavesForScope(acceptScope);
   }
 
   private async publishAcceptanceTransition(params: {

@@ -378,6 +378,7 @@ export class OrdersProcessor extends WorkerHost implements OnModuleInit {
               status: {
                 in: [OrderStatus.LOOKING_FOR_DRIVER, OrderStatus.ACCEPTED],
               },
+              deliveryGroups: { none: {} },
             },
             {
               deliveryGroups: {
@@ -464,6 +465,7 @@ export class OrdersProcessor extends WorkerHost implements OnModuleInit {
             status: {
               in: [OrderStatus.LOOKING_FOR_DRIVER, OrderStatus.ACCEPTED],
             },
+            deliveryGroups: { none: {} },
           },
           // A delivery-grouped order can already be PREPARING / READY_FOR_PICKUP
           // because one vendor started while another delivery still waits for
@@ -472,6 +474,8 @@ export class OrdersProcessor extends WorkerHost implements OnModuleInit {
           {
             status: {
               in: [
+                OrderStatus.ACCEPTED,
+                OrderStatus.LOOKING_FOR_DRIVER,
                 OrderStatus.DRIVER_ASSIGNED,
                 OrderStatus.PENDING_PAYMENT,
                 OrderStatus.PREPARING,
