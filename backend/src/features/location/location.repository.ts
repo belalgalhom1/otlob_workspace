@@ -144,6 +144,7 @@ export class LocationRepository {
   }
 
   async removeDriverLocation(driverId: string): Promise<void> {
+    await this.flushDriverLocationsToPostgres([driverId]);
     await Promise.all([
       this.redis.zrem(DRIVER_GEO_POOL_KEY, driverId),
       typeof this.redis.del === 'function'
@@ -154,6 +155,7 @@ export class LocationRepository {
 
   async removeDriverLocations(driverIds: string[]): Promise<number> {
     if (driverIds.length === 0) return 0;
+    await this.flushDriverLocationsToPostgres(driverIds);
     const [removed] = await Promise.all([
       this.redis.zremMembers(DRIVER_GEO_POOL_KEY, driverIds),
       typeof this.redis.del === 'function'
@@ -163,6 +165,74 @@ export class LocationRepository {
         : Promise.resolve(),
     ]);
     return removed;
+  }
+
+  async persistDriverLastLocation(
+    driverId: string,
+    lng: number,
+    lat: number,
+  ): Promise<void> {
+    if (
+      !driverId ||
+      !Number.isFinite(lng) ||
+      !Number.isFinite(lat) ||
+      typeof this.prisma?.$executeRaw !== 'function'
+    ) {
+      return;
+    }
+    await this.prisma.$executeRaw`
+      UPDATE drivers
+      SET
+        "lastLocation" = ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326),
+        "lastLocationUpdate" = NOW()
+      WHERE id = ${driverId}
+    `;
+  }
+
+  /**
+   * Flushes drivers' final live Redis coordinates into Postgres `drivers.lastLocation`
+   * before evicting them from the active Redis GEO pool so customer tracking never
+   * rolls back to an older shift-start coordinate when a driver turns off GPS.
+   */
+  private async flushDriverLocationsToPostgres(
+    driverIds: string[],
+  ): Promise<void> {
+    if (
+      driverIds.length === 0 ||
+      typeof this.prisma?.$executeRaw !== 'function'
+    ) {
+      return;
+    }
+    try {
+      const positions = new Map<string, { lng: number; lat: number }>();
+      if (typeof this.redis?.geoposMany === 'function') {
+        const fetched = await this.redis.geoposMany(
+          DRIVER_GEO_POOL_KEY,
+          driverIds,
+        );
+        for (const [id, pos] of fetched.entries()) {
+          positions.set(id, pos);
+        }
+      } else if (
+        driverIds.length === 1 &&
+        typeof this.redis?.geopos === 'function'
+      ) {
+        const pos = await this.redis.geopos(DRIVER_GEO_POOL_KEY, driverIds[0]);
+        if (pos) positions.set(driverIds[0], pos);
+      }
+
+      if (positions.size === 0) return;
+
+      await Promise.all(
+        Array.from(positions.entries()).map(([driverId, pos]) =>
+          this.persistDriverLastLocation(driverId, pos.lng, pos.lat).catch(
+            () => undefined,
+          ),
+        ),
+      );
+    } catch {
+      // Best-effort snapshot: never block stale-driver eviction.
+    }
   }
 
   async georadiusDrivers(

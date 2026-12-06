@@ -134,11 +134,11 @@ export class DriverAssistListener {
 
     if (event.customerUserId) {
       const body = event.deliveryGroupId
-        ? `An assisting driver was added to delivery ${orderLabel}. Extra fee: ${event.assistFee}. Approve or decline.`
-        : `An assisting driver was added. Extra fee: ${event.assistFee}. Approve or decline.`;
+        ? `An assisting driver was added to delivery ${orderLabel}. Extra fee: ${event.assistFee} EGP. Approve or decline.`
+        : `An assisting driver was added. Extra fee: ${event.assistFee} EGP. Approve or decline.`;
       const bodyAr = event.deliveryGroupId
-        ? `تمت إضافة سائق مساعد للتوصيل ${orderLabel}. رسوم إضافية: ${event.assistFee}. وافق أو ارفض.`
-        : `تمت إضافة سائق مساعد. رسوم إضافية: ${event.assistFee}. وافق أو ارفض.`;
+        ? `تمت إضافة سائق مساعد للتوصيل ${orderLabel}. رسوم إضافية: ${event.assistFee} ج.م. وافق أو ارفض.`
+        : `تمت إضافة سائق مساعد. رسوم إضافية: ${event.assistFee} ج.م. وافق أو ارفض.`;
 
       tasks.push(
         this.enqueueNotification({
@@ -233,9 +233,9 @@ export class DriverAssistListener {
         }
       : {
           title: 'Assisted delivery declined',
-          titleAr: 'رفض العميل التوصيل بمساعدة',
+          titleAr: 'تم رفض التوصيل بمساعدة',
           body: 'The customer declined the assisted delivery.',
-          bodyAr: 'رفض العميل التوصيل بمساعدة.',
+          bodyAr: 'رفض العميل طلب التوصيل بمساعدة.',
           data: {
             orderId: event.orderId,
             ...groupFields,

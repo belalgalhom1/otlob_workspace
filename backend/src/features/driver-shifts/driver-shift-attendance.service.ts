@@ -35,7 +35,11 @@ export class DriverShiftAttendanceService {
           warningSent: false,
           startTime: { lte: in30Mins },
         },
-        include: { driver: { include: { user: true } }, swapRequests: true },
+        include: {
+          driver: { include: { user: true } },
+          zone: { select: { name: true, nameAr: true } },
+          swapRequests: true,
+        },
         take: 100,
         orderBy: { startTime: 'asc' },
       });
@@ -74,6 +78,8 @@ export class DriverShiftAttendanceService {
               shift.driver.user.id,
               shift.id,
               shift.zoneId,
+              shift.zone?.name ?? null,
+              shift.zone?.nameAr ?? null,
             ),
           );
         }

@@ -10,6 +10,8 @@ import { LocationRepository } from './location.repository';
 const USER_DRIVER_MAP_TTL_SECS = 10 * 60;
 const ACTIVE_ORDER_CACHE_TTL_SECS = 12 * 60 * 60;
 const TRACKING_SETTINGS_L1_TTL_MS = 5_000;
+const PERSIST_LAST_LOCATION_INTERVAL_MS = 20_000;
+const MAX_PERSIST_TRACKER_ENTRIES = 5_000;
 
 const TRACKABLE_DRIVER_STATUSES = new Set<string>([
   DriverStatus.ONLINE,
@@ -34,6 +36,7 @@ export class DriverTrackingService {
     precisionMeters: number;
     expiresAt: number;
   } | null = null;
+  private readonly lastDbPersistAtMs = new Map<string, number>();
 
   constructor(
     private readonly locationRepository: LocationRepository,
@@ -115,6 +118,7 @@ export class DriverTrackingService {
       this.locationRepository.upsertDriverGeoPoint(driverId, lng, lat, ttlSecs),
       this.locationRepository.getCachedDriverActiveOrderRaw(driverId),
     ]);
+    this.maybePersistDriverLastLocation(driverId, lng, lat);
     if (!activeOrderRaw) {
       // No active order: still emit so admin live-tracking map can follow the driver
       this.eventEmitter.emit(
@@ -337,10 +341,7 @@ export class DriverTrackingService {
     }
 
     const live = await this.locationRepository.getDriverLocation(row.driverId);
-    if (
-      live &&
-      (await this.locationRepository.isDriverLocationFresh(row.driverId))
-    ) {
+    if (live) {
       return applyPrecisionReduction(live.lng, live.lat, precisionMeters);
     }
 
@@ -349,5 +350,34 @@ export class DriverTrackingService {
     }
 
     return null;
+  }
+
+  private maybePersistDriverLastLocation(
+    driverId: string,
+    lng: number,
+    lat: number,
+  ): void {
+    if (
+      typeof this.locationRepository.persistDriverLastLocation !== 'function'
+    ) {
+      return;
+    }
+    const now = Date.now();
+    const prev = this.lastDbPersistAtMs.get(driverId) ?? 0;
+    if (now - prev < PERSIST_LAST_LOCATION_INTERVAL_MS) {
+      return;
+    }
+    if (this.lastDbPersistAtMs.size >= MAX_PERSIST_TRACKER_ENTRIES) {
+      this.lastDbPersistAtMs.clear();
+    }
+    this.lastDbPersistAtMs.set(driverId, now);
+    this.locationRepository
+      .persistDriverLastLocation(driverId, lng, lat)
+      .catch((err: unknown) => {
+        this.lastDbPersistAtMs.delete(driverId);
+        this.logger.warn(
+          `Failed to persist last location for driver ${driverId}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
   }
 }

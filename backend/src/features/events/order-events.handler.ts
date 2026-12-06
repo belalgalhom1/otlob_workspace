@@ -247,11 +247,34 @@ export class OrderEventsHandler {
           ? `توصيل ${event.orderNumber}`
           : `طلب ${event.orderNumber}`;
 
+    const defRefAr =
+      orderType === OrderType.RIDE
+        ? `الرحلة ${event.orderNumber}`
+        : orderType === OrderType.CUSTOM_DELIVERY
+          ? `التوصيل ${event.orderNumber}`
+          : `الطلب ${event.orderNumber}`;
+    const toRefAr =
+      orderType === OrderType.RIDE
+        ? `للرحلة ${event.orderNumber}`
+        : orderType === OrderType.CUSTOM_DELIVERY
+          ? `للتوصيل ${event.orderNumber}`
+          : `للطلب ${event.orderNumber}`;
+
     let customerMsg: { en: string; ar: string } | null = null;
     if (isDriverReassign) {
       customerMsg = {
-        en: 'A new driver has been assigned to your order',
-        ar: 'تم تعيين سائق جديد لطلبك',
+        en:
+          orderType === OrderType.RIDE
+            ? 'A new driver has been assigned to your ride'
+            : orderType === OrderType.CUSTOM_DELIVERY
+              ? 'A new driver has been assigned to your delivery'
+              : 'A new driver has been assigned to your order',
+        ar:
+          orderType === OrderType.RIDE
+            ? 'تم تعيين سائق جديد لرحلتك'
+            : orderType === OrderType.CUSTOM_DELIVERY
+              ? 'تم تعيين سائق جديد لتوصيلك'
+              : 'تم تعيين سائق جديد لطلبك',
       };
     } else if (
       (isManualAdminAssign || isAutoDriverAssign) &&
@@ -305,7 +328,7 @@ export class OrderEventsHandler {
               ? 'تم تعيين توصيل لك'
               : 'تم تعيين طلب جديد لك',
         body: `You have been assigned to ${refEn}. Open the app to start.`,
-        bodyAr: `تم تعيينك لـ ${refAr}. افتح التطبيق للبدء.`,
+        bodyAr: `تم تعيينك ${toRefAr}. افتح التطبيق للبدء.`,
         type: NotificationType.ORDER_UPDATE,
         data: {
           orderId: event.orderId,
@@ -327,10 +350,20 @@ export class OrderEventsHandler {
       ) {
         await this.notificationsService.create({
           userId: prevDriverUserId,
-          title: 'Order Reassigned',
-          titleAr: 'تم إعادة تعيين الطلب',
+          title:
+            orderType === OrderType.RIDE
+              ? 'Ride Reassigned'
+              : orderType === OrderType.CUSTOM_DELIVERY
+                ? 'Delivery Reassigned'
+                : 'Order Reassigned',
+          titleAr:
+            orderType === OrderType.RIDE
+              ? 'تم إعادة تعيين الرحلة'
+              : orderType === OrderType.CUSTOM_DELIVERY
+                ? 'تم إعادة تعيين التوصيل'
+                : 'تم إعادة تعيين الطلب',
           body: `${refEn} has been reassigned to another driver.`,
-          bodyAr: `تم تحويل ${refAr} إلى سائق آخر.`,
+          bodyAr: `تم تحويل ${defRefAr} إلى سائق آخر.`,
           type: NotificationType.ORDER_UPDATE,
           data: {
             orderId: event.orderId,
@@ -412,13 +445,19 @@ export class OrderEventsHandler {
     );
 
     const actorEn = event.cancelledByName?.trim() || 'User';
-    const actorAr = event.cancelledByNameAr?.trim() || actorEn;
-    const cleanReason = event.reason?.trim();
+    const actorAr =
+      event.cancelledByNameAr?.trim() ||
+      event.cancelledByName?.trim() ||
+      'المستخدم';
+    const cleanReason = event.reason?.trim() || '';
+    const cleanReasonAr = cleanReason
+      ? this.localizeCancelReasonAr(cleanReason)
+      : '';
     const bodyEn = cleanReason
       ? `Canceled by ${actorEn}: ${cleanReason}`
       : `Canceled by ${actorEn}`;
-    const bodyAr = cleanReason
-      ? `تم الإلغاء بواسطة ${actorAr}: ${cleanReason}`
+    const bodyAr = cleanReasonAr
+      ? `تم الإلغاء بواسطة ${actorAr}: ${cleanReasonAr}`
       : `تم الإلغاء بواسطة ${actorAr}`;
     const cancelTitleEn =
       orderType === OrderType.RIDE
@@ -872,6 +911,36 @@ export class OrderEventsHandler {
       },
     };
     return messages[status] ?? null;
+  }
+
+  private localizeCancelReasonAr(reason: string): string {
+    const normalized = reason.trim().toLowerCase();
+    if (!normalized) return '';
+    if (normalized === 'all vendors rejected their portions') {
+      return 'رفضت جميع المتاجر الطلب';
+    }
+    if (normalized.includes('no available drivers')) {
+      return 'لا يوجد سائقون متاحون حالياً';
+    }
+    if (normalized.includes('maximum attempts')) {
+      return 'تعذر العثور على سائق بعد انتهاء المحاولات';
+    }
+    if (normalized === 'payment timeout' || normalized.includes('payment timed out')) {
+      return 'انتهت مهلة الدفع';
+    }
+    if (normalized === 'cancelled by customer' || normalized === 'canceled by customer') {
+      return 'تم الإلغاء بواسطة العميل';
+    }
+    if (normalized === 'cancelled by admin' || normalized === 'canceled by admin') {
+      return 'تم الإلغاء بواسطة الإدارة';
+    }
+    if (normalized === 'cancelled by vendor' || normalized === 'canceled by vendor') {
+      return 'تم الإلغاء بواسطة المتجر';
+    }
+    if (normalized === 'cancelled by system' || normalized === 'canceled by system') {
+      return 'تم الإلغاء تلقائياً من النظام';
+    }
+    return reason;
   }
 
   private async resolveOrderMeta(orderId: string): Promise<{

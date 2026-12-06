@@ -1,4 +1,4 @@
-import 'package:core/core.dart' show OrderTypeHelper;
+import 'package:core/core.dart' show BilingualHelper, OrderTypeHelper;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -139,8 +139,16 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     
     final id = n['id'] as String;
     final type = n['type'] as String? ?? '';
-    final title = (isAr ? n['titleAr'] : n['title']) ?? n['title'] ?? '';
-    final body = (isAr ? n['bodyAr'] : n['body']) ?? n['body'] ?? '';
+    final title = BilingualHelper.getTitle(
+      context,
+      title: n['title']?.toString(),
+      titleAr: n['titleAr']?.toString(),
+    );
+    final body = BilingualHelper.getBody(
+      context,
+      body: n['body']?.toString(),
+      bodyAr: n['bodyAr']?.toString(),
+    );
     final isRead = n['isRead'] as bool? ?? true;
     final dateStr = n['createdAt'] as String?;
 
@@ -168,7 +176,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     if (dateStr != null) {
       try {
         final date = DateTime.parse(dateStr).toLocal();
-        timeStr = DateFormat('MMM d, h:mm a').format(date);
+        timeStr = DateFormat('MMM d, h:mm a', isAr ? 'ar' : 'en').format(date);
       } catch (_) {}
     }
 

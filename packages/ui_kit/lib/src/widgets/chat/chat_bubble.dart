@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_sound/flutter_sound.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import '../../utils/external_action_launcher.dart';
 import '../../utils/voice_audio_helper.dart';
 import '../common/app_network_avatar.dart';
 import '../map/navigation_map_launcher.dart';
+import 'chat_video_player.dart';
 
 class ChatBubbleWidget extends StatelessWidget {
   final bool isMe;
@@ -220,6 +220,7 @@ class ChatBubbleWidget extends StatelessWidget {
                   ? _buildUploadingMediaState(context, colorScheme, primaryColor)
                   : VideoPreviewWidget(
                       url: mediaUrl!,
+                      localFilePath: localFilePath,
                       isMe: isMe,
                       primaryColor: primaryColor,
                       metadata: metadata,
@@ -1254,155 +1255,41 @@ class _WaveformPainter extends CustomPainter {
   }
 }
 
-/// Enterprise Video Bubble Widget with keyframe thumbnail, frosted play button,
-/// duration badge, and fullscreen tap.
+/// Enterprise Video Bubble Widget with inline playback, keyframe thumbnail,
+/// frosted play/pause/mute/seek controls, duration badge, and fullscreen mode.
 class VideoPreviewWidget extends StatelessWidget {
   final String url;
+  final String? localFilePath;
   final bool isMe;
   final Color primaryColor;
   final Map<String, dynamic>? metadata;
   final String Function(String url)? formatImageUrl;
   final void Function(String url)? onVideoTap;
+  final ChatVideoControllerFactory? controllerFactory;
 
   const VideoPreviewWidget({
     super.key,
     required this.url,
+    this.localFilePath,
     required this.isMe,
     required this.primaryColor,
     this.metadata,
     this.formatImageUrl,
     this.onVideoTap,
+    this.controllerFactory,
   });
-
-  String _formatDuration(int seconds) {
-    final minutes = (seconds ~/ 60).toString().padLeft(2, '0');
-    final secs = (seconds % 60).toString().padLeft(2, '0');
-    return '$minutes:$secs';
-  }
 
   @override
   Widget build(BuildContext context) {
-    final thumbnailUrl = metadata?['thumbnailUrl'] as String?;
-    final durSec = (metadata?['durationSeconds'] as num?)?.toInt();
-
-    final resolvedThumb = thumbnailUrl != null
-        ? (formatImageUrl != null ? formatImageUrl!(thumbnailUrl) : thumbnailUrl)
-        : null;
-
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxWidth: MediaQuery.of(context).size.width * 0.65,
-        maxHeight: 220,
-        minHeight: 140,
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: GestureDetector(
-          onTap: () async {
-            if (onVideoTap != null) {
-              onVideoTap!(url);
-            } else {
-              await ExternalActionLauncher.openWebUrl(url, context: context);
-            }
-          },
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              // 1. Thumbnail Image or Dark Placeholder
-              if (resolvedThumb != null)
-                CachedNetworkImage(
-                  imageUrl: resolvedThumb,
-                  width: double.infinity,
-                  height: 180,
-                  memCacheWidth: 720,
-                  fit: BoxFit.cover,
-                  placeholder: (context, url) => Container(
-                    height: 180,
-                    color: Colors.black26,
-                    child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                  ),
-                  errorWidget: (context, url, error) => Container(
-                    height: 180,
-                    color: Colors.black45,
-                    child: const Center(
-                      child: Icon(LucideIcons.video, color: Colors.white60, size: 36),
-                    ),
-                  ),
-                )
-              else
-                Container(
-                  height: 180,
-                  width: double.infinity,
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Color(0xFF1E1E24), Color(0xFF121216)],
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                    ),
-                  ),
-                  child: const Center(
-                    child: Icon(LucideIcons.video, color: Colors.white54, size: 40),
-                  ),
-                ),
-
-              // 2. Play Button Badge with Frosted Glass Effect
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.black.withValues(alpha: 0.55),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.75),
-                    width: 1.5,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.35),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  LucideIcons.play,
-                  color: Colors.white,
-                  size: 22,
-                ),
-              ),
-
-              // 3. Duration Badge in Lower Right
-              if (durSec != null && durSec > 0)
-                PositionedDirectional(
-                  bottom: 8,
-                  end: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.65),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(LucideIcons.clock, size: 10, color: Colors.white70),
-                        const SizedBox(width: 4),
-                        Text(
-                          _formatDuration(durSec),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+    return ChatVideoPlayerWidget(
+      url: url,
+      localFilePath: localFilePath,
+      isMe: isMe,
+      primaryColor: primaryColor,
+      metadata: metadata,
+      formatImageUrl: formatImageUrl,
+      onVideoTap: onVideoTap,
+      controllerFactory: controllerFactory,
     );
   }
 }

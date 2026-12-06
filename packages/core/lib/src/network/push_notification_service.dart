@@ -38,6 +38,7 @@ class PushNotificationService {
       (_localNotificationsLazy ??= FlutterLocalNotificationsPlugin());
 
   final DevicesPushNotificationsApi _devicesApi;
+  final UsersApi? _usersApi;
   final Future<bool> Function()? _hasActiveSession;
   final List<RemoteMessage> _bufferedOpenedMessages = [];
   late final StreamController<RemoteMessage> _openedAppController =
@@ -51,6 +52,11 @@ class PushNotificationService {
   RemoteMessage? _pendingInitialLocalMessage;
   String? _registeredToken;
   String? _pendingTopicRole;
+  String _localeCode = 'ar';
+  String? _syncedBackendLocale;
+  String? _syncingBackendLocale;
+  String? _pendingPersistLocale;
+  int _localeMutationEpoch = 0;
   StreamSubscription<String>? _tokenRefreshSub;
   StreamSubscription<RemoteMessage>? _foregroundMessageSub;
   StreamSubscription<RemoteMessage>? _openedAppSub;
@@ -58,24 +64,257 @@ class PushNotificationService {
 
   PushNotificationService(
     this._devicesApi, {
+    UsersApi? usersApi,
     FirebaseMessaging? messaging,
     FlutterLocalNotificationsPlugin? localNotifications,
     Stream<RemoteMessage>? onMessageStream,
     Stream<RemoteMessage>? onMessageOpenedAppStream,
     Stream<bool>? connectivityChanges,
     Future<bool> Function()? hasActiveSession,
-  })  : _messagingOverride = messaging,
+  })  : _usersApi = usersApi,
+        _messagingOverride = messaging,
         _localNotificationsOverride = localNotifications,
         _onMessageOverride = onMessageStream,
         _onMessageOpenedAppOverride = onMessageOpenedAppStream,
         _hasActiveSession = hasActiveSession {
     if (connectivityChanges != null) {
       _connectivitySub = connectivityChanges.listen((isOnline) {
-        if (isOnline && _initialized) {
+        if (!isOnline) return;
+        if (_initialized) {
           unawaited(ensureTokenRegistered());
+        } else if (_pendingPersistLocale != null) {
+          unawaited(_flushPendingLocalePersist());
         }
       });
     }
+  }
+
+  /// Currently active UI language code (`'ar'` or `'en'`).
+  String get localeCode => _localeCode;
+
+  static String? _parseLanguageCode(Object? raw) {
+    if (raw == null) return null;
+    final normalized = raw.toString().trim().toLowerCase();
+    if (normalized.isEmpty) return null;
+    if (normalized == 'ar' || normalized.startsWith('ar_') || normalized.startsWith('ar-')) {
+      return 'ar';
+    }
+    if (normalized == 'en' || normalized.startsWith('en_') || normalized.startsWith('en-')) {
+      return 'en';
+    }
+    return null;
+  }
+
+  static String? _extractLanguageFromPayload(dynamic payload) {
+    if (payload == null) return null;
+    dynamic current = payload;
+
+    // Unwrap ApiControllerRoot200Response / JsonObject / BuiltMap wrappers
+    // without depending directly on built_value / built_collection.
+    for (var depth = 0; depth < 4 && current != null; depth++) {
+      if (current is Map) {
+        final direct = _parseLanguageCode(current['language']);
+        if (direct != null) return direct;
+        if (current.containsKey('data')) {
+          current = current['data'];
+          continue;
+        }
+        return null;
+      }
+      bool unwrapped = false;
+      try {
+        final dynamic innerData = current.data;
+        if (innerData != null) {
+          current = innerData;
+          unwrapped = true;
+        }
+      } catch (_) {}
+      if (unwrapped) continue;
+
+      try {
+        final dynamic innerValue = current.value;
+        if (innerValue != null && !identical(innerValue, current)) {
+          current = innerValue;
+          unwrapped = true;
+        }
+      } catch (_) {}
+      if (unwrapped) continue;
+
+      try {
+        final dynamic asMap = current.toMap();
+        if (asMap is Map) {
+          current = asMap;
+          unwrapped = true;
+        }
+      } catch (_) {}
+      if (!unwrapped) break;
+    }
+
+    return current is Map ? _parseLanguageCode(current['language']) : null;
+  }
+
+  /// Updates the local locale used for foreground notification rendering
+  /// WITHOUT writing to `PATCH /users/me`.
+  ///
+  /// Use this during app startup or passive UI sync so a fresh install or new
+  /// device never overwrites an existing user's saved account language.
+  void setLocalLocale(String languageCode) {
+    final normalized = _parseLanguageCode(languageCode) ?? 'ar';
+    _localeCode = normalized;
+  }
+
+  /// Persists an EXPLICIT user-initiated language switch to `User.language`
+  /// (`PATCH /users/me`) whenever an authenticated session is active, and
+  /// updates the local locale for foreground notification rendering.
+  ///
+  /// If the network request fails while authenticated (e.g., offline), the
+  /// chosen language is queued and retried automatically once connectivity
+  /// returns.
+  Future<void> saveUserLocale(String languageCode, {bool force = false}) async {
+    final normalized = _parseLanguageCode(languageCode) ?? 'ar';
+    _localeMutationEpoch++;
+    _localeCode = normalized;
+
+    final usersApi = _usersApi;
+    if (usersApi == null) return;
+
+    final sessionCheck = _hasActiveSession;
+    if (sessionCheck != null) {
+      try {
+        if (!await sessionCheck()) {
+          _pendingPersistLocale = null;
+          return;
+        }
+      } catch (_) {
+        return;
+      }
+    }
+
+    if (!force &&
+        _pendingPersistLocale == null &&
+        (_syncedBackendLocale == normalized ||
+            _syncingBackendLocale == normalized)) {
+      return;
+    }
+
+    _pendingPersistLocale = normalized;
+    await _persistLocaleToBackend(normalized);
+  }
+
+  /// Backward-compatible alias for [saveUserLocale].
+  Future<void> syncLocale(String languageCode, {bool force = false}) =>
+      saveUserLocale(languageCode, force: force);
+
+  Future<void> _persistLocaleToBackend(String normalized) async {
+    final usersApi = _usersApi;
+    if (usersApi == null) return;
+    if (_syncingBackendLocale == normalized) return;
+
+    final sessionCheck = _hasActiveSession;
+    if (sessionCheck != null) {
+      try {
+        if (!await sessionCheck()) {
+          _pendingPersistLocale = null;
+          return;
+        }
+      } catch (_) {
+        return;
+      }
+    }
+
+    _syncingBackendLocale = normalized;
+    try {
+      final dto = UpdateUserDto(
+        (b) => b
+          ..language = normalized == 'ar'
+              ? UpdateUserDtoLanguageEnum.AR
+              : UpdateUserDtoLanguageEnum.EN,
+      );
+      await usersApi
+          .usersControllerUpdateUser(updateUserDto: dto)
+          .timeout(const Duration(seconds: 4));
+      _syncedBackendLocale = normalized;
+      if (_pendingPersistLocale == normalized) {
+        _pendingPersistLocale = null;
+      }
+      debugPrint('FCM: Saved user language ($normalized) to backend account');
+    } catch (e) {
+      debugPrint('FCM: Failed to save user language ($normalized): $e');
+    } finally {
+      if (_syncingBackendLocale == normalized) {
+        _syncingBackendLocale = null;
+      }
+    }
+  }
+
+  Future<void> _flushPendingLocalePersist() async {
+    final pending = _pendingPersistLocale;
+    if (pending == null) return;
+    await _persistLocaleToBackend(pending);
+  }
+
+  /// Fetches the authenticated user's saved `User.language` from `GET /users/me`
+  /// and applies it locally WITHOUT overwriting the backend value.
+  ///
+  /// Returns `'ar'` or `'en'` if a saved language was resolved and should be
+  /// applied to the app UI, or `null` if unavailable / superseded by a newer
+  /// user-initiated language switch or logout.
+  Future<String?> fetchAndApplyAccountLocale() async {
+    final usersApi = _usersApi;
+    if (usersApi == null) return null;
+
+    final sessionCheck = _hasActiveSession;
+    if (sessionCheck != null) {
+      try {
+        if (!await sessionCheck()) return null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    // If the user explicitly changed language while offline in this session,
+    // flush their choice to the server instead of reverting it to a stale read.
+    final pending = _pendingPersistLocale;
+    if (pending != null) {
+      await _persistLocaleToBackend(pending);
+      return pending;
+    }
+
+    final epoch = _localeMutationEpoch;
+    try {
+      final response = await usersApi
+          .usersControllerGetUser()
+          .timeout(const Duration(seconds: 5));
+      final backendLang = _extractLanguageFromPayload(response.data);
+      if (backendLang == null) return null;
+
+      // Discard stale fetch if user switched language or logged out mid-flight.
+      if (_localeMutationEpoch != epoch) return null;
+      if (sessionCheck != null) {
+        try {
+          if (!await sessionCheck()) return null;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      _localeCode = backendLang;
+      _syncedBackendLocale = backendLang;
+      debugPrint('FCM: Hydrated account language ($backendLang) from backend');
+      return backendLang;
+    } catch (e) {
+      debugPrint('FCM: Failed to fetch account language: $e');
+      return null;
+    }
+  }
+
+  /// Clears per-account locale sync state when a user logs out so no pending
+  /// writes or in-flight fetches leak across accounts.
+  void clearAccountLocaleState() {
+    _localeMutationEpoch++;
+    _syncedBackendLocale = null;
+    _syncingBackendLocale = null;
+    _pendingPersistLocale = null;
   }
 
   /// Attaches notification tap listeners (background onMessageOpenedApp and local
@@ -221,6 +460,7 @@ class PushNotificationService {
       debugPrint('FCM Token: $token');
       await _registerToken(token);
     }
+    unawaited(_flushPendingLocalePersist());
   }
 
   /// Retries FCM token registration and pending role topic subscription if a
@@ -237,6 +477,7 @@ class PushNotificationService {
     if (pendingRole != null && !_topicsSubscribed) {
       await subscribeToRoleTopics(pendingRole);
     }
+    unawaited(_flushPendingLocalePersist());
   }
 
   Stream<RemoteMessage> get onMessage =>
@@ -329,6 +570,7 @@ class PushNotificationService {
     String? token,
     bool waitForApns = true,
   }) async {
+    clearAccountLocaleState();
     try {
       final resolvedToken = token ?? await getToken(waitForApns: waitForApns);
       if (resolvedToken != null) {
@@ -377,6 +619,15 @@ class PushNotificationService {
     );
   }
 
+  String _firstNonEmpty(List<Object?> candidates) {
+    for (final candidate in candidates) {
+      if (candidate == null) continue;
+      final value = candidate.toString();
+      if (value.trim().isNotEmpty) return value;
+    }
+    return '';
+  }
+
   void _handleRemoteMessage(RemoteMessage message) {
     final notification = message.notification;
     if (notification == null) return;
@@ -384,9 +635,34 @@ class PushNotificationService {
     // setForegroundNotificationPresentationOptions to prevent duplicate banners.
     if (!kIsWeb && Platform.isIOS) return;
 
+    final isArabic = _localeCode == 'ar';
+    final data = message.data;
+    final resolvedTitle = isArabic
+        ? _firstNonEmpty([
+            data['titleAr'],
+            notification.title,
+            data['title'],
+          ])
+        : _firstNonEmpty([
+            data['title'],
+            notification.title,
+            data['titleAr'],
+          ]);
+    final resolvedBody = isArabic
+        ? _firstNonEmpty([
+            data['bodyAr'],
+            notification.body,
+            data['body'],
+          ])
+        : _firstNonEmpty([
+            data['body'],
+            notification.body,
+            data['bodyAr'],
+          ]);
+
     showLocalNotification(
-      title: notification.title ?? '',
-      body: notification.body ?? '',
+      title: resolvedTitle,
+      body: resolvedBody,
       id: message.messageId?.hashCode ?? notification.hashCode,
       data: message.data,
     );
@@ -486,6 +762,7 @@ class PushNotificationService {
   }
 
   Future<void> unsubscribeFromRoleTopics(String? role) async {
+    clearAccountLocaleState();
     _initialized = false;
     _pendingTopicRole = null;
     _topicsSubscribed = false;

@@ -27,7 +27,14 @@ class OrderExecutionScreen extends ConsumerStatefulWidget {
   ConsumerState<OrderExecutionScreen> createState() => _OrderExecutionScreenState();
 }
 
-class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
+class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen>
+    with TickerProviderStateMixin {
+  static const double _sheetMinExtent = 0.20;
+  static const double _sheetInitialExtent = 0.42;
+  static const double _sheetMaxExtent = 0.72;
+  static const double _navZoomLevel = 17.0;
+  static const double _navMinZoomLevel = 16.4;
+
   int _currentStopIndex = 0;
   final Set<int> _collectedStopIndices = <int>{};
 
@@ -76,6 +83,20 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
     );
   }
   final MapController _mapController = MapController();
+  late final DraggableScrollableController _sheetController;
+  late final ValueNotifier<double> _sheetExtentNotifier;
+  late final AnimationController _cameraAnimController;
+  LatLng? _camAnimStartCenter;
+  LatLng? _camAnimTargetCenter;
+  double _camAnimStartZoom = 15.0;
+  double _camAnimTargetZoom = _navZoomLevel;
+  double _camAnimStartRotation = 0.0;
+  double _camAnimTargetRotation = 0.0;
+  double _mapViewportHeightPx = 0.0;
+  bool _followDriver = true;
+  bool _navigationCameraMode = false;
+  double _lastDriverHeading = 0.0;
+  bool _hasGpsHeading = false;
   Position? _currentPosition;
   StreamSubscription<Position>? _positionStreamSub;
   ProviderSubscription<AsyncValue<dynamic>>? _orderExecSub;
@@ -347,6 +368,33 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
   @override
   void initState() {
     super.initState();
+    _sheetController = DraggableScrollableController();
+    _sheetExtentNotifier = ValueNotifier<double>(_sheetInitialExtent);
+    _cameraAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 500),
+    );
+    _cameraAnimController.addListener(() {
+      final start = _camAnimStartCenter;
+      final target = _camAnimTargetCenter;
+      if (start == null || target == null || !mounted || !_isMapReady) return;
+      final t = CurvedAnimation(
+        parent: _cameraAnimController,
+        curve: Curves.easeOutCubic,
+      ).value;
+      final lat = start.latitude + (target.latitude - start.latitude) * t;
+      final lng = start.longitude + (target.longitude - start.longitude) * t;
+      final zoom =
+          _camAnimStartZoom + (_camAnimTargetZoom - _camAnimStartZoom) * t;
+      final rot = _lerpSignedAngle(
+        _camAnimStartRotation,
+        _camAnimTargetRotation,
+        t,
+      );
+      try {
+        _mapController.moveAndRotate(LatLng(lat, lng), zoom, rot);
+      } catch (_) {}
+    });
     _initLocationTracking();
     // Use listenManual in initState so Riverpod's debugDoingBuild assertion
     // passes and subscription cleanup is explicit in dispose().
@@ -381,8 +429,246 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
     _routeCancelToken?.cancel('disposed');
     _orderExecSub?.close();
     _positionStreamSub?.cancel();
+    _cameraAnimController.dispose();
+    _sheetController.dispose();
+    _sheetExtentNotifier.dispose();
     _mapController.dispose();
     super.dispose();
+  }
+
+  double get _sheetHeightPx =>
+      _mapViewportHeightPx * _sheetExtentNotifier.value;
+
+  static double _lerpSignedAngle(double from, double to, double t) {
+    var diff = (to - from) % 360.0;
+    if (diff > 180.0) diff -= 360.0;
+    if (diff < -180.0) diff += 360.0;
+    return from + diff * t;
+  }
+
+  double _resolveDriverHeading(LatLng driverPos) {
+    if (_hasGpsHeading) {
+      return _lastDriverHeading;
+    }
+    if (_roadRouteGeoPoints.length >= 2) {
+      final routeBearing = computeRouteLookAheadBearing(
+        RoadRoutePoint(driverPos.latitude, driverPos.longitude),
+        _roadRouteGeoPoints,
+        lookAheadMeters: 45.0,
+      );
+      if (routeBearing != null) return routeBearing;
+    }
+    return _lastDriverHeading;
+  }
+
+  LatLng _cameraCenterAboveSheet(
+    LatLng target, {
+    required double zoom,
+    double upScreenBearingDeg = 0.0,
+    double verticalFraction = 0.56,
+    double? overrideBottomObstructedPx,
+  }) {
+    final viewportHeight = _mapViewportHeightPx > 0
+        ? _mapViewportHeightPx
+        : MediaQuery.sizeOf(context).height;
+    final obstructed = overrideBottomObstructedPx ??
+        (_mapViewportHeightPx > 0
+            ? _sheetHeightPx
+            : viewportHeight * _sheetExtentNotifier.value);
+    final shifted = computeNavigationCameraCenter(
+      driverPos: RoadRoutePoint(target.latitude, target.longitude),
+      upScreenBearingDegrees: upScreenBearingDeg,
+      zoom: zoom,
+      viewportHeightPx: viewportHeight,
+      bottomObstructedPx: obstructed,
+      driverVerticalFraction: verticalFraction,
+    );
+    return LatLng(shifted.latitude, shifted.longitude);
+  }
+
+  void _animateCameraTo({
+    required LatLng center,
+    required double zoom,
+    required double rotationDeg,
+  }) {
+    if (!_isMapReady) return;
+    try {
+      final cam = _mapController.camera;
+      _camAnimStartCenter = cam.center;
+      _camAnimTargetCenter = center;
+      _camAnimStartZoom = cam.zoom;
+      _camAnimTargetZoom = zoom;
+      _camAnimStartRotation = cam.rotation;
+      _camAnimTargetRotation = rotationDeg;
+      _cameraAnimController.forward(from: 0.0);
+    } catch (_) {
+      try {
+        _mapController.moveAndRotate(center, zoom, rotationDeg);
+      } catch (_) {}
+    }
+  }
+
+  void _moveCameraAboveSheet(
+    LatLng target, {
+    double zoom = 15.5,
+    bool animate = true,
+    bool exitFollow = false,
+  }) {
+    if (!_isMapReady) return;
+    if (exitFollow) {
+      setState(() {
+        _followDriver = false;
+        _navigationCameraMode = false;
+      });
+    }
+    final shiftedCenter = _cameraCenterAboveSheet(
+      target,
+      zoom: zoom,
+      upScreenBearingDeg: 0.0,
+      verticalFraction: 0.54,
+    );
+    if (animate) {
+      _animateCameraTo(center: shiftedCenter, zoom: zoom, rotationDeg: 0.0);
+    } else {
+      try {
+        _mapController.moveAndRotate(shiftedCenter, zoom, 0.0);
+      } catch (_) {}
+    }
+  }
+
+  void _enterNavigationFollow({bool collapseSheet = true}) {
+    if (!_isMapReady || _currentPosition == null) return;
+    final driverPos = LatLng(
+      _currentPosition!.latitude,
+      _currentPosition!.longitude,
+    );
+    final viewportHeight = _mapViewportHeightPx > 0
+        ? _mapViewportHeightPx
+        : MediaQuery.sizeOf(context).height;
+
+    final shouldCollapse =
+        collapseSheet && _sheetExtentNotifier.value > _sheetMinExtent + 0.04;
+    if (shouldCollapse && _sheetController.isAttached) {
+      _sheetController.animateTo(
+        _sheetMinExtent,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
+
+    final currentZoom = _mapController.camera.zoom;
+    final targetZoom = currentZoom > _navZoomLevel
+        ? currentZoom.clamp(_navZoomLevel, 17.8)
+        : _navZoomLevel;
+    final heading = _resolveDriverHeading(driverPos);
+    final targetBottomPx = shouldCollapse
+        ? viewportHeight * _sheetMinExtent
+        : _sheetHeightPx;
+    final shiftedCenter = _cameraCenterAboveSheet(
+      driverPos,
+      zoom: targetZoom,
+      upScreenBearingDeg: heading,
+      verticalFraction: 0.72,
+      overrideBottomObstructedPx: targetBottomPx,
+    );
+
+    setState(() {
+      _followDriver = true;
+      _navigationCameraMode = true;
+    });
+    _animateCameraTo(
+      center: shiftedCenter,
+      zoom: targetZoom,
+      rotationDeg: -heading,
+    );
+  }
+
+  void _fitEntireRoute(List<LatLng> routePoints) {
+    if (!_isMapReady || routePoints.isEmpty) return;
+    _cameraAnimController.stop();
+    setState(() {
+      _followDriver = false;
+      _navigationCameraMode = false;
+    });
+
+    if (routePoints.length == 1) {
+      _moveCameraAboveSheet(routePoints.first, zoom: 15.5, animate: true);
+      return;
+    }
+
+    try {
+      _mapController.rotate(0.0);
+      final bounds = LatLngBounds.fromPoints(routePoints);
+      final bottomPad = math.max(80.0, _sheetHeightPx + 36.0);
+      _mapController.fitCamera(
+        CameraFit.bounds(
+          bounds: bounds,
+          padding: EdgeInsets.fromLTRB(48, 56, 48, bottomPad),
+        ),
+      );
+    } catch (_) {}
+  }
+
+  void _toggleSheetCollapse() {
+    if (!_sheetController.isAttached) return;
+    final current = _sheetExtentNotifier.value;
+    final target =
+        current <= _sheetMinExtent + 0.06 ? _sheetInitialExtent : _sheetMinExtent;
+    _sheetController.animateTo(
+      target,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _updateHeadingFromPosition(Position? prev, Position next) {
+    final speedMs = next.speed.isFinite ? next.speed : 0.0;
+    if (next.heading.isFinite && next.heading >= 0 && speedMs > 1.0) {
+      _lastDriverHeading = next.heading % 360.0;
+      _hasGpsHeading = true;
+      return;
+    }
+    if (prev != null) {
+      final bearing = GeoPointUtils.computeBearingDegrees(
+        RoadRoutePoint(prev.latitude, prev.longitude),
+        RoadRoutePoint(next.latitude, next.longitude),
+      );
+      if (bearing != null) {
+        _lastDriverHeading = bearing;
+        _hasGpsHeading = true;
+      }
+    }
+  }
+
+  void _followDriverOnPosition(Position pos) {
+    if (!_isMapReady || !_followDriver || _cameraAnimController.isAnimating) {
+      return;
+    }
+    final driverPos = LatLng(pos.latitude, pos.longitude);
+    try {
+      final cam = _mapController.camera;
+      if (_navigationCameraMode) {
+        final zoom = cam.zoom < _navMinZoomLevel ? _navZoomLevel : cam.zoom;
+        final desiredHeading = _resolveDriverHeading(driverPos);
+        final nextRot = _lerpSignedAngle(cam.rotation, -desiredHeading, 0.25);
+        final center = _cameraCenterAboveSheet(
+          driverPos,
+          zoom: zoom,
+          upScreenBearingDeg: (-nextRot) % 360.0,
+          verticalFraction: 0.72,
+        );
+        _mapController.moveAndRotate(center, zoom, nextRot);
+      } else {
+        final zoom = cam.zoom < 14.5 ? 15.0 : cam.zoom;
+        final center = _cameraCenterAboveSheet(
+          driverPos,
+          zoom: zoom,
+          upScreenBearingDeg: 0.0,
+          verticalFraction: 0.56,
+        );
+        _mapController.move(center, zoom);
+      }
+    } catch (_) {}
   }
 
   Future<void> _initLocationTracking() async {
@@ -405,9 +691,12 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
       ).listen(
         (pos) {
           if (!mounted) return;
+          final prevPos = _currentPosition;
+          _updateHeadingFromPosition(prevPos, pos);
           setState(() {
             _currentPosition = pos;
           });
+          _followDriverOnPosition(pos);
           SpeedLimitService.instance
               .getSpeedLimit(pos.latitude, pos.longitude)
               .then((limit) {
@@ -435,6 +724,8 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
         locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
       ).timeout(const Duration(seconds: 10));
       if (mounted) {
+        final prevPos = _currentPosition;
+        _updateHeadingFromPosition(prevPos, pos);
         setState(() {
           _currentPosition = pos;
         });
@@ -445,8 +736,12 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
             setState(() => _roadSpeedLimit = limit);
           }
         }).catchError((_) {});
-        if (_isMapReady) {
-          _mapController.move(LatLng(pos.latitude, pos.longitude), 14);
+        if (_isMapReady && _followDriver) {
+          _moveCameraAboveSheet(
+            LatLng(pos.latitude, pos.longitude),
+            zoom: 15.0,
+            animate: false,
+          );
         }
       }
     } catch (_) {
@@ -904,9 +1199,11 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
 
     final List<Marker> markers = [];
     if (_currentPosition != null) {
-      final heading = (_currentPosition!.heading.isFinite && _currentPosition!.heading >= 0)
-          ? _currentPosition!.heading
-          : 0.0;
+      final driverLatLng = LatLng(
+        _currentPosition!.latitude,
+        _currentPosition!.longitude,
+      );
+      final baseHeading = _resolveDriverHeading(driverLatLng);
       final speedKmh = (_currentPosition!.speed.isFinite && _currentPosition!.speed > 0)
           ? _currentPosition!.speed * 3.6
           : 0.0;
@@ -914,21 +1211,26 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
 
       markers.add(
         Marker(
-          point: LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
+          point: driverLatLng,
           width: 76,
           height: 76,
-          child: RepaintBoundary(
-            child: InDriveVehicleMarker(
-              size: 52,
-              heading: heading,
-              isMoving: isMoving,
-              vehicleType: vehicleType,
-              plateNumber: vehiclePlate,
-              label: (vehiclePlate != null && vehiclePlate.isNotEmpty)
-                  ? vehiclePlate
-                  : (driverName.isNotEmpty ? driverName : null),
-              color: AppColors.primary,
-            ),
+          child: Builder(
+            builder: (context) {
+              final mapRotation = MapCamera.of(context).rotation;
+              return RepaintBoundary(
+                child: InDriveVehicleMarker(
+                  size: 52,
+                  heading: (baseHeading + mapRotation) % 360.0,
+                  isMoving: isMoving,
+                  vehicleType: vehicleType,
+                  plateNumber: vehiclePlate,
+                  label: (vehiclePlate != null && vehiclePlate.isNotEmpty)
+                      ? vehiclePlate
+                      : (driverName.isNotEmpty ? driverName : null),
+                  color: AppColors.primary,
+                ),
+              );
+            },
           ),
         ),
       );
@@ -970,9 +1272,11 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
               child: GestureDetector(
                 onTap: () {
                   setState(() => _currentStopIndex = i);
-                  if (_isMapReady) {
-                    _mapController.move(LatLng(stopLat, stopLng), 15);
-                  }
+                  _moveCameraAboveSheet(
+                    LatLng(stopLat, stopLng),
+                    zoom: 15.5,
+                    exitFollow: true,
+                  );
                 },
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -1106,7 +1410,7 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
                   _cachedTrimDriverPos!,
                   driverLatLng,
                 ) >=
-                8.0;
+                2.5;
         if (shouldReTrim) {
           final trimmed = trimRouteToDriverPosition(
             _roadRouteGeoPoints,
@@ -1133,97 +1437,277 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
       renderedRoutePoints = polylinePoints;
     }
 
-    return Stack(
-      children: [
-        FlutterMap(
-          mapController: _mapController,
-          options: MapOptions(
-            initialCenter: _currentPosition != null 
-                ? LatLng(_currentPosition!.latitude, _currentPosition!.longitude)
-                : (targetLocation ?? const LatLng(30.0444, 31.2357)),
-            initialZoom: 14.0,
-            onMapReady: () {
-              _isMapReady = true;
-            },
-          ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bodyHeight = constraints.maxHeight;
+        _mapViewportHeightPx = bodyHeight;
+
+        return Stack(
           children: [
-            const AppMapTileLayer(
-              userAgentPackageName: 'com.otlobegy.driver',
-            ),
-            if (renderedRoutePoints.length >= 2)
-              RepaintBoundary(
-                child: PolylineLayer(
-                  polylines: NavigationRoutePolylines.build(
-                    points: renderedRoutePoints,
-                    foregroundColor: AppColors.primary,
+            FlutterMap(
+              mapController: _mapController,
+              options: MapOptions(
+                initialCenter: _currentPosition != null
+                    ? _cameraCenterAboveSheet(
+                        LatLng(
+                          _currentPosition!.latitude,
+                          _currentPosition!.longitude,
+                        ),
+                        zoom: 15.0,
+                        upScreenBearingDeg: 0.0,
+                        verticalFraction: 0.56,
+                      )
+                    : (targetLocation ?? const LatLng(30.0444, 31.2357)),
+                initialZoom: 15.0,
+                onMapReady: () {
+                  _isMapReady = true;
+                  final initialPoint = _currentPosition != null
+                      ? LatLng(
+                          _currentPosition!.latitude,
+                          _currentPosition!.longitude,
+                        )
+                      : targetLocation;
+                  if (initialPoint != null) {
+                    _moveCameraAboveSheet(
+                      initialPoint,
+                      zoom: 15.0,
+                      animate: false,
+                    );
+                  }
+                },
+                onPositionChanged: (camera, hasGesture) {
+                  if (hasGesture && mounted) {
+                    if (_cameraAnimController.isAnimating) {
+                      _cameraAnimController.stop();
+                    }
+                    if (_followDriver || _navigationCameraMode) {
+                      setState(() {
+                        _followDriver = false;
+                        _navigationCameraMode = false;
+                      });
+                    }
+                  }
+                },
+              ),
+              children: [
+                const AppMapTileLayer(
+                  userAgentPackageName: 'com.otlobegy.driver',
+                ),
+                if (renderedRoutePoints.length >= 2)
+                  RepaintBoundary(
+                    child: PolylineLayer(
+                      polylines: NavigationRoutePolylines.build(
+                        points: renderedRoutePoints,
+                        foregroundColor: AppColors.primary,
+                        strokeWidth: _navigationCameraMode ? 5.5 : 4.5,
+                        casingWidth: _navigationCameraMode ? 9.0 : 7.5,
+                      ),
+                    ),
+                  ),
+                RepaintBoundary(
+                  child: MarkerLayer(
+                    rotate: true,
+                    markers: markers,
                   ),
                 ),
-              ),
-            RepaintBoundary(
-              child: MarkerLayer(markers: markers),
+              ],
             ),
-          ],
-        ),
-        
-        // Speed Limit Sign (Overpass OSM Maxspeed)
-        if (_roadSpeedLimit != null)
-          Positioned(
-            top: 16,
-            left: 16 + MediaQuery.paddingOf(context).left,
-            child: SpeedLimitSign(
-              speedLimit: _roadSpeedLimit!.speed,
-              unit: _roadSpeedLimit!.unit,
-              currentSpeed: _currentPosition != null && _currentPosition!.speed > 0
-                  ? _currentPosition!.speed * 3.6
-                  : null,
-            ),
-          ),
 
-        // Floating Center Map Button
-        Positioned(
-          top: 16,
-          right: 16 + MediaQuery.paddingOf(context).right,
-          child: FloatingActionButton(
-            heroTag: 'driver_center_map_fab',
-            backgroundColor: Theme.of(context).colorScheme.surface,
-            mini: true,
-            onPressed: () {
-              if (_currentPosition != null && _isMapReady) {
-                _mapController.move(LatLng(_currentPosition!.latitude, _currentPosition!.longitude), 15);
-              }
-            },
-            child: Icon(LucideIcons.locateFixed, color: Theme.of(context).colorScheme.onSurface),
-          ),
-        ),
+            // Speed Limit Sign (Overpass OSM Maxspeed)
+            if (_roadSpeedLimit != null)
+              Positioned(
+                top: 16,
+                left: 16 + MediaQuery.paddingOf(context).left,
+                child: SpeedLimitSign(
+                  speedLimit: _roadSpeedLimit!.speed,
+                  unit: _roadSpeedLimit!.unit,
+                  currentSpeed: _currentPosition != null && _currentPosition!.speed > 0
+                      ? _currentPosition!.speed * 3.6
+                      : null,
+                ),
+              ),
 
-        // Action Bottom Sheet Panel
-        Positioned(
-          bottom: 0,
-          left: 0,
-          right: 0,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.58,
+            // Floating Map Controls positioned cleanly above the collapsible sheet
+            ValueListenableBuilder<double>(
+              valueListenable: _sheetExtentNotifier,
+              builder: (context, extent, _) {
+                final sheetPx = extent * bodyHeight;
+                const fabGroupHeight = 112.0;
+                final maxBottom = math.max(16.0, bodyHeight - fabGroupHeight);
+                final controlsBottom = (sheetPx + 14.0).clamp(16.0, maxBottom);
+                final isDark = Theme.of(context).brightness == Brightness.dark;
+
+                return PositionedDirectional(
+                  end: 16 + MediaQuery.paddingOf(context).right,
+                  bottom: controlsBottom,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (renderedRoutePoints.length >= 2) ...[
+                        Material(
+                          color: isDark
+                              ? const Color(0xFF1E293B)
+                              : Colors.white,
+                          shape: const CircleBorder(),
+                          elevation: 4,
+                          shadowColor: Colors.black26,
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => _fitEntireRoute(renderedRoutePoints),
+                            child: Tooltip(
+                              message: isAr
+                                  ? 'عرض كامل المسار'
+                                  : 'Fit Entire Route',
+                              child: const Padding(
+                                padding: EdgeInsets.all(11.0),
+                                child: Icon(
+                                  Icons.alt_route_rounded,
+                                  size: 22,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      Material(
+                        color: _followDriver
+                            ? AppColors.primary
+                            : (isDark ? const Color(0xFF1E293B) : Colors.white),
+                        shape: const CircleBorder(),
+                        elevation: 4,
+                        shadowColor: Colors.black26,
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () {
+                            if (_currentPosition != null && _isMapReady) {
+                              _enterNavigationFollow(collapseSheet: true);
+                            } else if (targetLocation != null && _isMapReady) {
+                              _moveCameraAboveSheet(
+                                targetLocation,
+                                zoom: 15.5,
+                              );
+                            }
+                          },
+                          child: Tooltip(
+                            message: _followDriver && _navigationCameraMode
+                                ? (isAr
+                                    ? 'وضع القيادة المباشر'
+                                    : 'Live Driving View')
+                                : (isAr
+                                    ? 'التمركز على موقعي'
+                                    : 'Center on My Location'),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12.0),
+                              child: Icon(
+                                _followDriver && _navigationCameraMode
+                                    ? LucideIcons.navigation
+                                    : LucideIcons.locateFixed,
+                                size: 22,
+                                color: _followDriver
+                                    ? Colors.white
+                                    : Theme.of(context).colorScheme.onSurface,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
-            child: Container(
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                boxShadow: [
-                  BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 12, offset: const Offset(0, -5)),
-                ],
-              ),
-              padding: EdgeInsets.fromLTRB(
-                20.0,
-                18.0,
-                20.0,
-                18.0 + MediaQuery.paddingOf(context).bottom,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+
+            // Collapsible Action Bottom Sheet Panel
+            NotificationListener<DraggableScrollableNotification>(
+              onNotification: (notification) {
+                if (_sheetExtentNotifier.value != notification.extent) {
+                  _sheetExtentNotifier.value = notification.extent;
+                }
+                return false;
+              },
+              child: DraggableScrollableSheet(
+                controller: _sheetController,
+                initialChildSize: _sheetInitialExtent,
+                minChildSize: _sheetMinExtent,
+                maxChildSize: _sheetMaxExtent,
+                snap: true,
+                snapSizes: const [_sheetMinExtent, _sheetInitialExtent],
+                builder: (context, scrollController) {
+                  return Container(
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(24),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.14),
+                          blurRadius: 14,
+                          offset: const Offset(0, -5),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(24),
+                      ),
+                      child: SingleChildScrollView(
+                        controller: scrollController,
+                        padding: EdgeInsets.fromLTRB(
+                          18.0,
+                          8.0,
+                          18.0,
+                          16.0 + MediaQuery.paddingOf(context).bottom,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Drag handle + quick collapse/expand toggle so the driver
+                            // can shrink the sheet to see the full map with one tap.
+                            InkWell(
+                              onTap: _toggleSheetCollapse,
+                              borderRadius: BorderRadius.circular(12),
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 8, top: 2),
+                                child: ValueListenableBuilder<double>(
+                                  valueListenable: _sheetExtentNotifier,
+                                  builder: (context, extent, _) {
+                                    final isCollapsed =
+                                        extent <= _sheetMinExtent + 0.06;
+                                    return Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Container(
+                                          width: 38,
+                                          height: 4,
+                                          decoration: BoxDecoration(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurface
+                                                .withValues(alpha: 0.22),
+                                            borderRadius: BorderRadius.circular(999),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Icon(
+                                          isCollapsed
+                                              ? LucideIcons.chevronUp
+                                              : LucideIcons.chevronDown,
+                                          size: 16,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurface
+                                              .withValues(alpha: 0.55),
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
                     // 1. Multi-Stop Route Steps Bar (Farthest → Nearest → Customer)
                     if (pickupStops.length > 1) ...[
                       Builder(
@@ -1319,7 +1803,11 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
                                             final sLat = pickupStops[i]['lat'] as double;
                                             final sLng = pickupStops[i]['lng'] as double;
                                             if (sLat != 0 && sLng != 0 && _isMapReady) {
-                                              _mapController.move(LatLng(sLat, sLng), 15);
+                                              _moveCameraAboveSheet(
+                                                LatLng(sLat, sLng),
+                                                zoom: 15.5,
+                                                exitFollow: true,
+                                              );
                                             }
                                           },
                                         ),
@@ -1358,9 +1846,10 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
                                           if (customerLat != 0 &&
                                               customerLng != 0 &&
                                               _isMapReady) {
-                                            _mapController.move(
+                                            _moveCameraAboveSheet(
                                               LatLng(customerLat, customerLng),
-                                              15,
+                                              zoom: 15.5,
+                                              exitFollow: true,
                                             );
                                           }
                                         },
@@ -1851,13 +2340,17 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
                     _buildPickupPhotoWidget(context, status, l10n, order, pickupStops),
                     _buildDeliveryPhotoWidget(context, status, l10n, order),
                     _buildActionButton(context, status, isCashOnDelivery, isMobileWallet, targetLocation, l10n, order, pickupStops),
-                  ],
-                ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 
@@ -2371,7 +2864,11 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
                   final sLat = next['lat'] as double;
                   final sLng = next['lng'] as double;
                   if (sLat != 0 && sLng != 0 && _isMapReady) {
-                    _mapController.move(LatLng(sLat, sLng), 15);
+                    _moveCameraAboveSheet(
+                      LatLng(sLat, sLng),
+                      zoom: 15.5,
+                      exitFollow: true,
+                    );
                   }
                 }
               : null,
@@ -2391,7 +2888,11 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
             final sLat = next['lat'] as double;
             final sLng = next['lng'] as double;
             if (sLat != 0 && sLng != 0 && _isMapReady) {
-              _mapController.move(LatLng(sLat, sLng), 15);
+              _moveCameraAboveSheet(
+                LatLng(sLat, sLng),
+                zoom: 15.5,
+                exitFollow: true,
+              );
             }
           },
         );
@@ -2445,7 +2946,11 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen> {
               final sLat = next['lat'] as double;
               final sLng = next['lng'] as double;
               if (sLat != 0 && sLng != 0 && _isMapReady) {
-                _mapController.move(LatLng(sLat, sLng), 15);
+                _moveCameraAboveSheet(
+                  LatLng(sLat, sLng),
+                  zoom: 15.5,
+                  exitFollow: true,
+                );
               }
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(

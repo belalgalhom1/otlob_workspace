@@ -189,10 +189,15 @@ class GlobalOrderListener extends _$GlobalOrderListener {
               rawChatType == 'support')
           ? rawChatType
           : ((orderId != null && orderId.isNotEmpty) ? 'order' : 'support');
+      final localizedTitle = BilingualHelper.getLocalizedTextStatic(
+        isArabic: ref.read(pushNotificationServiceProvider).localeCode == 'ar',
+        enText: data['title']?.toString(),
+        arText: data['titleAr']?.toString(),
+      );
       ref.read(navigationServiceProvider).push(
         '/chat/$chatType/$conversationId',
         extra: <String, dynamic>{
-          if (data['title'] != null) 'title': data['title'].toString(),
+          if (localizedTitle.isNotEmpty) 'title': localizedTitle,
           if (orderId != null && orderId.isNotEmpty) 'orderId': orderId,
         },
       );

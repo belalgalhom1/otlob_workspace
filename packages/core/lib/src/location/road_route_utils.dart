@@ -415,3 +415,98 @@ class OsrmClientFallback {
     _lruCache[key] = List<RoadRoutePoint>.unmodifiable(points);
   }
 }
+
+/// Shortest-arc angular interpolation between two compass bearings in degrees.
+/// Returns a normalized angle in `[0, 360)`.
+double lerpBearingDegrees(double fromDeg, double toDeg, double t) {
+  var diff = (toDeg - fromDeg) % 360.0;
+  if (diff > 180.0) diff -= 360.0;
+  if (diff < -180.0) diff += 360.0;
+  return (fromDeg + diff * t) % 360.0;
+}
+
+/// Walks forward along [route] starting near [driverPos] until at least
+/// [lookAheadMeters] ahead (or the final vertex if the remaining path is
+/// shorter) and returns the compass bearing toward that look-ahead target.
+///
+/// Returns `null` when [route] has fewer than 2 distinct points.
+double? computeRouteLookAheadBearing(
+  RoadRoutePoint driverPos,
+  List<RoadRoutePoint> route, {
+  double lookAheadMeters = 45.0,
+}) {
+  if (route.length < 2) return null;
+  final trimmed = trimRouteToDriverPosition(route, driverPos).points;
+  if (trimmed.length < 2) return null;
+
+  double accumulatedMeters = 0.0;
+  RoadRoutePoint target = trimmed.last;
+  for (int i = 0; i < trimmed.length - 1; i++) {
+    final a = trimmed[i];
+    final b = trimmed[i + 1];
+    final segMeters = GeoPointUtils.distanceMeters(a, b);
+    if (segMeters < 0.5) continue;
+    if (accumulatedMeters + segMeters >= lookAheadMeters) {
+      final frac = ((lookAheadMeters - accumulatedMeters) / segMeters)
+          .clamp(0.0, 1.0);
+      target = RoadRoutePoint(
+        a.latitude + (b.latitude - a.latitude) * frac,
+        a.longitude + (b.longitude - a.longitude) * frac,
+      );
+      break;
+    }
+    accumulatedMeters += segMeters;
+    target = b;
+  }
+
+  return GeoPointUtils.computeBearingDegrees(driverPos, target);
+}
+
+/// Computes the map camera center so [driverPos] appears at
+/// [driverVerticalFraction] (default `0.72`, lower third) of the unobstructed
+/// map viewport above [bottomObstructedPx], leaving ~70% of the visible map
+/// ahead of the driver along [upScreenBearingDegrees] to display the upcoming
+/// road polyline (Google Maps navigation perspective).
+RoadRoutePoint computeNavigationCameraCenter({
+  required RoadRoutePoint driverPos,
+  required double upScreenBearingDegrees,
+  required double zoom,
+  required double viewportHeightPx,
+  required double bottomObstructedPx,
+  double driverVerticalFraction = 0.72,
+}) {
+  if (!driverPos.isValid ||
+      !viewportHeightPx.isFinite ||
+      viewportHeightPx <= 0 ||
+      !zoom.isFinite) {
+    return driverPos;
+  }
+
+  final clampedBottom = bottomObstructedPx.clamp(0.0, viewportHeightPx * 0.75);
+  final visibleHeight = math.max(120.0, viewportHeightPx - clampedBottom);
+  final desiredDriverY = (visibleHeight * driverVerticalFraction).clamp(
+    72.0,
+    math.max(72.0, visibleHeight - 44.0),
+  );
+  // Screen Y grows downward; moving camera center UP on screen (along
+  // upScreenBearingDegrees) shifts the driver marker DOWN on screen.
+  final shiftUpPx = desiredDriverY - (viewportHeightPx / 2.0);
+  if (shiftUpPx.abs() < 1.0) return driverPos;
+
+  final cosLat = math
+      .cos(driverPos.latitude * (math.pi / 180.0))
+      .clamp(0.1, 1.0);
+  final metersPerPixel = 156543.03392 * cosLat / math.pow(2.0, zoom);
+  final offsetMeters = shiftUpPx * metersPerPixel;
+
+  const earthRadiusMeters = 6378137.0;
+  final bearingRad = upScreenBearingDegrees * (math.pi / 180.0);
+  final dLatRad = (offsetMeters * math.cos(bearingRad)) / earthRadiusMeters;
+  final dLngRad =
+      (offsetMeters * math.sin(bearingRad)) / (earthRadiusMeters * cosLat);
+
+  final nextLat = (driverPos.latitude + dLatRad * (180.0 / math.pi))
+      .clamp(-85.0, 85.0);
+  final nextLng = driverPos.longitude + dLngRad * (180.0 / math.pi);
+  return RoadRoutePoint(nextLat, nextLng);
+}

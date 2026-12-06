@@ -118,6 +118,8 @@ void main() {
     double textScale = 1.3,
     Map<String, dynamic>? orderDetails,
     bool followDriver = false,
+    bool navigationMode = false,
+    int collapseSignal = 0,
     int tripPathLength = 4,
     VoidCallback? onFitRoute,
     VoidCallback? onRecenterDriver,
@@ -179,6 +181,8 @@ void main() {
                 orderDetails: orderDetails ?? sampleMultiStoreOrder(),
                 tripPathLength: tripPathLength,
                 followDriver: followDriver,
+                navigationMode: navigationMode,
+                collapseSignal: collapseSignal,
                 onFitRoute: onFitRoute ?? () {},
                 onRecenterDriver: onRecenterDriver ?? () {},
                 onOpenChat: onOpenChat ?? () {},
@@ -217,10 +221,12 @@ void main() {
         );
 
         final mapRect = tester.getRect(find.byKey(const ValueKey('mock-map')));
-        final sheetScrollFinder = find.descendant(
-          of: find.byType(DraggableScrollableSheet),
-          matching: find.byType(SingleChildScrollView),
-        );
+        final sheetScrollFinder = find
+            .descendant(
+              of: find.byType(DraggableScrollableSheet),
+              matching: find.byType(SingleChildScrollView),
+            )
+            .first;
         final initialSheetRect = tester.getRect(sheetScrollFinder);
 
         final visibleMapHeight = initialSheetRect.top - mapRect.top;
@@ -249,10 +255,20 @@ void main() {
         await tester.pump();
         expect(recenterTapped, isTrue);
 
-        // Quick header Chat button is immediately usable without expanding.
+        // Quick header Chat button & OrderStatusProgressLine are immediately
+        // visible in the compact sheet without scrolling or expanding.
         expect(find.text('Order Status'), findsOneWidget);
         expect(find.text('Pending Vendor'), findsWidgets);
         expect(find.text('2 stores'), findsOneWidget);
+        final progressFinder = find.byType(OrderStatusProgressLine);
+        expect(progressFinder, findsOneWidget);
+        expect(
+          tester.getRect(progressFinder).top,
+          lessThan(initialSheetRect.bottom),
+          reason:
+              'OrderStatusProgressLine must be immediately visible without scrolling',
+        );
+        expect(find.text('Order Updates'), findsNothing);
 
         await tester.tap(find.text('Chat'));
         await tester.pump();
@@ -276,12 +292,9 @@ void main() {
         expect(find.text('Branch: haha'), findsOneWidget);
         expect(find.text('test'), findsOneWidget);
         expect(find.text('Branch: Abu zabaal'), findsOneWidget);
-        expect(find.text('Order Updates'), findsOneWidget);
-
-        final fullChatFinder = find.text('Order Chat');
-        await tester.ensureVisible(fullChatFinder);
-        await tester.pumpAndSettle();
-        expect(fullChatFinder, findsOneWidget);
+        expect(find.text('Order Updates'), findsNothing);
+        // Only the single header Chat button should exist (no duplicate bottom button).
+        expect(find.byIcon(Icons.chat_rounded), findsOneWidget);
 
         final rateFinder = find.text('Rate Order');
         await tester.ensureVisible(rateFinder);
@@ -316,10 +329,12 @@ void main() {
         );
 
         final mapRect = tester.getRect(find.byKey(const ValueKey('mock-map')));
-        final sheetScrollFinder = find.descendant(
-          of: find.byType(DraggableScrollableSheet),
-          matching: find.byType(SingleChildScrollView),
-        );
+        final sheetScrollFinder = find
+            .descendant(
+              of: find.byType(DraggableScrollableSheet),
+              matching: find.byType(SingleChildScrollView),
+            )
+            .first;
         final sheetRect = tester.getRect(sheetScrollFinder);
 
         // Urgent state still leaves ~55% of map visible (~0.45 sheet extent).
@@ -348,10 +363,12 @@ void main() {
         );
 
         final mapRect = tester.getRect(find.byKey(const ValueKey('mock-map')));
-        final sheetScrollFinder = find.descendant(
-          of: find.byType(DraggableScrollableSheet),
-          matching: find.byType(SingleChildScrollView),
-        );
+        final sheetScrollFinder = find
+            .descendant(
+              of: find.byType(DraggableScrollableSheet),
+              matching: find.byType(SingleChildScrollView),
+            )
+            .first;
         final sheetRect = tester.getRect(sheetScrollFinder);
         expect(sheetRect.top - mapRect.top, greaterThan(mapRect.height * 0.58));
 
@@ -365,7 +382,8 @@ void main() {
         expect(find.text('حالة تحضير المتاجر للطلب'), findsOneWidget);
         expect(find.text('متجر 2'), findsOneWidget);
         expect(find.text('الفرع: فرع هاها'), findsOneWidget);
-        expect(find.text('تحديثات الطلب'), findsOneWidget);
+        expect(find.byType(OrderStatusProgressLine), findsOneWidget);
+        expect(find.text('تحديثات الطلب'), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
@@ -386,6 +404,52 @@ void main() {
         expect(reportedHeights, isNotEmpty);
         expect(reportedHeights.last, greaterThan(100.0));
         expect(reportedHeights.last, lessThan(640.0 * 0.5));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'shows navigation arrow icon in live driving mode and collapses expanded sheet on collapseSignal',
+      (tester) async {
+        await pumpTrackingHarness(
+          tester,
+          viewport: const Size(360, 640),
+          locale: const Locale('en'),
+          themeMode: ThemeMode.dark,
+          textScale: 1.0,
+          followDriver: true,
+          navigationMode: true,
+          collapseSignal: 0,
+        );
+
+        expect(find.byIcon(Icons.navigation_rounded), findsOneWidget);
+
+        // Expand sheet first.
+        final sheetScrollFinder = find
+            .descendant(
+              of: find.byType(DraggableScrollableSheet),
+              matching: find.byType(SingleChildScrollView),
+            )
+            .first;
+        final initialTop = tester.getRect(sheetScrollFinder).top;
+        await tester.tap(find.byIcon(Icons.keyboard_arrow_up_rounded));
+        await tester.pumpAndSettle();
+        final expandedTop = tester.getRect(sheetScrollFinder).top;
+        expect(expandedTop, lessThan(initialTop - 80));
+
+        // Increment collapseSignal (as tapping live driving view does) -> collapses back.
+        await pumpTrackingHarness(
+          tester,
+          viewport: const Size(360, 640),
+          locale: const Locale('en'),
+          themeMode: ThemeMode.dark,
+          textScale: 1.0,
+          followDriver: true,
+          navigationMode: true,
+          collapseSignal: 1,
+        );
+        final collapsedTop = tester.getRect(sheetScrollFinder).top;
+        expect(collapsedTop, greaterThan(expandedTop + 60));
         expect(tester.takeException(), isNull);
       },
     );

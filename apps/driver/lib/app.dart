@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:core/core.dart' show pushNotificationServiceProvider;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +8,7 @@ import 'package:ui_kit/ui_kit.dart';
 import 'core/router/app_router.dart';
 import 'core/providers/global_message_listener.dart';
 import 'core/providers/app_preferences_provider.dart';
+import 'features/auth/presentation/auth_provider.dart';
 
 class App extends ConsumerStatefulWidget {
   const App({super.key});
@@ -16,6 +19,7 @@ class App extends ConsumerStatefulWidget {
 
 class _AppState extends ConsumerState<App> {
   String? _lastSyncedLocaleCode;
+  bool _accountLocaleHydrated = false;
 
   void _syncEasyLocalization(Locale target) {
     final easyLoc = EasyLocalization.of(context);
@@ -33,16 +37,53 @@ class _AppState extends ConsumerState<App> {
     });
   }
 
+  Future<void> _hydrateAccountLocale() async {
+    final accountLang = await ref
+        .read(pushNotificationServiceProvider)
+        .fetchAndApplyAccountLocale();
+    if (!mounted || accountLang == null) return;
+    if (ref.read(authProvider).value != true) return;
+
+    if (ref.read(appPreferencesProvider).locale.languageCode != accountLang) {
+      await ref.read(appPreferencesProvider.notifier).setLocale(accountLang);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(globalMessageListenerProvider);
     final router = ref.watch(appRouterProvider);
     final appPreferences = ref.watch(appPreferencesProvider);
+    final isAuthenticated = ref.watch(authProvider).value == true;
 
-    ref.listen<AppPreferencesState>(appPreferencesProvider, (_, next) {
+    if (isAuthenticated && !_accountLocaleHydrated) {
+      _accountLocaleHydrated = true;
+      unawaited(_hydrateAccountLocale());
+    } else if (!isAuthenticated && _accountLocaleHydrated) {
+      _accountLocaleHydrated = false;
+    }
+
+    ref.listen<AppPreferencesState>(appPreferencesProvider, (prev, next) {
       _syncEasyLocalization(next.locale);
+      if (prev?.locale.languageCode != next.locale.languageCode) {
+        ref
+            .read(pushNotificationServiceProvider)
+            .setLocalLocale(next.locale.languageCode);
+      }
+    });
+    ref.listen<AsyncValue<bool>>(authProvider, (prev, next) {
+      if (next.value == true && prev?.value != true) {
+        _accountLocaleHydrated = true;
+        unawaited(_hydrateAccountLocale());
+      } else if (next.value != true && prev?.value == true) {
+        _accountLocaleHydrated = false;
+        ref.read(pushNotificationServiceProvider).clearAccountLocaleState();
+      }
     });
     _syncEasyLocalization(appPreferences.locale);
+    ref
+        .read(pushNotificationServiceProvider)
+        .setLocalLocale(appPreferences.locale.languageCode);
 
     return MaterialApp.router(
       title: 'OTLOB Driver',

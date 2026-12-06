@@ -13,6 +13,7 @@ import 'package:otlob_customer/features/orders/presentation/pages/orders_screen.
 import 'package:otlob_customer/features/orders/presentation/providers/orders_provider.dart';
 import 'package:otlob_customer/features/orders/presentation/widgets/order_tracking_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ui_kit/ui_kit.dart' show OrderStatusProgressLine;
 
 class _CatalogAssetLoader extends AssetLoader {
   const _CatalogAssetLoader();
@@ -333,7 +334,8 @@ void main() {
 
       expect(find.text('Ride Status'), findsOneWidget);
       expect(find.text('Ride Details'), findsOneWidget);
-      expect(find.text('Chat with Driver'), findsOneWidget);
+      expect(find.byTooltip('Chat with Driver'), findsOneWidget);
+      expect(find.byIcon(Icons.chat_rounded), findsOneWidget);
       expect(find.text('Rate Ride'), findsOneWidget);
       // Order Activity Log section & icon MUST be absent on RIDE
       expect(find.text('Order Updates'), findsNothing);
@@ -365,8 +367,8 @@ void main() {
       expect(find.text('Delivery Status'), findsOneWidget);
       expect(find.text('Delivery Details'), findsOneWidget);
       expect(find.text('Sealed legal envelope'), findsOneWidget);
-      expect(find.text('Order Updates'), findsOneWidget);
-      expect(find.text('Request Submitted'), findsOneWidget);
+      expect(find.byType(OrderStatusProgressLine), findsOneWidget);
+      expect(find.text('Order Updates'), findsNothing);
       expect(find.text('Pending Vendor'), findsNothing);
       expect(find.byIcon(Icons.storefront_rounded), findsNothing);
       expect(tester.takeException(), isNull);

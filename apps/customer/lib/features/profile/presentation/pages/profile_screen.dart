@@ -1,5 +1,7 @@
+import 'dart:async';
 import '../../../../core/router/route_paths.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:core/core.dart' show pushNotificationServiceProvider;
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -120,10 +122,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             final langCode = val ? 'ar' : 'en';
                             await context.setLocale(Locale(langCode));
                             if (!mounted) return;
-                            ref
+                            await ref
                                 .read(appSettingsProvider.notifier)
                                 .changeLanguage(langCode);
-                            ref.read(profileProvider.notifier).toggleLanguage();
+                            unawaited(
+                              ref
+                                  .read(pushNotificationServiceProvider)
+                                  .saveUserLocale(langCode),
+                            );
                           },
                         ),
                         _buildToggleTile(

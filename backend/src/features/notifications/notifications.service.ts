@@ -189,9 +189,18 @@ export class NotificationsService {
       }
 
       const isArabic = user.language === Language.AR;
-      const pushTitle = isArabic ? (p.titleAr ?? p.title) : p.title;
-      const pushBody = (isArabic ? (p.bodyAr ?? p.body) : p.body) || pushTitle;
-      const parsedData = this.sanitizePushData(p.data);
+      const pushTitle = this.pickLocalizedText(isArabic, p.title, p.titleAr);
+      const pushBody =
+        this.pickLocalizedText(isArabic, p.body, p.bodyAr) || pushTitle;
+      const parsedData = this.buildPushData(
+        p.data as Record<string, any> | null,
+        {
+          title: p.title,
+          titleAr: p.titleAr,
+          body: p.body,
+          bodyAr: p.bodyAr,
+        },
+      );
 
       this.logger.log(
         `Push queuing → user ${p.userId} | type=${p.type} | lang=${user.language} | ${tokens.length} device(s)`,
@@ -268,9 +277,15 @@ export class NotificationsService {
     }
 
     const isArabic = user.language === Language.AR;
-    const pushTitle = isArabic ? (titleAr ?? title) : title;
-    const pushBody = (isArabic ? (bodyAr ?? body) : body) || pushTitle;
-    const sanitizedData = this.sanitizePushData(data);
+    const pushTitle = this.pickLocalizedText(isArabic, title, titleAr);
+    const pushBody =
+      this.pickLocalizedText(isArabic, body, bodyAr) || pushTitle;
+    const sanitizedData = this.buildPushData(data, {
+      title,
+      titleAr,
+      body,
+      bodyAr,
+    });
 
     await this.pushService.sendToDevices(
       tokens,
@@ -282,6 +297,42 @@ export class NotificationsService {
     this.logger.log(
       `Push queued → user ${userId} | type=${type} | lang=${user.language} | ${tokens.length} device(s)`,
     );
+  }
+
+  private pickLocalizedText(
+    isArabic: boolean,
+    en?: string | null,
+    ar?: string | null,
+  ): string {
+    const cleanEn = en?.trim() ?? '';
+    const cleanAr = ar?.trim() ?? '';
+    if (isArabic) {
+      return cleanAr || cleanEn;
+    }
+    return cleanEn || cleanAr;
+  }
+
+  private buildPushData(
+    data: Record<string, any> | null | undefined,
+    copy: {
+      title?: string | null;
+      titleAr?: string | null;
+      body?: string | null;
+      bodyAr?: string | null;
+    },
+  ): Record<string, string> | undefined {
+    const sanitized = this.sanitizePushData(data) ?? {};
+    const title = copy.title?.trim();
+    const titleAr = copy.titleAr?.trim();
+    const body = copy.body?.trim();
+    const bodyAr = copy.bodyAr?.trim();
+
+    if (title && !sanitized.title) sanitized.title = title;
+    if (titleAr && !sanitized.titleAr) sanitized.titleAr = titleAr;
+    if (body && !sanitized.body) sanitized.body = body;
+    if (bodyAr && !sanitized.bodyAr) sanitized.bodyAr = bodyAr;
+
+    return Object.keys(sanitized).length > 0 ? sanitized : undefined;
   }
 
   private sanitizePushData(
@@ -455,19 +506,30 @@ export class NotificationsService {
     }
 
     // Prepare FCM data payload
+    const cleanTitle = dto.title?.trim();
+    const cleanTitleAr = dto.titleAr?.trim();
+    const cleanBody = dto.body?.trim();
+    const cleanBodyAr = dto.bodyAr?.trim();
     const dataPayload: Record<string, string> = {
       type: dto.type ?? NotificationType.ANNOUNCEMENT,
-      ...(dto.titleAr ? { titleAr: dto.titleAr } : {}),
-      ...(dto.bodyAr ? { bodyAr: dto.bodyAr } : {}),
+      ...(cleanTitle ? { title: cleanTitle } : {}),
+      ...(cleanTitleAr ? { titleAr: cleanTitleAr } : {}),
+      ...(cleanBody ? { body: cleanBody } : {}),
+      ...(cleanBodyAr ? { bodyAr: cleanBodyAr } : {}),
       ...dto.data,
     };
+
+    const resolvedTitle = cleanTitle || cleanTitleAr || '';
+    const resolvedBody = cleanTitle
+      ? cleanBody || cleanTitle
+      : cleanBodyAr || cleanBody || resolvedTitle;
 
     // Note: We are relying on the mobile apps to subscribe to 'topic_customers',
     // 'topic_drivers', 'topic_vendors', and 'topic_all' during app startup/login.
     await this.pushService.sendToTopic(
       topic,
-      dto.title,
-      dto.body || dto.title,
+      resolvedTitle,
+      resolvedBody,
       dataPayload,
     );
 

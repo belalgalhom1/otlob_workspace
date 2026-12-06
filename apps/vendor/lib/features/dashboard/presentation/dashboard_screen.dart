@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:vendor/features/legal/presentation/legal_documents_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -2753,7 +2754,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           child: InkWell(
             onTap: () {
               FocusManager.instance.primaryFocus?.unfocus();
-              ref.read(localeProvider.notifier).toggleLanguage();
+              final nextLang = isArabic ? 'en' : 'ar';
+              ref.read(localeProvider.notifier).setLanguage(nextLang);
+              unawaited(
+                ref
+                    .read(pushNotificationServiceProvider)
+                    .saveUserLocale(nextLang),
+              );
             },
             borderRadius: BorderRadius.circular(12),
             child: Container(

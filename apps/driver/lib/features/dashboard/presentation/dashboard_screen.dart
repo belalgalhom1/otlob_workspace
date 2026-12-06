@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -210,6 +211,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                   try {
                     context.setLocale(Locale(nextLang));
                   } catch (_) {}
+                  unawaited(
+                    ref
+                        .read(pushNotificationServiceProvider)
+                        .saveUserLocale(nextLang),
+                  );
                 },
                 borderRadius: BorderRadius.circular(10),
                 child: Container(

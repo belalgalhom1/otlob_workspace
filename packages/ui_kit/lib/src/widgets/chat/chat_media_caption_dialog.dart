@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../theme/app_colors.dart';
+import 'chat_video_player.dart';
 
 class ChatMediaCaptionDialog extends StatefulWidget {
   final String filePath;
@@ -41,14 +42,24 @@ class ChatMediaCaptionDialog extends StatefulWidget {
 class _ChatMediaCaptionDialogState extends State<ChatMediaCaptionDialog> {
   final TextEditingController _captionController = TextEditingController();
   int _fileSizeBytes = 0;
+  bool _fileExists = false;
 
   @override
   void initState() {
     super.initState();
+    _loadFileMeta();
+  }
+
+  Future<void> _loadFileMeta() async {
     try {
       final f = File(widget.filePath);
-      if (f.existsSync()) {
-        _fileSizeBytes = f.lengthSync();
+      final exists = await f.exists();
+      final size = exists ? await f.length() : 0;
+      if (mounted) {
+        setState(() {
+          _fileExists = exists;
+          _fileSizeBytes = size;
+        });
       }
     } catch (_) {}
   }
@@ -278,45 +289,56 @@ class _ChatMediaCaptionDialogState extends State<ChatMediaCaptionDialog> {
   }
 
   Widget _buildVideoPlaceholder(bool isAr) {
-    return Container(
-      margin: const EdgeInsets.all(24),
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white24),
-      ),
+    final fileName = widget.filePath.split(Platform.pathSeparator).last;
+
+    return Padding(
+      padding: const EdgeInsets.all(20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.25),
-              shape: BoxShape.circle,
+          if (_fileExists)
+            ChatVideoPlayerWidget(
+              url: '',
+              localFilePath: widget.filePath,
+              isMe: true,
+              primaryColor: AppColors.primary,
+              allowFullscreen: false,
+              maxWidth: MediaQuery.sizeOf(context).width - 40,
+              maxHeight: 320,
+              minHeight: 190,
+              borderRadius: 18,
+            )
+          else
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.25),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                LucideIcons.video,
+                color: AppColors.primary,
+                size: 42,
+              ),
             ),
-            child: const Icon(
-              LucideIcons.video,
-              color: AppColors.primary,
-              size: 42,
-            ),
-          ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Text(
-            widget.filePath.split(Platform.pathSeparator).last,
+            fileName,
             style: const TextStyle(
               color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
             ),
             textAlign: TextAlign.center,
-            maxLines: 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Text(
-            isAr ? 'جاهز للإرسال كفيديو عالي الجودة' : 'Ready to send as HD video',
-            style: const TextStyle(color: Colors.white60, fontSize: 12),
+            isAr
+                ? 'اضغط للتشغيل والمعاينة قبل الإرسال'
+                : 'Tap to preview before sending',
+            style: const TextStyle(color: Colors.white60, fontSize: 11.5),
           ),
         ],
       ),

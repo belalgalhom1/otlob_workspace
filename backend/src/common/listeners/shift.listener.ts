@@ -49,14 +49,23 @@ export class ShiftListener {
 
   @OnEvent(EVENTS.SHIFT_REMINDER, { async: true })
   async handleShiftReminder(event: ShiftReminderEvent) {
+    const zoneEn =
+      event.zoneName?.trim() ||
+      event.zoneNameAr?.trim() ||
+      (event.zoneId ? 'your assigned zone' : 'all zones');
+    const zoneAr =
+      event.zoneNameAr?.trim() ||
+      event.zoneName?.trim() ||
+      (event.zoneId ? 'منطقتك المحددة' : 'جميع المناطق');
+
     await this.enqueueNotification({
       userId: event.driverUserId,
       title: 'Upcoming Shift Reminder',
       titleAr: 'تذكير بالوردية القادمة',
-      body: `Your shift at zone ${event.zoneId ?? 'Global'} starts in 30 minutes! Be inside the zone and start it to go online.`,
-      bodyAr: `ورديتك في المنطقة ${event.zoneId ?? 'العامة'} تبدأ خلال 30 دقيقة! كن داخل المنطقة وابدأها لتظهر متصلاً.`,
+      body: `Your shift in ${zoneEn} starts in 30 minutes! Be inside the zone and start it to go online.`,
+      bodyAr: `ورديتك في ${zoneAr} تبدأ خلال 30 دقيقة! كن داخل المنطقة وابدأها لتظهر متصلاً.`,
       type: NotificationType.SYSTEM,
-      data: { shiftId: event.shiftId },
+      data: { shiftId: event.shiftId, ...(event.zoneId ? { zoneId: event.zoneId } : {}) },
     });
   }
 

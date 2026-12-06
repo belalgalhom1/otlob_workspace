@@ -459,4 +459,73 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'OrderExecutionScreen renders driver marker visibly above collapsible sheet and live-follow button shrinks sheet to show driving view',
+    (tester) async {
+      final repo = _FakeDriverOrdersRepository();
+      final notifier = _RecordingOrderExecution(_rideOrder());
+
+      await tester.pumpWidget(
+        buildExecutionHarness(
+          notifier: notifier,
+          repo: repo,
+          size: const Size(360, 760),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+
+      final sheetFinder = find.descendant(
+        of: find.byType(DraggableScrollableSheet),
+        matching: find.byType(SingleChildScrollView),
+      );
+      final driverMarkerFinder = find.byType(InDriveVehicleMarker);
+      expect(sheetFinder, findsOneWidget);
+      expect(driverMarkerFinder, findsOneWidget);
+
+      final initialSheetTop = tester.getRect(sheetFinder).top;
+      final initialDriverRect = tester.getRect(driverMarkerFinder);
+      // Driver marker center must sit strictly above the bottom sheet (never hidden under it).
+      expect(
+        initialDriverRect.center.dy,
+        lessThan(initialSheetTop),
+        reason: 'Driver marker must stay visible above the bottom sheet on initial load',
+      );
+
+      // Tapping the center/follow button enters live driving mode and collapses the sheet.
+      final centerBtn = find.byIcon(LucideIcons.locateFixed);
+      expect(centerBtn, findsOneWidget);
+      await tester.tap(centerBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      final collapsedSheetTop = tester.getRect(sheetFinder).top;
+      expect(
+        collapsedSheetTop,
+        greaterThan(initialSheetTop + 80),
+        reason: 'Entering live driving mode should collapse the sheet to open up the map',
+      );
+      expect(find.byIcon(LucideIcons.locateFixed), findsNothing);
+      expect(find.byTooltip('Live Driving View'), findsOneWidget);
+
+      final navDriverRect = tester.getRect(driverMarkerFinder);
+      expect(
+        navDriverRect.center.dy,
+        lessThan(collapsedSheetTop),
+        reason: 'Driver marker must remain visibly above the collapsed sheet in live driving mode',
+      );
+
+      // Tapping the sheet chevron expands it back to the default extent.
+      final expandChevron = find.byIcon(LucideIcons.chevronUp);
+      expect(expandChevron, findsOneWidget);
+      await tester.tap(expandChevron);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      final reExpandedTop = tester.getRect(sheetFinder).top;
+      expect(reExpandedTop, lessThan(collapsedSheetTop - 80));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
-import 'package:core/core.dart' show OrderTypeHelper, VehicleTypeHelper;
+import 'package:core/core.dart'
+    show BilingualHelper, OrderTypeHelper, VehicleTypeHelper;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -147,15 +148,16 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
                           final n = state.notifications[index];
                           final id = n['id'] as String;
-                          final isAr = Localizations.localeOf(context).languageCode == 'ar';
-                          final rawTitleAr = (n['titleAr'] ?? '').toString().trim();
-                          final rawBodyAr = (n['bodyAr'] ?? '').toString().trim();
-                          final title = (isAr && rawTitleAr.isNotEmpty)
-                              ? rawTitleAr
-                              : (n['title'] ?? '').toString();
-                          final body = (isAr && rawBodyAr.isNotEmpty)
-                              ? rawBodyAr
-                              : (n['body'] ?? '').toString();
+                          final title = BilingualHelper.getTitle(
+                            context,
+                            title: n['title']?.toString(),
+                            titleAr: n['titleAr']?.toString(),
+                          );
+                          final body = BilingualHelper.getBody(
+                            context,
+                            body: n['body']?.toString(),
+                            bodyAr: n['bodyAr']?.toString(),
+                          );
                           final isRead = n['isRead'] == true;
                           final type = n['type'] as String?;
                           final createdAt = n['createdAt'] as String?;

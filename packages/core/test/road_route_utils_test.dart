@@ -155,4 +155,66 @@ void main() {
       expect(adapter.calls, 1);
     });
   });
+
+  group('Navigation camera helpers', () {
+    test('lerpBearingDegrees takes shortest arc across 360/0 wrap-around', () {
+      expect(lerpBearingDegrees(350.0, 10.0, 0.5), closeTo(0.0, 0.001));
+      expect(lerpBearingDegrees(10.0, 350.0, 0.5), closeTo(0.0, 0.001));
+      expect(lerpBearingDegrees(90.0, 180.0, 0.5), closeTo(135.0, 0.001));
+    });
+
+    test('computeRouteLookAheadBearing aligns with road direction ahead of driver', () {
+      const driver = RoadRoutePoint(30.0444, 31.2357);
+      const eastRoute = [
+        RoadRoutePoint(30.0444, 31.2357),
+        RoadRoutePoint(30.0444, 31.2367), // ~96m East
+        RoadRoutePoint(30.0444, 31.2380),
+      ];
+      final bearing = computeRouteLookAheadBearing(
+        driver,
+        eastRoute,
+        lookAheadMeters: 45.0,
+      );
+      expect(bearing, isNotNull);
+      expect(bearing!, closeTo(90.0, 1.0));
+    });
+
+    test('computeNavigationCameraCenter offsets camera ahead/up relative to bottom sheet', () {
+      const driver = RoadRoutePoint(30.0444, 31.2357);
+
+      // Collapsed sheet (20% of 800px = 160px): visible=640, desiredDriverY=460.8 > 400
+      // Heading North (0 deg): camera shifts North so driver sits in lower third with road ahead above.
+      final collapsedCenter = computeNavigationCameraCenter(
+        driverPos: driver,
+        upScreenBearingDegrees: 0.0,
+        zoom: 17.2,
+        viewportHeightPx: 800.0,
+        bottomObstructedPx: 160.0,
+      );
+      expect(collapsedCenter.latitude, greaterThan(driver.latitude));
+      expect(collapsedCenter.longitude, closeTo(driver.longitude, 0.00001));
+
+      // Tall sheet (45% of 800px = 360px): visible=440, desiredDriverY=316.8 < 400
+      // Heading North (0 deg): camera shifts South so driver is lifted cleanly above the sheet.
+      final tallSheetCenter = computeNavigationCameraCenter(
+        driverPos: driver,
+        upScreenBearingDegrees: 0.0,
+        zoom: 17.2,
+        viewportHeightPx: 800.0,
+        bottomObstructedPx: 360.0,
+      );
+      expect(tallSheetCenter.latitude, lessThan(driver.latitude));
+
+      // Heading East (90 deg) with collapsed sheet: camera shifts East so road ahead points UP.
+      final eastCenter = computeNavigationCameraCenter(
+        driverPos: driver,
+        upScreenBearingDegrees: 90.0,
+        zoom: 17.2,
+        viewportHeightPx: 800.0,
+        bottomObstructedPx: 160.0,
+      );
+      expect(eastCenter.longitude, greaterThan(driver.longitude));
+      expect(eastCenter.latitude, closeTo(driver.latitude, 0.00001));
+    });
+  });
 }

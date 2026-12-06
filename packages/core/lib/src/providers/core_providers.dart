@@ -95,6 +95,7 @@ final pushNotificationServiceProvider = Provider<PushNotificationService>((ref) 
   final tokenService = ref.watch(tokenServiceProvider);
   return PushNotificationService(
     api.getDevicesPushNotificationsApi(),
+    usersApi: api.getUsersApi(),
     connectivityChanges: connectivity.onConnectivityChanged,
     hasActiveSession: tokenService.hasSession,
   );

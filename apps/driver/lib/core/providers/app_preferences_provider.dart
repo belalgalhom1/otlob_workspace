@@ -28,9 +28,11 @@ class AppPreferencesState {
 class AppPreferences extends _$AppPreferences {
   static const _themeKey = 'app_theme_mode';
   static const _localeKey = 'app_locale';
+  bool _localeExplicitlySet = false;
 
   @override
   AppPreferencesState build() {
+    _localeExplicitlySet = false;
     _loadPreferences();
     return AppPreferencesState(
       themeMode: ThemeMode.dark, // Default to dark mode for Driver
@@ -40,6 +42,7 @@ class AppPreferences extends _$AppPreferences {
 
   Future<void> _loadPreferences() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!ref.mounted) return;
     
     // Theme
     final themeString = prefs.getString(_themeKey);
@@ -49,11 +52,11 @@ class AppPreferences extends _$AppPreferences {
       if (themeString == 'system') mode = ThemeMode.system;
     }
     
-    // Locale
-    final localeString = prefs.getString(_localeKey);
-    Locale locale = const Locale('ar');
-    if (localeString != null) {
-      locale = Locale(localeString);
+    // Locale (never clobber a locale already hydrated from the account or tapped by the user)
+    Locale locale = state.locale;
+    if (!_localeExplicitlySet) {
+      final localeString = prefs.getString(_localeKey);
+      locale = localeString != null ? Locale(localeString) : const Locale('ar');
     }
     
     if (mode != state.themeMode || locale != state.locale) {
@@ -70,6 +73,7 @@ class AppPreferences extends _$AppPreferences {
   }
 
   Future<void> setLocale(String languageCode) async {
+    _localeExplicitlySet = true;
     final newLocale = Locale(languageCode);
     state = state.copyWith(locale: newLocale);
     

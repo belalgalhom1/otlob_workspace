@@ -2,25 +2,30 @@ import 'package:flutter/widgets.dart';
 
 class BilingualHelper {
   /// Returns the Arabic text if the current locale is Arabic and the Arabic text is valid.
-  /// Otherwise, returns the English text.
+  /// Otherwise, returns the English text (falling back to Arabic if English is empty).
   static String getLocalizedText(BuildContext context, {required String? enText, required String? arText}) {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
-    
-    if (isArabic && arText != null && arText.trim().isNotEmpty) {
-      return arText;
-    }
-    
-    return enText ?? '';
+    return getLocalizedTextStatic(
+      isArabic: isArabic,
+      enText: enText,
+      arText: arText,
+    );
   }
 
   /// Same as [getLocalizedText] but does not require a BuildContext.
   /// Used in models or providers where context is not available.
   /// Must explicitly pass whether the current language is Arabic.
   static String getLocalizedTextStatic({required bool isArabic, required String? enText, required String? arText}) {
-    if (isArabic && arText != null && arText.trim().isNotEmpty) {
-      return arText;
+    final cleanAr = arText?.trim() ?? '';
+    final cleanEn = enText?.trim() ?? '';
+    if (isArabic) {
+      if (cleanAr.isNotEmpty) return arText!;
+      if (cleanEn.isNotEmpty) return enText!;
+      return '';
     }
-    return enText ?? '';
+    if (cleanEn.isNotEmpty) return enText!;
+    if (cleanAr.isNotEmpty) return arText!;
+    return '';
   }
 
   // ---------------------------------------------------------------------------

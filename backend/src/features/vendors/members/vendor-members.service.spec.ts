@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
-import { Role, VendorMemberRole } from '@prisma/client';
+import { Language, Role, VendorMemberRole } from '@prisma/client';
 import { VendorMembersService } from './vendor-members.service';
 import {
   UserErrors,
@@ -151,6 +151,7 @@ describe('VendorMembersService (job title, invites & role hierarchy)', () => {
         phone: '+201099887766',
         name: 'new.staff',
         role: Role.VENDOR_MEMBER,
+        language: Language.AR,
         password: null,
         isEmailVerified: false,
         isPhoneVerified: false,

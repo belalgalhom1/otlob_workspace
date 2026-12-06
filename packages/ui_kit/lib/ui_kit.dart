@@ -37,6 +37,7 @@ export 'src/utils/external_action_launcher.dart';
 export 'src/utils/media_permission_helper.dart';
 
 export 'src/widgets/chat/chat_bubble.dart';
+export 'src/widgets/chat/chat_video_player.dart';
 export 'src/widgets/chat/inbox_conversation_tile.dart';
 export 'src/widgets/chat/quick_reply_chips.dart';
 export 'src/widgets/chat/order_context_bar.dart';

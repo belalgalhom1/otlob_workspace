@@ -64,6 +64,8 @@ export class ShiftReminderEvent {
     public readonly driverUserId: string,
     public readonly shiftId: string,
     public readonly zoneId: string | null,
+    public readonly zoneName?: string | null,
+    public readonly zoneNameAr?: string | null,
   ) {}
 }
 

@@ -697,7 +697,14 @@ describe('Driver Adjustments (WalletTopUpRequest) Push Notification Lifecycle', 
         ['android-fcm-token-1', 'ios-fcm-token-2'],
         'طلب تسوية محفظة جديد من سائق',
         'قدّم السائق أحمد 500 ج.م',
-        { kind: 'wallet_topup', requestId: 'req-500' },
+        {
+          kind: 'wallet_topup',
+          requestId: 'req-500',
+          title: 'New Driver Adjustment Request',
+          titleAr: 'طلب تسوية محفظة جديد من سائق',
+          body: 'Ahmed submitted 500 EGP',
+          bodyAr: 'قدّم السائق أحمد 500 ج.م',
+        },
       );
 
       const messagingMock: any = {

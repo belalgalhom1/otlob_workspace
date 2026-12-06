@@ -21,6 +21,7 @@ import {
 } from '../../../common/constants/response.constants';
 import {
   ConversationType,
+  Language,
   Prisma,
   Role,
   VendorMemberRole,
@@ -276,6 +277,7 @@ export class VendorMembersService {
               phone: target.phone,
               name: target.name,
               role: Role.VENDOR_MEMBER,
+              language: Language.AR,
               password: null,
               isEmailVerified: false,
               isPhoneVerified: false,

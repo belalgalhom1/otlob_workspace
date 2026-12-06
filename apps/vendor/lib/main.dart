@@ -166,6 +166,7 @@ class OtlobAdminApp extends ConsumerStatefulWidget {
 
 class _OtlobAdminAppState extends ConsumerState<OtlobAdminApp> {
   String? _lastSyncedLocaleCode;
+  bool _accountLocaleHydrated = false;
 
   void _syncEasyLocalization(Locale target) {
     final easyLoc = EasyLocalization.of(context);
@@ -183,16 +184,51 @@ class _OtlobAdminAppState extends ConsumerState<OtlobAdminApp> {
     });
   }
 
+  Future<void> _hydrateAccountLocale() async {
+    final accountLang = await ref
+        .read(pushNotificationServiceProvider)
+        .fetchAndApplyAccountLocale();
+    if (!mounted || accountLang == null) return;
+    if (ref.read(authProvider).value != true) return;
+
+    if (ref.read(localeProvider).languageCode != accountLang) {
+      await ref.read(localeProvider.notifier).setLanguage(accountLang);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final locale = ref.watch(localeProvider);
     final themeMode = ref.watch(themeProvider);
     final router = ref.watch(routerProvider);
+    final isAuthenticated = ref.watch(authProvider).value == true;
 
-    ref.listen<Locale>(localeProvider, (_, next) {
+    if (isAuthenticated && !_accountLocaleHydrated) {
+      _accountLocaleHydrated = true;
+      unawaited(_hydrateAccountLocale());
+    } else if (!isAuthenticated && _accountLocaleHydrated) {
+      _accountLocaleHydrated = false;
+    }
+
+    ref.listen<Locale>(localeProvider, (prev, next) {
       _syncEasyLocalization(next);
+      if (prev?.languageCode != next.languageCode) {
+        ref
+            .read(pushNotificationServiceProvider)
+            .setLocalLocale(next.languageCode);
+      }
+    });
+    ref.listen<AsyncValue<bool>>(authProvider, (prev, next) {
+      if (next.value == true && prev?.value != true) {
+        _accountLocaleHydrated = true;
+        unawaited(_hydrateAccountLocale());
+      } else if (next.value != true && prev?.value == true) {
+        _accountLocaleHydrated = false;
+        ref.read(pushNotificationServiceProvider).clearAccountLocaleState();
+      }
     });
     _syncEasyLocalization(locale);
+    ref.read(pushNotificationServiceProvider).setLocalLocale(locale.languageCode);
 
     // Instant order updates regardless of the visible tab / app focus
     ref.watch(globalOrderListenerProvider);

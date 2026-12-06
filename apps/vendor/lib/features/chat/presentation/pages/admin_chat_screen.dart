@@ -2615,9 +2615,15 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
                           Padding(
                             padding: const EdgeInsets.only(bottom: 8.0),
                             child: VideoPreviewWidget(
-                              url: message['mediaUrl'],
+                              url: message['mediaUrl'].toString(),
+                              localFilePath: message['localFilePath']?.toString(),
                               isMe: isMe,
                               primaryColor: AppColors.primary,
+                              metadata: message['metadata'] is Map
+                                  ? Map<String, dynamic>.from(
+                                      message['metadata'] as Map,
+                                    )
+                                  : null,
                               formatImageUrl: ImageUtils.formatImageUrl,
                             ),
                           )

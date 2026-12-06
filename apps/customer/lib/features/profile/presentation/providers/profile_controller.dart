@@ -60,6 +60,11 @@ class Profile extends _$Profile {
   @override
   ProfileState build() {
     final settings = ref.read(appSettingsProvider);
+    ref.listen<AppSettingsState>(appSettingsProvider, (prev, next) {
+      if (prev?.languageCode != next.languageCode) {
+        state = state.copyWith(isArabic: next.languageCode == 'ar');
+      }
+    });
     
     ref.listen<AuthStatus>(authControllerProvider, (prev, next) {
       if (next == AuthStatus.authenticated && prev != AuthStatus.authenticated) {

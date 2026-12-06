@@ -58,6 +58,75 @@ class _FakeDevicesPushNotificationsApi implements DevicesPushNotificationsApi {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _FakeUsersApi implements UsersApi {
+  final List<UpdateUserDto> updates = [];
+  int getUserCalls = 0;
+  bool failUpdate = false;
+  String? storedLanguage = 'AR';
+  Completer<void>? getUserGate;
+
+  @override
+  Future<Response<ApiControllerRoot200Response>> usersControllerGetUser({
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    getUserCalls++;
+    final gate = getUserGate;
+    if (gate != null) {
+      await gate.future;
+    }
+    final payload = standardSerializers.deserializeWith(
+      ApiControllerRoot200Response.serializer,
+      {
+        'success': true,
+        'statusCode': 200,
+        'message': 'ok',
+        'timestamp': '2026-12-06T00:00:00Z',
+        'data': {'language': storedLanguage},
+      },
+    );
+    return Response<ApiControllerRoot200Response>(
+      requestOptions: RequestOptions(path: '/users/me'),
+      statusCode: 200,
+      data: payload,
+    );
+  }
+
+  @override
+  Future<Response<ApiControllerRoot200Response>> usersControllerUpdateUser({
+    required UpdateUserDto updateUserDto,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    if (failUpdate) {
+      throw DioException(
+        requestOptions: RequestOptions(path: '/users/me'),
+        type: DioExceptionType.connectionError,
+        message: 'Simulated offline failure',
+      );
+    }
+    updates.add(updateUserDto);
+    if (updateUserDto.language != null) {
+      storedLanguage = updateUserDto.language!.name;
+    }
+    return Response<ApiControllerRoot200Response>(
+      requestOptions: RequestOptions(path: '/users/me'),
+      statusCode: 200,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _FakeFirebaseMessaging implements FirebaseMessaging {
   String? currentToken;
   String? currentApnsToken;
@@ -394,5 +463,196 @@ void main() {
         expect(received.first.data['requestId'], 'req-early-1');
       },
     );
+
+    test(
+      'fresh install startup and login pull saved account language without overwriting backend',
+      () async {
+        final usersApi = _FakeUsersApi()..storedLanguage = 'EN';
+        messaging.currentToken = 'fresh-device-token';
+        final localeService = PushNotificationService(
+          api,
+          usersApi: usersApi,
+          messaging: messaging,
+          localNotifications: localNotifications,
+          onMessageStream: onMessageController.stream,
+          onMessageOpenedAppStream: onMessageOpenedAppController.stream,
+          connectivityChanges: connectivityController.stream,
+          hasActiveSession: () async => true,
+        );
+        addTearDown(localeService.dispose);
+
+        // Fresh install defaults locally to Arabic; passive startup/push init
+        // must NEVER push 'AR' to PATCH /users/me and overwrite saved 'EN'.
+        localeService.setLocalLocale('ar');
+        await localeService.initialize();
+        await localeService.ensureTokenRegistered(role: 'CUSTOMER');
+        expect(usersApi.updates, isEmpty);
+        expect(usersApi.storedLanguage, 'EN');
+
+        // Login/startup hydration pulls the user's saved 'EN' from GET /users/me.
+        final accountLang = await localeService.fetchAndApplyAccountLocale();
+        expect(accountLang, 'en');
+        expect(localeService.localeCode, 'en');
+        expect(usersApi.getUserCalls, 1);
+        expect(usersApi.updates, isEmpty);
+      },
+    );
+
+    test(
+      'saveUserLocale persists explicit switches, retries on reconnect, and never leaks across logout',
+      () async {
+        var loggedIn = false;
+        final usersApi = _FakeUsersApi()..storedLanguage = 'AR';
+        final localeService = PushNotificationService(
+          api,
+          usersApi: usersApi,
+          messaging: messaging,
+          localNotifications: localNotifications,
+          onMessageStream: onMessageController.stream,
+          onMessageOpenedAppStream: onMessageOpenedAppController.stream,
+          connectivityChanges: connectivityController.stream,
+          hasActiveSession: () async => loggedIn,
+        );
+        addTearDown(localeService.dispose);
+
+        // Unauthenticated: updates local localeCode without calling PATCH /users/me.
+        await localeService.saveUserLocale('en');
+        expect(localeService.localeCode, 'en');
+        expect(usersApi.updates, isEmpty);
+
+        // Authenticated: explicit switch saves EN, deduplicates repeat EN, then saves AR.
+        loggedIn = true;
+        await localeService.saveUserLocale('en');
+        await localeService.saveUserLocale('en');
+        expect(usersApi.updates, hasLength(1));
+        expect(usersApi.updates.last.language, UpdateUserDtoLanguageEnum.EN);
+
+        // Simulate offline failure on switch to AR, then reconnect retries automatically.
+        usersApi.failUpdate = true;
+        await localeService.saveUserLocale('ar');
+        expect(localeService.localeCode, 'ar');
+        expect(usersApi.updates, hasLength(1));
+
+        usersApi.failUpdate = false;
+        connectivityController.add(true);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(usersApi.updates, hasLength(2));
+        expect(usersApi.updates.last.language, UpdateUserDtoLanguageEnum.AR);
+
+        // Logging out clears synced/pending state so next account starts clean.
+        usersApi.failUpdate = true;
+        await localeService.saveUserLocale('en');
+        await localeService.unregisterToken(token: 'token-1');
+        usersApi.failUpdate = false;
+        connectivityController.add(true);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        // Pending offline write from logged-out user must NOT fire after logout.
+        expect(usersApi.updates, hasLength(2));
+      },
+    );
+
+    test(
+      'in-flight fetchAndApplyAccountLocale is discarded if user switches language mid-flight',
+      () async {
+        final gate = Completer<void>();
+        final usersApi = _FakeUsersApi()
+          ..storedLanguage = 'AR'
+          ..getUserGate = gate;
+        final localeService = PushNotificationService(
+          api,
+          usersApi: usersApi,
+          messaging: messaging,
+          localNotifications: localNotifications,
+          onMessageStream: onMessageController.stream,
+          onMessageOpenedAppStream: onMessageOpenedAppController.stream,
+          connectivityChanges: connectivityController.stream,
+          hasActiveSession: () async => true,
+        );
+        addTearDown(localeService.dispose);
+
+        final fetchFuture = localeService.fetchAndApplyAccountLocale();
+        await Future<void>.delayed(Duration.zero);
+
+        // User explicitly switches to English while GET /users/me is still in flight.
+        await localeService.saveUserLocale('en');
+        gate.complete();
+
+        final staleResult = await fetchFuture;
+        expect(staleResult, isNull);
+        expect(localeService.localeCode, 'en');
+        expect(usersApi.updates, hasLength(1));
+        expect(usersApi.updates.last.language, UpdateUserDtoLanguageEnum.EN);
+      },
+    );
+
+    test(
+      'foreground local notification prefers titleAr/bodyAr in Arabic and title/body in English',
+      () async {
+        await service.initialize();
+        await service.syncLocale('ar');
+
+        onMessageController.add(
+          const RemoteMessage(
+            messageId: 'bilingual-1',
+            notification: RemoteNotification(
+              title: 'New Order Received',
+              body: 'Order #ORD-1',
+            ),
+            data: {
+              'title': 'New Order Received',
+              'titleAr': 'طلب جديد',
+              'body': 'Order #ORD-1',
+              'bodyAr': 'طلب #ORD-1',
+            },
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(localNotifications.shown, hasLength(1));
+        expect(localNotifications.shown.last['title'], 'طلب جديد');
+        expect(localNotifications.shown.last['body'], 'طلب #ORD-1');
+
+        await service.syncLocale('en');
+        onMessageController.add(
+          const RemoteMessage(
+            messageId: 'bilingual-2',
+            notification: RemoteNotification(
+              title: 'طلب جديد',
+              body: 'طلب #ORD-2',
+            ),
+            data: {
+              'title': 'New Order Received',
+              'titleAr': 'طلب جديد',
+              'body': 'Order #ORD-2',
+              'bodyAr': 'طلب #ORD-2',
+            },
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(localNotifications.shown, hasLength(2));
+        expect(localNotifications.shown.last['title'], 'New Order Received');
+        expect(localNotifications.shown.last['body'], 'Order #ORD-2');
+      },
+    );
+
+    test('BilingualHelper falls back safely in both AR and EN when one side is blank', () {
+      expect(
+        BilingualHelper.getLocalizedTextStatic(
+          isArabic: true,
+          enText: 'Order Assigned',
+          arText: '   ',
+        ),
+        'Order Assigned',
+      );
+      expect(
+        BilingualHelper.getLocalizedTextStatic(
+          isArabic: false,
+          enText: '',
+          arText: 'تم تعيين طلب',
+        ),
+        'تم تعيين طلب',
+      );
+    });
   });
 }

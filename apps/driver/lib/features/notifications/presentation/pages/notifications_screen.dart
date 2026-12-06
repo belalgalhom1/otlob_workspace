@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ui' as ui show TextDirection;
 
+import 'package:core/core.dart' show BilingualHelper;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -63,13 +64,20 @@ class NotificationsScreen extends ConsumerWidget {
                 final notification = notifications[index];
                 final isRead = notification['isRead'] == true;
 
-                final title = isArabic
-                    ? (notification['titleAr'] ?? notification['title'] ?? l10n.notificationsTitle)
-                    : (notification['title'] ?? notification['titleAr'] ?? l10n.notificationsTitle);
+                final resolvedTitle = BilingualHelper.getTitle(
+                  context,
+                  title: notification['title']?.toString(),
+                  titleAr: notification['titleAr']?.toString(),
+                );
+                final title = resolvedTitle.isNotEmpty
+                    ? resolvedTitle
+                    : l10n.notificationsTitle;
 
-                final body = isArabic
-                    ? (notification['bodyAr'] ?? notification['body'] ?? '')
-                    : (notification['body'] ?? notification['bodyAr'] ?? '');
+                final body = BilingualHelper.getBody(
+                  context,
+                  body: notification['body']?.toString(),
+                  bodyAr: notification['bodyAr']?.toString(),
+                );
 
                 String timeStr = '';
                 if (notification['createdAt'] != null) {

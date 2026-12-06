@@ -18,6 +18,7 @@ import { OAuth2Client } from 'google-auth-library';
 import appleSignin from 'apple-signin-auth';
 import {
   DriverStatus,
+  Language,
   Role,
   VendorMemberRole,
   Prisma,
@@ -120,6 +121,7 @@ export class AuthService {
               password: hashedPassword,
               name: dto.name,
               role: dto.role ?? Role.CUSTOMER,
+              language: Language.AR,
               isEmailVerified: isAdminCreated,
               isPhoneVerified: isAdminCreated ? !!dto.phone : false,
             },
@@ -500,6 +502,7 @@ export class AuthService {
             email: normalizedVerifiedEmail ?? null,
             name: name ?? 'New User',
             role: dto.app === 'driver' ? Role.DRIVER : Role.CUSTOMER,
+            language: Language.AR,
             isEmailVerified: Boolean(normalizedVerifiedEmail && emailVerified),
             accounts: {
               create: {

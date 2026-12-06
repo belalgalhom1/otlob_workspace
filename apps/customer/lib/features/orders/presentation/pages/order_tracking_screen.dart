@@ -14,6 +14,9 @@ import 'package:core/core.dart'
         RoadRoutePoint,
         SocketEvent,
         VehicleTypeHelper,
+        computeNavigationCameraCenter,
+        computeRouteLookAheadBearing,
+        lerpBearingDegrees,
         orderRevisionOf,
         orderRevisionTrackerProvider,
         trimRouteToDriverPosition;
@@ -70,13 +73,24 @@ class OrderTrackingScreen extends ConsumerStatefulWidget {
 class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
     with TickerProviderStateMixin {
   late AnimationController _driverMoveController;
+  late AnimationController _cameraAnimController;
+  LatLng? _camAnimStartCenter;
+  LatLng? _camAnimTargetCenter;
+  double _camAnimStartZoom = 15.0;
+  double _camAnimTargetZoom = 17.2;
+  double _camAnimStartRotation = 0.0;
+  double _camAnimTargetRotation = 0.0;
   LatLng? _driverAnimStart;
   LatLng? _driverAnimTarget;
   double _driverHeading = 0.0;
   double _driverStartHeading = 0.0;
   double _driverTargetHeading = 0.0;
+  bool _hasExplicitDriverHeading = false;
   bool _isDriverWalking = false;
   DateTime? _lastCameraMove;
+
+  static const double _navigationZoomLevel = 17.2;
+  static const double _navigationMinZoomLevel = 16.6;
 
   double get _currentDriverHeading {
     if (_driverMoveController.isAnimating) {
@@ -89,11 +103,14 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
     return _driverHeading;
   }
 
-  static double _lerpAngle(double from, double to, double t) {
-    double diff = (to - from) % 360.0;
+  static double _lerpAngle(double from, double to, double t) =>
+      lerpBearingDegrees(from, to, t);
+
+  static double _lerpSignedAngle(double from, double to, double t) {
+    var diff = (to - from) % 360.0;
     if (diff > 180.0) diff -= 360.0;
     if (diff < -180.0) diff += 360.0;
-    return (from + diff * t) % 360.0;
+    return from + diff * t;
   }
 
   LatLng? get _currentDriverLocation {
@@ -245,6 +262,9 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
   _TrackingLifecycleObserver? _lifecycleObserver;
 
   bool _followDriver = true;
+  bool _navigationCameraMode = false;
+  int _collapseSheetSignal = 0;
+  double _mapViewportHeightPx = 0.0;
   Timer? _driverRenderTimer;
   LatLng? _pendingDriverLocation;
   double? _pendingDriverHeading;
@@ -371,6 +391,28 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
               _roadRoutePoints = finalRoute.points;
               _cachedTrimmedForDriverPos = null;
             });
+            if (_followDriver &&
+                _navigationCameraMode &&
+                !_hasExplicitDriverHeading &&
+                !_cameraAnimController.isAnimating) {
+              final driverPos = _currentDriverLocation ?? _driverLocation;
+              if (driverPos != null) {
+                final heading = _resolveNavigationHeading(driverPos);
+                final zoom = math.max(
+                  _navigationMinZoomLevel,
+                  _mapController.camera.zoom,
+                );
+                _animateCameraTo(
+                  center: _navigationCameraTarget(
+                    driverPos,
+                    zoom: zoom,
+                    headingDeg: heading,
+                  ),
+                  zoom: zoom,
+                  rotationDeg: -heading,
+                );
+              }
+            }
           }
         })
         .catchError((_) {})
@@ -391,25 +433,51 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
     unawaited(CustomerPaymentPreferenceStore.ensureLoaded().then((_) {
       if (mounted) setState(() {});
     }));
+    _cameraAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    );
+    _cameraAnimController.addListener(() {
+      final start = _camAnimStartCenter;
+      final target = _camAnimTargetCenter;
+      if (start == null || target == null || !mounted) return;
+      final t = CurvedAnimation(
+        parent: _cameraAnimController,
+        curve: Curves.easeOutCubic,
+      ).value;
+      final lat = start.latitude + (target.latitude - start.latitude) * t;
+      final lng = start.longitude + (target.longitude - start.longitude) * t;
+      final zoom =
+          _camAnimStartZoom + (_camAnimTargetZoom - _camAnimStartZoom) * t;
+      final rot = _lerpSignedAngle(
+        _camAnimStartRotation,
+        _camAnimTargetRotation,
+        t,
+      );
+      try {
+        _mapController.moveAndRotate(LatLng(lat, lng), zoom, rot);
+      } catch (_) {}
+    });
     _driverMoveController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
     );
     _driverMoveController.addListener(() {
-      if (_followDriver && _driverAnimTarget != null) {
+      if (_followDriver &&
+          _driverAnimTarget != null &&
+          !_cameraAnimController.isAnimating) {
         final now = DateTime.now();
         final pos = _currentDriverLocation;
         final movedEnough = pos != null &&
             (_lastCameraMovePos == null ||
                 const Distance().as(LengthUnit.Meter, _lastCameraMovePos!, pos) >=
-                    1.5);
+                    1.0);
         if (movedEnough &&
             (_lastCameraMove == null ||
-                now.difference(_lastCameraMove!).inMilliseconds > 65)) {
+                now.difference(_lastCameraMove!).inMilliseconds > 50)) {
           _lastCameraMove = now;
           _lastCameraMovePos = pos;
-          final zoom = _mapController.camera.zoom;
-          _mapController.move(pos, zoom);
+          _moveCameraForFollowedDriver(pos);
         }
       }
     });
@@ -420,9 +488,10 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
           _driverLocation = _driverAnimTarget ?? _driverLocation;
           _cachedTrimmedForDriverPos = null;
         });
-        if (_followDriver && _driverLocation != null) {
-          final zoom = _mapController.camera.zoom;
-          _mapController.move(_driverLocation!, zoom);
+        if (_followDriver &&
+            _driverLocation != null &&
+            !_cameraAnimController.isAnimating) {
+          _moveCameraForFollowedDriver(_driverLocation!);
         }
       }
     });
@@ -635,6 +704,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
   @override
   void dispose() {
     _routeCancelToken?.cancel('disposed');
+    _cameraAnimController.dispose();
     _driverMoveController.dispose();
     _mapController.dispose();
     _statusSub?.cancel();
@@ -1048,17 +1118,90 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
         Timer(const Duration(milliseconds: 180), _applyDriverLocation);
   }
 
-  double _calculateBearing(LatLng start, LatLng end) {
-    final lat1 = start.latitude * (math.pi / 180.0);
-    final lon1 = start.longitude * (math.pi / 180.0);
-    final lat2 = end.latitude * (math.pi / 180.0);
-    final lon2 = end.longitude * (math.pi / 180.0);
-    final dLon = lon2 - lon1;
-    final y = math.sin(dLon) * math.cos(lat2);
-    final x = math.cos(lat1) * math.sin(lat2) -
-        math.sin(lat1) * math.cos(lat2) * math.cos(dLon);
-    final brng = math.atan2(y, x) * (180.0 / math.pi);
-    return (brng + 360.0) % 360.0;
+  double _calculateBearing(LatLng start, LatLng end) =>
+      GeoPointUtils.computeBearingDegrees(
+        toRoadRoutePoint(start),
+        toRoadRoutePoint(end),
+      ) ??
+      _currentDriverHeading;
+
+  double _resolveNavigationHeading(LatLng driverPos) {
+    if (_hasExplicitDriverHeading) {
+      return _currentDriverHeading;
+    }
+    final routePoints = _roadRoutePoints.length >= 2
+        ? _roadRoutePoints
+        : _collectDesiredRouteWaypoints(driverOverride: driverPos);
+    final routeBearing = computeRouteLookAheadBearing(
+      toRoadRoutePoint(driverPos),
+      routePoints,
+      lookAheadMeters: 45.0,
+    );
+    return routeBearing ?? _currentDriverHeading;
+  }
+
+  LatLng _navigationCameraTarget(
+    LatLng driverPos, {
+    required double zoom,
+    required double headingDeg,
+  }) {
+    final viewportHeight = _mapViewportHeightPx > 0
+        ? _mapViewportHeightPx
+        : MediaQuery.sizeOf(context).height;
+    final shifted = computeNavigationCameraCenter(
+      driverPos: toRoadRoutePoint(driverPos),
+      upScreenBearingDegrees: headingDeg,
+      zoom: zoom,
+      viewportHeightPx: viewportHeight,
+      bottomObstructedPx: _sheetHeightPx,
+    );
+    return LatLng(shifted.latitude, shifted.longitude);
+  }
+
+  void _animateCameraTo({
+    required LatLng center,
+    required double zoom,
+    required double rotationDeg,
+  }) {
+    try {
+      final cam = _mapController.camera;
+      _camAnimStartCenter = cam.center;
+      _camAnimTargetCenter = center;
+      _camAnimStartZoom = cam.zoom;
+      _camAnimTargetZoom = zoom;
+      _camAnimStartRotation = cam.rotation;
+      _camAnimTargetRotation = rotationDeg;
+      _cameraAnimController.forward(from: 0.0);
+    } catch (_) {
+      try {
+        _mapController.moveAndRotate(center, zoom, rotationDeg);
+      } catch (_) {}
+    }
+  }
+
+  void _moveCameraForFollowedDriver(LatLng driverPos) {
+    try {
+      final cam = _mapController.camera;
+      if (_navigationCameraMode) {
+        final zoom = cam.zoom < _navigationMinZoomLevel
+            ? _navigationZoomLevel
+            : cam.zoom;
+        final desiredHeading = _resolveNavigationHeading(driverPos);
+        final nextRotation = _lerpSignedAngle(
+          cam.rotation,
+          -desiredHeading,
+          0.22,
+        );
+        final targetCenter = _navigationCameraTarget(
+          driverPos,
+          zoom: zoom,
+          headingDeg: (-nextRotation) % 360.0,
+        );
+        _mapController.moveAndRotate(targetCenter, zoom, nextRotation);
+      } else {
+        _mapController.move(driverPos, cam.zoom);
+      }
+    } catch (_) {}
   }
 
   void _applyDriverLocation() {
@@ -1076,11 +1219,25 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
           _driverHeading = explicitHeading;
           _driverStartHeading = explicitHeading;
           _driverTargetHeading = explicitHeading;
+          _hasExplicitDriverHeading = true;
         }
       });
       if (_followDriver) {
         try {
-          _mapController.move(target, 15.0);
+          if (_navigationCameraMode) {
+            final heading = _resolveNavigationHeading(target);
+            _animateCameraTo(
+              center: _navigationCameraTarget(
+                target,
+                zoom: _navigationZoomLevel,
+                headingDeg: heading,
+              ),
+              zoom: _navigationZoomLevel,
+              rotationDeg: -heading,
+            );
+          } else {
+            _mapController.move(target, 15.0);
+          }
         } catch (_) {}
       }
       _maybeRefreshOrderRoadRoute();
@@ -1095,6 +1252,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
     _driverStartHeading = _currentDriverHeading;
     _driverTargetHeading = newHeading;
     _driverHeading = newHeading;
+    _hasExplicitDriverHeading = true;
     _driverAnimStart = currentPos;
     _driverAnimTarget = target;
     _driverLocation = currentPos;
@@ -1110,16 +1268,45 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
     final s = AppStrings.of(context);
 
     if (driverPos != null) {
-      setState(() => _followDriver = true);
       final currentZoom = _mapController.camera.zoom;
-      final targetZoom = currentZoom < 14.5 ? 16.0 : currentZoom;
-      _mapController.move(driverPos, targetZoom);
+      final targetZoom = currentZoom > _navigationZoomLevel
+          ? currentZoom.clamp(_navigationZoomLevel, 17.8)
+          : _navigationZoomLevel;
+      final heading = _resolveNavigationHeading(driverPos);
+      final targetCenter = _navigationCameraTarget(
+        driverPos,
+        zoom: targetZoom,
+        headingDeg: heading,
+      );
+
+      setState(() {
+        _followDriver = true;
+        _navigationCameraMode = true;
+        _collapseSheetSignal++;
+      });
+
+      // Ensure the road driving polyline is loaded & fresh when entering
+      // Google Maps-style live driving view.
+      _maybeRefreshOrderRoadRoute(
+        driverOverride: driverPos,
+        forceRefresh: _roadRoutePoints.length < 2,
+      );
+
+      _animateCameraTo(
+        center: targetCenter,
+        zoom: targetZoom,
+        rotationDeg: -heading,
+      );
       return;
     }
 
     if (destPos != null) {
-      setState(() => _followDriver = false);
-      _mapController.move(destPos, 15.0);
+      setState(() {
+        _followDriver = false;
+        _navigationCameraMode = false;
+      });
+      _maybeRefreshOrderRoadRoute(forceRefresh: _roadRoutePoints.length < 2);
+      _animateCameraTo(center: destPos, zoom: 16.0, rotationDeg: 0.0);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           duration: const Duration(seconds: 2),
@@ -1139,22 +1326,34 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
       final lat = stop['lat'] as double?;
       final lng = stop['lng'] as double?;
       if (lat != null && lng != null && lat != 0.0 && lng != 0.0) {
-        setState(() => _followDriver = false);
-        _mapController.move(LatLng(lat, lng), 15.0);
+        setState(() {
+          _followDriver = false;
+          _navigationCameraMode = false;
+        });
+        _animateCameraTo(
+          center: LatLng(lat, lng),
+          zoom: 16.0,
+          rotationDeg: 0.0,
+        );
       }
     }
   }
 
   void _fitEntireRoute(List<LatLng> tripPath) {
     if (tripPath.isEmpty) return;
-    setState(() => _followDriver = false);
+    _cameraAnimController.stop();
+    setState(() {
+      _followDriver = false;
+      _navigationCameraMode = false;
+    });
 
     if (tripPath.length == 1) {
-      _mapController.move(tripPath.first, 15.0);
+      _animateCameraTo(center: tripPath.first, zoom: 15.0, rotationDeg: 0.0);
       return;
     }
 
     try {
+      _mapController.rotate(0.0);
       final bounds = LatLngBounds.fromPoints(tripPath);
       final bottomPad = math.max(70.0, _sheetHeightPx + 36.0);
       _mapController.fitCamera(
@@ -1275,7 +1474,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
               _cachedTrimmedForDriverPos!,
               driverPos,
             ) >=
-            8.0;
+            2.5;
     if (shouldReTrim) {
       final trimmed = trimRouteToDriverPosition(
         _roadRoutePoints,
@@ -1331,7 +1530,10 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
           onPressed: () => context.go('/home'),
         ),
       ),
-      body: Stack(
+      body: LayoutBuilder(
+        builder: (context, bodyConstraints) {
+          _mapViewportHeightPx = bodyConstraints.maxHeight;
+          return Stack(
         children: [
           if (_orderDetails == null && _driverLocation == null && _initialMapCenter == null)
             const Center(
@@ -1345,11 +1547,19 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
               options: MapOptions(
                 initialCenter: _driverLocation ?? _initialMapCenter!,
                 initialZoom: 14.0,
-                // Stop following the driver as soon as the user pans the map;
-                // the follow button re-centers and resumes.
+                // Stop following the driver as soon as the user pans/zooms/rotates;
+                // the live follow button smoothly zooms back in and resumes.
                 onPositionChanged: (camera, hasGesture) {
-                  if (hasGesture && _followDriver && mounted) {
-                    setState(() => _followDriver = false);
+                  if (hasGesture && mounted) {
+                    if (_cameraAnimController.isAnimating) {
+                      _cameraAnimController.stop();
+                    }
+                    if (_followDriver || _navigationCameraMode) {
+                      setState(() {
+                        _followDriver = false;
+                        _navigationCameraMode = false;
+                      });
+                    }
                   }
                 },
               ),
@@ -1382,8 +1592,8 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                         polylines: NavigationRoutePolylines.build(
                           points: liveTripPath,
                           foregroundColor: AppColors.primary,
-                          strokeWidth: 4.5,
-                          casingWidth: 7.5,
+                          strokeWidth: _navigationCameraMode ? 5.5 : 4.5,
+                          casingWidth: _navigationCameraMode ? 9.0 : 7.5,
                         ),
                       );
                     },
@@ -1394,6 +1604,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                 if (storeStops.isNotEmpty)
                   RepaintBoundary(
                     child: MarkerLayer(
+                    rotate: true,
                     markers: storeStops.map((stop) {
                       final point = LatLng(stop['lat'] as double, stop['lng'] as double);
                       final bool isPickedUp = stop['isPickedUp'] == true;
@@ -1500,6 +1711,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                 if (destPos != null)
                   RepaintBoundary(
                     child: MarkerLayer(
+                    rotate: true,
                     markers: [
                       Marker(
                         point: destPos,
@@ -1577,13 +1789,18 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                   builder: (context, _) {
                     final pos = _currentDriverLocation;
                     if (pos == null) return const SizedBox.shrink();
-                    final heading = _currentDriverHeading;
+                    final mapRotation = MapCamera.of(context).rotation;
+                    final baseHeading = _hasExplicitDriverHeading
+                        ? _currentDriverHeading
+                        : _resolveNavigationHeading(pos);
+                    final heading = (baseHeading + mapRotation) % 360.0;
                     final vehicleType = _driverVehicleType;
                     final plate = _driverVehiclePlate;
                     final driverName = _driverDisplayName;
                     final labelText = plate ?? (driverName.isNotEmpty ? driverName : (s.isArabic ? 'الكابتن' : 'Driver'));
 
                     return MarkerLayer(
+                      rotate: true,
                       markers: [
                         Marker(
                           point: pos,
@@ -1617,6 +1834,8 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
             orderDetails: _orderDetails,
             tripPathLength: tripPath.length,
             followDriver: _followDriver,
+            navigationMode: _navigationCameraMode,
+            collapseSignal: _collapseSheetSignal,
             onFitRoute: tripPath.length >= 2
                 ? () => _fitEntireRoute(tripPath)
                 : null,
@@ -1643,6 +1862,8 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
             onSheetHeightChanged: (heightPx) => _sheetHeightPx = heightPx,
           ),
         ],
+          );
+        },
       ),
     );
   }

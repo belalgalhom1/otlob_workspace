@@ -227,6 +227,92 @@ describe('Location Feature Architecture (Zero Business Logic in Infrastructure)'
       );
     });
 
+    it('keeps returning the latest Redis location after GPS turns off (TTL expired) instead of rolling back to older DB lastLocation', async () => {
+      const queryRaw = jest.fn().mockResolvedValue([
+        {
+          driverId: 'drv-1',
+          customerUserId: 'cust-owner',
+          lastLng: 31.2, // older shift-start coordinate in Postgres
+          lastLat: 30.0,
+        },
+      ]);
+      const redis = {
+        geopos: jest.fn().mockResolvedValue({ lng: 31.265, lat: 30.055 }), // actual last live point
+        get: jest.fn().mockResolvedValue(null), // freshness TTL expired after driver turned off GPS
+      };
+
+      const tracking = new DriverTrackingService(
+        new LocationRepository({ $queryRaw: queryRaw } as any, redis as any),
+        {
+          getSettings: jest
+            .fn()
+            .mockResolvedValue({ driverLocationPrecisionMeters: 0 }),
+        } as any,
+        { emit: jest.fn() } as any,
+      );
+
+      const loc = await tracking.getOrderDriverLocation('ord-1', 'cust-owner');
+      expect(loc).toEqual({ lng: 31.265, lat: 30.055 });
+    });
+
+    it('flushes final Redis coordinates to Postgres lastLocation before sweeping stale GPS drivers and throttles live DB persistence', async () => {
+      const executeRaw = jest.fn().mockResolvedValue(1);
+      const zrange = jest
+        .fn()
+        .mockResolvedValueOnce(['drv-gps-off'])
+        .mockResolvedValueOnce([]);
+      const zremMembers = jest.fn().mockResolvedValue(1);
+      const geoposMany = jest
+        .fn()
+        .mockResolvedValue(
+          new Map([['drv-gps-off', { lng: 31.281, lat: 30.072 }]]),
+        );
+      const mget = jest.fn().mockResolvedValue([null]); // freshness key expired
+      const queryRaw = jest.fn().mockResolvedValue([{ id: 'drv-gps-off' }]);
+
+      const repo = new LocationRepository(
+        { $queryRaw: queryRaw, $executeRaw: executeRaw } as any,
+        { zrange, zremMembers, geoposMany, mget, del: jest.fn() } as any,
+      );
+      const search = new DriverGeoSearchService(repo, {} as any);
+
+      const res = await search.sweepStaleDriverLocations();
+      expect(res).toEqual({ scanned: 1, removed: 1 });
+      expect(geoposMany).toHaveBeenCalledWith(DRIVER_GEO_POOL_KEY, [
+        'drv-gps-off',
+      ]);
+      expect(executeRaw).toHaveBeenCalledTimes(1);
+      expect(zremMembers).toHaveBeenCalledWith(DRIVER_GEO_POOL_KEY, [
+        'drv-gps-off',
+      ]);
+
+      // Live updates persist to Postgres once within the throttle window.
+      executeRaw.mockClear();
+      const liveRedis = {
+        get: jest
+          .fn()
+          .mockResolvedValueOnce('drv-2')
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce('drv-2')
+          .mockResolvedValueOnce(null),
+        geoadd: jest.fn().mockResolvedValue(1),
+        set: jest.fn().mockResolvedValue(undefined),
+      };
+      const tracking = new DriverTrackingService(
+        new LocationRepository({ $executeRaw: executeRaw } as any, liveRedis as any),
+        {
+          getSettings: jest
+            .fn()
+            .mockResolvedValue({ driverLocationFreshnessTtlSecs: 120 }),
+        } as any,
+        { emit: jest.fn() } as any,
+      );
+
+      await tracking.processLiveLocationUpdate('user-drv-2', 31.25, 30.05);
+      await tracking.processLiveLocationUpdate('user-drv-2', 31.251, 30.051);
+      expect(executeRaw).toHaveBeenCalledTimes(1);
+    });
+
     it('syncs and clears active-order tracking cache through the location domain', async () => {
       const set = jest.fn().mockResolvedValue(undefined);
       const del = jest.fn().mockResolvedValue(undefined);
