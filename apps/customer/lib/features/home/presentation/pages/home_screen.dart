@@ -1546,7 +1546,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                   ),
                   const SizedBox(height: 3),
-                  // Category Label below image (13px w900 active / 12.5px w700 inactive)
+                  // Category Label below image — all business types match "All" text style
                   MediaQuery.withClampedTextScaling(
                     maxScaleFactor: 1.12,
                     child: SizedBox(
@@ -1559,10 +1559,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           softWrap: false,
                           textAlign: TextAlign.center,
                           style: HomeDesignTokens.text(
-                            size: isSelected ? 13.0 : 12.5,
-                            weight: isSelected
-                                ? FontWeight.w900
-                                : FontWeight.w700,
+                            size: 13.0,
+                            weight: FontWeight.w900,
                             color: palette.textPrimary,
                             height: 1.15,
                           ),

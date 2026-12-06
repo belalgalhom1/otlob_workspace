@@ -659,6 +659,11 @@ void main() {
       expect(tile.color, Colors.transparent);
       expect(tile.decoration, isNull);
     }
+    // All business type labels match "All" text style (size, weight, color)
+    final darkRestaurantsLabel = tester.widget<Text>(find.text('مطاعم'));
+    expect(darkRestaurantsLabel.style?.fontSize, darkAllLabel.style?.fontSize);
+    expect(darkRestaurantsLabel.style?.fontWeight, darkAllLabel.style?.fontWeight);
+    expect(darkRestaurantsLabel.style?.color, darkAllLabel.style?.color);
 
     // Light Mode check: #F7F6F2 airy bg + no NightSkyBackground canvas + circular gold-ring All logo
     await _pumpHome(
@@ -691,6 +696,10 @@ void main() {
       expect(tile.color, Colors.transparent);
       expect(tile.decoration, isNull);
     }
+    final lightRestaurantsLabel = tester.widget<Text>(find.text('مطاعم'));
+    expect(lightRestaurantsLabel.style?.fontSize, lightAllLabel.style?.fontSize);
+    expect(lightRestaurantsLabel.style?.fontWeight, lightAllLabel.style?.fontWeight);
+    expect(lightRestaurantsLabel.style?.color, lightAllLabel.style?.color);
   });
 
   testWidgets(
