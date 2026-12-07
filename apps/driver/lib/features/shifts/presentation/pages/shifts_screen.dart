@@ -19,6 +19,7 @@ import 'package:driver/features/wallet/presentation/widgets/manage_wallets_botto
 
 import 'package:driver/features/shifts/presentation/widgets/available_shifts_tab.dart';
 import 'package:driver/features/shifts/presentation/widgets/swap_board_tab.dart';
+import 'package:driver/features/shifts/presentation/shift_start_error_formatter.dart';
 import 'package:driver/core/providers/configuration_provider.dart';
 
 class ShiftsScreen extends ConsumerWidget {
@@ -250,6 +251,61 @@ class _MyShiftsTabState extends ConsumerState<_MyShiftsTab> {
     final shiftId = shift['id']?.toString() ?? '';
     if (shiftId.isEmpty) return;
 
+    // Pre-check shift window before opening the camera so the driver gets an
+    // immediate, actionable message instead of taking a selfie only to be rejected.
+    final config = ref.read(configurationProvider).value;
+    final earlyStartMinutes = ShiftStartErrorFormatter.parseInt(
+      config?['driverShiftEarlyStartMinutes'],
+    );
+    final shiftStart = ShiftStartErrorFormatter.parseDate(
+      shift['startTime'] ?? shift['shiftPool']?['startTime'],
+    );
+    final shiftEnd = ShiftStartErrorFormatter.parseDate(
+      shift['endTime'] ?? shift['shiftPool']?['endTime'],
+    );
+    final now = DateTime.now();
+
+    if (shiftEnd != null && now.isAfter(shiftEnd)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isAr
+                  ? 'انتهت هذه الوردية بالفعل ولا يمكن بدؤها.'
+                  : 'This shift has already ended and cannot be started.',
+            ),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+      return;
+    }
+
+    if (shiftStart != null && earlyStartMinutes != null) {
+      final earliestStart = shiftStart.subtract(
+        Duration(minutes: earlyStartMinutes),
+      );
+      if (now.isBefore(earliestStart)) {
+        final smartMsg = ShiftStartErrorFormatter.formatTooEarlyMessage(
+          shiftStart: shiftStart,
+          earliestStart: earliestStart,
+          earlyStartMinutes: earlyStartMinutes,
+          isArabic: isAr,
+          now: now,
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(smartMsg),
+              backgroundColor: AppColors.error,
+              duration: const Duration(seconds: 5),
+            ),
+          );
+        }
+        return;
+      }
+    }
+
     // Pre-check wallet before opening the camera so the driver isn't asked to
     // take a selfie only to be rejected by the backend.
     if (!await _hasActiveDriverWallet()) {
@@ -385,10 +441,26 @@ class _MyShiftsTabState extends ConsumerState<_MyShiftsTab> {
       }
     } catch (e) {
       if (mounted) {
-        if (ApiErrorMapper.fromError(e) ==
-            'driver_error_mobile_wallet_required') {
+        final mappedKey = ApiErrorMapper.fromError(e);
+        if (mappedKey == 'driver_error_mobile_wallet_required') {
           setState(() => _startingShiftId = null);
           await _showWalletRequiredDialog(isAr);
+          return;
+        }
+        if (mappedKey == 'driver_error_shift_too_early') {
+          final smartMsg = ShiftStartErrorFormatter.formatTooEarlyFromError(
+            error: e,
+            shift: shift,
+            isArabic: isAr,
+            fallbackEarlyStartMinutes: earlyStartMinutes,
+          );
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(smartMsg ?? ErrorUtils.translate(context, e)),
+              backgroundColor: AppColors.error,
+              duration: const Duration(seconds: 5),
+            ),
+          );
           return;
         }
         ScaffoldMessenger.of(context).showSnackBar(

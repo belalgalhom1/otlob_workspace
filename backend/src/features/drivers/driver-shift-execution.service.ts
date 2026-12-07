@@ -11,6 +11,7 @@ import { DriverShiftStatus, DriverStatus } from '@prisma/client';
 import { DriverErrors } from 'src/common/constants/response.constants';
 import {
   createScheduledDriverShift,
+  resolveShiftEarlyStartMinutes,
   resolveShiftEarlyStartWindowMs,
 } from 'src/common/drivers/driver-shift.helper';
 import { DriverStatusChangedEvent } from 'src/common/events';
@@ -87,6 +88,9 @@ export class DriverShiftExecutionService {
     const settings = this.platformSettings
       ? await this.platformSettings.getSettings()
       : null;
+    const earlyStartMinutes = resolveShiftEarlyStartMinutes(
+      settings?.driverShiftEarlyStartMinutes,
+    );
     const earlyStartWindowMs = resolveShiftEarlyStartWindowMs(
       settings?.driverShiftEarlyStartMinutes,
     );
@@ -94,7 +98,17 @@ export class DriverShiftExecutionService {
       shift.startTime &&
       now.getTime() < shift.startTime.getTime() - earlyStartWindowMs
     ) {
-      throw new BadRequestException(DriverErrors.SHIFT_TOO_EARLY);
+      const earliestStartAt = new Date(
+        shift.startTime.getTime() - earlyStartWindowMs,
+      );
+      throw new BadRequestException({
+        message: DriverErrors.SHIFT_TOO_EARLY,
+        errors: {
+          earliestStartAt: [earliestStartAt.toISOString()],
+          earlyStartMinutes: [String(earlyStartMinutes)],
+          shiftStartTime: [shift.startTime.toISOString()],
+        },
+      });
     }
     if (shift.endTime && now.getTime() > shift.endTime.getTime()) {
       throw new BadRequestException(DriverErrors.SHIFT_ALREADY_ENDED);

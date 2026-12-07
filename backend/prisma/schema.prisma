@@ -911,6 +911,8 @@ model Order {
   requestedVehicleType VehicleType?
   subtotal                              Int
   deliveryFee                           Int
+  multiVendorDeliveryDiscountPercent    Float                     @default(0)
+  multiVendorDeliveryDiscountAmount     Int                       @default(0)
   goldSurchargeAmount                   Int                       @default(0)
   driverBonusFee                        Int                       @default(0)
   serviceFee                            Int

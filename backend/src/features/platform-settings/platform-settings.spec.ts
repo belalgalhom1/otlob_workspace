@@ -158,6 +158,20 @@ describe('PlatformSettings & DeliveryFeeCalculator', () => {
 
       // Floors at minDeliveryFee: 2 very short stops (18 + 18 = 36 * 0.8 = 28.8 -> 29)
       expect(calculator.calculateGroupDeliveryFee(s, [1.2, 1.2])).toBe(29);
+
+      // Breakdown exposes rawFee, finalFee, discountPercent, and exact discountAmount
+      expect(calculator.calculateGroupDeliveryFeeBreakdown(s, [5])).toEqual({
+        rawFee: 40,
+        finalFee: 40,
+        discountPercent: 0,
+        discountAmount: 0,
+      });
+      expect(calculator.calculateGroupDeliveryFeeBreakdown(s, [5, 3])).toEqual({
+        rawFee: 70,
+        finalFee: 56,
+        discountPercent: 20,
+        discountAmount: 14,
+      });
     });
   });
 

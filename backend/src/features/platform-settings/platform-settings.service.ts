@@ -406,6 +406,26 @@ export class PlatformSettingsService {
     });
   }
 
+  async calculateGroupDeliveryFeeBreakdown(
+    stopsDistancesKm: number[],
+    zoneBaseDeliveryFeeOverride?: number | null,
+    prefetchedSettings?: PlatformSetting,
+    includeGoldSurcharge: boolean = false,
+  ): Promise<{
+    rawFee: number;
+    finalFee: number;
+    discountPercent: number;
+    discountAmount: number;
+  }> {
+    const s = prefetchedSettings ?? (await this.getSettings());
+    return this.fees.calculateGroupDeliveryFeeBreakdown(
+      s,
+      stopsDistancesKm,
+      zoneBaseDeliveryFeeOverride,
+      { includeGoldSurcharge },
+    );
+  }
+
   async calculateGroupDeliveryFee(
     stopsDistancesKm: number[],
     zoneBaseDeliveryFeeOverride?: number | null,

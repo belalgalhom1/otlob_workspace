@@ -145,6 +145,11 @@ export class OrdersMultiVendorService {
       subtotal: plan.subtotal,
       distanceKm,
       deliveryFee: plan.deliveryFee,
+      deliveryFeeBeforeDiscount: plan.deliveryFeeBeforeDiscount,
+      multiVendorDeliveryDiscountPercent:
+        plan.multiVendorDeliveryDiscountPercent,
+      multiVendorDeliveryDiscountAmount:
+        plan.multiVendorDeliveryDiscountAmount,
       serviceFee: plan.serviceFee,
       driverBonusFee: plan.driverBonusFee,
       driverBonusPaidByCustomer: Boolean(plan.driverBonusPaidByCustomer),
@@ -366,7 +371,7 @@ export class OrdersMultiVendorService {
               id, "orderNumber", "clientOrderKey", type, "customerId",
               "zoneId", status, "paymentMethod", "paymentStatus",
               "deliveryAddress", "deliveryLocation",
-              subtotal, "deliveryFee", "goldSurchargeAmount", "driverBonusFee", "serviceFee", tax,
+              subtotal, "deliveryFee", "multiVendorDeliveryDiscountPercent", "multiVendorDeliveryDiscountAmount", "goldSurchargeAmount", "driverBonusFee", "serviceFee", tax,
               discount, "coinsUsed", "coinsEarned", "grandTotal", "upfrontAmount",
               "specialRequest", "distanceKm", "updatedAt"
             ) VALUES (
@@ -376,7 +381,7 @@ export class OrdersMultiVendorService {
               ${plan.grandTotal <= 0 ? 'COMPLETED' : 'PENDING'}::"PaymentStatus",
               ${dto.deliveryAddress},
               ST_SetSRID(ST_MakePoint(${plan.deliveryLng}, ${plan.deliveryLat}), 4326),
-              ${plan.subtotal}, ${plan.deliveryFee}, ${Math.round(plan.goldSurchargeAmount ?? 0)}, ${plan.driverBonusFee},
+              ${plan.subtotal}, ${plan.deliveryFee}, ${plan.multiVendorDeliveryDiscountPercent}, ${plan.multiVendorDeliveryDiscountAmount}, ${Math.round(plan.goldSurchargeAmount ?? 0)}, ${plan.driverBonusFee},
               ${plan.serviceFee}, ${plan.tax}, ${plan.discount},
               ${plan.coinsUsed}, ${plan.coinsEarned}, ${plan.grandTotal}, ${plan.upfrontAmount},
               ${dto.specialRequest ?? null}, ${orderDistanceKm}, NOW()
@@ -785,6 +790,13 @@ export class OrdersMultiVendorService {
     // distance fees are summed and discounted by multiVendorDeliveryDiscountPercent.
     // For single-stop trips (isolated or split deliveries), no bundle discount applies.
     const groupFees: number[] = [];
+    const rawGroupFees: number[] = [];
+    let appliedMultiVendorDiscountPercent = 0;
+    const configuredMvDiscountPercent = Math.max(
+      0,
+      Math.min(100, Number(settings.multiVendorDeliveryDiscountPercent ?? 20)),
+    );
+
     for (const g of grouping.groups) {
       const stopDists =
         g.stops.length > 0
@@ -792,48 +804,96 @@ export class OrdersMultiVendorService {
               haversineKm(stop, { lng: deliveryLng, lat: deliveryLat }),
             )
           : [g.farthestToCustomerKm];
-      const fee =
-        typeof this.platformSettings.calculateGroupDeliveryFee === 'function'
-          ? await this.platformSettings.calculateGroupDeliveryFee(
-              stopDists,
-              zone.baseDeliveryFeeOverride ?? null,
-              settings,
-              false,
-            )
-          : await (async () => {
-              let rawSum = 0;
-              for (const d of stopDists) {
-                rawSum += await this.platformSettings.calculateDeliveryFee(
-                  d,
-                  zone.baseDeliveryFeeOverride ?? null,
-                  null,
-                  true,
-                  settings,
-                  null,
-                  false,
-                );
-              }
-              if (stopDists.length <= 1) {
+
+      if (
+        typeof this.platformSettings.calculateGroupDeliveryFeeBreakdown ===
+        'function'
+      ) {
+        const bd =
+          await this.platformSettings.calculateGroupDeliveryFeeBreakdown(
+            stopDists,
+            zone.baseDeliveryFeeOverride ?? null,
+            settings,
+            false,
+          );
+        groupFees.push(bd.finalFee);
+        rawGroupFees.push(bd.rawFee);
+        if (bd.discountPercent > 0) {
+          appliedMultiVendorDiscountPercent = bd.discountPercent;
+        }
+      } else {
+        const fee =
+          typeof this.platformSettings.calculateGroupDeliveryFee === 'function'
+            ? await this.platformSettings.calculateGroupDeliveryFee(
+                stopDists,
+                zone.baseDeliveryFeeOverride ?? null,
+                settings,
+                false,
+              )
+            : await (async () => {
+                let rawSum = 0;
+                for (const d of stopDists) {
+                  rawSum += await this.platformSettings.calculateDeliveryFee(
+                    d,
+                    zone.baseDeliveryFeeOverride ?? null,
+                    null,
+                    true,
+                    settings,
+                    null,
+                    false,
+                  );
+                }
+                if (stopDists.length <= 1) {
+                  return Math.max(
+                    Number(settings.minDeliveryFee ?? 15),
+                    Math.round(rawSum),
+                  );
+                }
                 return Math.max(
                   Number(settings.minDeliveryFee ?? 15),
-                  Math.round(rawSum),
+                  Math.round(rawSum * (1 - configuredMvDiscountPercent / 100)),
                 );
-              }
-              const discountPercent = Number(
-                settings.multiVendorDeliveryDiscountPercent ?? 20,
+              })();
+
+        let rawFee = fee;
+        if (stopDists.length > 1 && configuredMvDiscountPercent > 0) {
+          appliedMultiVendorDiscountPercent = configuredMvDiscountPercent;
+          if (typeof this.platformSettings.calculateDeliveryFee === 'function') {
+            let rawSum = 0;
+            for (const d of stopDists) {
+              rawSum += await this.platformSettings.calculateDeliveryFee(
+                d,
+                zone.baseDeliveryFeeOverride ?? null,
+                null,
+                true,
+                settings,
+                null,
+                false,
               );
-              return Math.max(
-                Number(settings.minDeliveryFee ?? 15),
-                Math.round(rawSum * (1 - discountPercent / 100)),
-              );
-            })();
-      groupFees.push(fee);
+            }
+            rawFee = Math.max(
+              fee,
+              Math.max(Number(settings.minDeliveryFee ?? 15), Math.round(rawSum)),
+            );
+          }
+        }
+        groupFees.push(fee);
+        rawGroupFees.push(rawFee);
+      }
     }
     const goldSurchargeAmount = resolveGoldSurchargeAmount(settings);
     if (groupFees.length > 0 && goldSurchargeAmount > 0) {
       groupFees[0] = Math.round(groupFees[0] + goldSurchargeAmount);
+      rawGroupFees[0] = Math.round(rawGroupFees[0] + goldSurchargeAmount);
     }
     const deliveryFee = groupFees.reduce((a, b) => a + b, 0);
+    const deliveryFeeBeforeDiscount = rawGroupFees.reduce((a, b) => a + b, 0);
+    const multiVendorDeliveryDiscountAmount = Math.max(
+      0,
+      deliveryFeeBeforeDiscount - deliveryFee,
+    );
+    const multiVendorDeliveryDiscountPercent =
+      appliedMultiVendorDiscountPercent;
 
     const serviceFee = this.serviceFeeFor(portions);
 
@@ -867,6 +927,9 @@ export class OrdersMultiVendorService {
       groupFees,
       subtotal,
       deliveryFee,
+      deliveryFeeBeforeDiscount,
+      multiVendorDeliveryDiscountPercent,
+      multiVendorDeliveryDiscountAmount,
       goldSurchargeAmount,
       serviceFee,
       tax,

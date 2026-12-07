@@ -172,6 +172,22 @@ class ActiveOrderDetailsDialog extends StatelessWidget {
         v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '') ?? 0.0;
     final subtotal = numVal(order['subtotal']);
     final deliveryFee = numVal(order['deliveryFee']);
+    final financialsMap =
+        order['financials'] is Map ? order['financials'] as Map : null;
+    final mvDeliveryDiscountPercent = numVal(
+      order['multiVendorDeliveryDiscountPercent'] ??
+          financialsMap?['multiVendorDeliveryDiscountPercent'],
+    );
+    final mvDeliveryDiscountAmount = numVal(
+      order['multiVendorDeliveryDiscountAmount'] ??
+          financialsMap?['multiVendorDeliveryDiscountAmount'],
+    );
+    final serviceFee = numVal(order['serviceFee']);
+    final tax = numVal(order['tax']);
+    final driverBonusFee = numVal(order['driverBonusFee']);
+    final discount = numVal(order['discount']);
+    final coinsUsed = numVal(order['coinsUsed']).round();
+    final upfrontAmount = numVal(order['upfrontAmount']);
     final grandTotal = order['grandTotal'] != null
         ? numVal(order['grandTotal'])
         : (order['total'] != null ? numVal(order['total']) : (subtotal + deliveryFee));
@@ -510,6 +526,14 @@ class ActiveOrderDetailsDialog extends StatelessWidget {
             isArabic: isArabic,
             subtotal: subtotal,
             deliveryFee: deliveryFee,
+            mvDeliveryDiscountPercent: mvDeliveryDiscountPercent,
+            mvDeliveryDiscountAmount: mvDeliveryDiscountAmount,
+            serviceFee: serviceFee,
+            tax: tax,
+            driverBonusFee: driverBonusFee,
+            discount: discount,
+            coinsUsed: coinsUsed,
+            upfrontAmount: upfrontAmount,
             grandTotal: grandTotal,
             paymentMethod: paymentMethod,
             paymentStatus: paymentStatus,
@@ -878,6 +902,14 @@ class ActiveOrderDetailsDialog extends StatelessWidget {
     required bool isArabic,
     required double subtotal,
     required double deliveryFee,
+    double mvDeliveryDiscountPercent = 0.0,
+    double mvDeliveryDiscountAmount = 0.0,
+    double serviceFee = 0.0,
+    double tax = 0.0,
+    double driverBonusFee = 0.0,
+    double discount = 0.0,
+    int coinsUsed = 0,
+    double upfrontAmount = 0.0,
     required double grandTotal,
     required String paymentMethod,
     required String paymentStatus,
@@ -885,6 +917,42 @@ class ActiveOrderDetailsDialog extends StatelessWidget {
     final theme = Theme.of(context);
     final readablePrimaryText =
         isDark ? AppColors.primary : const Color(0xFFB45309);
+    final currency = isArabic ? 'ج.م' : 'EGP';
+    final displayedDeliveryFee =
+        mvDeliveryDiscountPercent > 0 && mvDeliveryDiscountAmount > 0
+            ? deliveryFee + mvDeliveryDiscountAmount
+            : deliveryFee;
+    final mvPctText = mvDeliveryDiscountPercent ==
+            mvDeliveryDiscountPercent.roundToDouble()
+        ? mvDeliveryDiscountPercent.round().toString()
+        : mvDeliveryDiscountPercent.toStringAsFixed(1);
+
+    Widget lineRow(String label, String value, {Color? valueColor}) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: valueColor,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return AppDialogSectionCard(
       padding: const EdgeInsets.all(14),
@@ -901,28 +969,61 @@ class ActiveOrderDetailsDialog extends StatelessWidget {
                 ),
               ),
               Text(
-                '${subtotal.toStringAsFixed(2)} ${isArabic ? "ج.م" : "EGP"}',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                isArabic ? 'رسوم التوصيل:' : 'Delivery Fee:',
-                style: TextStyle(
+                '${subtotal.toStringAsFixed(2)} $currency',
+                style: const TextStyle(
                   fontSize: 12,
-                  color: theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
-              Text(
-                '${deliveryFee.toStringAsFixed(2)} ${isArabic ? "ج.م" : "EGP"}',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-              ),
             ],
           ),
+          lineRow(
+            isArabic ? 'رسوم التوصيل:' : 'Delivery Fee:',
+            '${displayedDeliveryFee.toStringAsFixed(2)} $currency',
+          ),
+          if (mvDeliveryDiscountPercent > 0)
+            lineRow(
+              isArabic
+                  ? 'خصم توصيل المتاجر المتعددة ($mvPctText٪):'
+                  : 'Multi-Vendor Delivery Discount ($mvPctText%):',
+              mvDeliveryDiscountAmount > 0
+                  ? '-${mvDeliveryDiscountAmount.toStringAsFixed(2)} $currency'
+                  : (isArabic ? 'مُطبّق' : 'Applied'),
+              valueColor: mvDeliveryDiscountAmount > 0
+                  ? AppColors.error
+                  : AppColors.success,
+            ),
+          if (driverBonusFee > 0)
+            lineRow(
+              isArabic ? 'إكرامية / أولوية التوصيل:' : 'Delivery Priority Tip:',
+              '${driverBonusFee.toStringAsFixed(2)} $currency',
+            ),
+          if (serviceFee > 0)
+            lineRow(
+              isArabic ? 'رسوم الخدمة:' : 'Service Fee:',
+              '${serviceFee.toStringAsFixed(2)} $currency',
+            ),
+          if (tax > 0)
+            lineRow(
+              isArabic ? 'الضريبة:' : 'Tax:',
+              '${tax.toStringAsFixed(2)} $currency',
+            ),
+          if (discount > 0)
+            lineRow(
+              coinsUsed > 0
+                  ? (isArabic
+                      ? 'الخصم ($coinsUsed نقطة):'
+                      : 'Discount ($coinsUsed coins):')
+                  : (isArabic ? 'الخصم:' : 'Discount:'),
+              '-${discount.toStringAsFixed(2)} $currency',
+              valueColor: AppColors.error,
+            ),
+          if (upfrontAmount > 0)
+            lineRow(
+              isArabic ? 'المبلغ المدفوع مقدماً:' : 'Upfront Deposit:',
+              '${upfrontAmount.toStringAsFixed(2)} $currency',
+            ),
           const Divider(height: 16),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

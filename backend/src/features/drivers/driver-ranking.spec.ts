@@ -1681,8 +1681,66 @@ describe('Weekly Driver Ranking System', () => {
         expect.objectContaining({ newTier: DriverTier.GOLD }),
       );
       expect(addQueue).toHaveBeenCalledTimes(1);
+      expect(addQueue).toHaveBeenLastCalledWith(
+        'event.notify',
+        expect.objectContaining({
+          dto: expect.objectContaining({
+            title: expect.stringContaining('Gold'),
+            titleAr: expect.stringContaining('الذهبي'),
+          }),
+        }),
+      );
+
+      // Demotion to BRONZE sends an alert/warning instead of a congratulation
+      await driverListener.handleRankUpdated(
+        new DriverRankUpdatedEvent(
+          'drv-1',
+          'u-d1',
+          DriverTier.SILVER,
+          DriverTier.BRONZE,
+          72.5,
+          '2026-W46',
+          DriverRankChangeReason.WEEKLY_EVALUATION,
+        ),
+      );
+      expect(addQueue).toHaveBeenLastCalledWith(
+        'event.notify',
+        expect.objectContaining({
+          dto: expect.objectContaining({
+            title: expect.stringContaining('Alert'),
+            titleAr: expect.stringContaining('تنبيه'),
+            body: expect.stringContaining('Be careful'),
+            bodyAr: expect.stringContaining('انتبه'),
+          }),
+        }),
+      );
+
+      // Moving to SILVER sends an encouraging message
+      await driverListener.handleRankUpdated(
+        new DriverRankUpdatedEvent(
+          'drv-1',
+          'u-d1',
+          DriverTier.BRONZE,
+          DriverTier.SILVER,
+          89.0,
+          '2026-W47',
+          DriverRankChangeReason.WEEKLY_EVALUATION,
+        ),
+      );
+      expect(addQueue).toHaveBeenLastCalledWith(
+        'event.notify',
+        expect.objectContaining({
+          dto: expect.objectContaining({
+            title: expect.stringContaining('Silver'),
+            titleAr: expect.stringContaining('الفضي'),
+            body: expect.stringContaining('Keep working hard'),
+            bodyAr: expect.stringContaining('واصل العمل الجاد'),
+          }),
+        }),
+      );
 
       // Unchanged tier should not spam notification
+      const callsBeforeSameTier = addQueue.mock.calls.length;
       await driverListener.handleRankUpdated(
         new DriverRankUpdatedEvent(
           'drv-1',
@@ -1694,13 +1752,13 @@ describe('Weekly Driver Ranking System', () => {
           DriverRankChangeReason.WEEKLY_EVALUATION,
         ),
       );
-      expect(addQueue).toHaveBeenCalledTimes(1);
+      expect(addQueue).toHaveBeenCalledTimes(callsBeforeSameTier);
 
       // Admin alert on failed evaluation
       await driverListener.handleRankEvaluationFailed(
         new DriverRankEvaluationFailedEvent('run-1', '2026-W45', 'DB timeout'),
       );
-      expect(addQueue).toHaveBeenCalledTimes(3);
+      expect(addQueue).toHaveBeenCalledTimes(callsBeforeSameTier + 2);
     });
 
     it('OrdersStateService.adminForceAssignDriver forwards previousDriverResponsibility & reason to assignDriver', async () => {

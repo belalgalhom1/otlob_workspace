@@ -274,7 +274,53 @@ class _HeroBadgeCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: visuals.background,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: visuals.border.withValues(alpha: 0.7)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  summary.currentTier == DriverTier.BRONZE
+                      ? LucideIcons.alertTriangle
+                      : (summary.currentTier == DriverTier.GOLD
+                          ? LucideIcons.sparkles
+                          : LucideIcons.thumbsUp),
+                  size: 16,
+                  color: visuals.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    summary.currentTier == DriverTier.BRONZE
+                        ? (isAr
+                            ? 'تنبيه: أنت في المستوى البرونزي — انتبه لأدائك والتزم بالطلبات والورديات للارتقاء إلى الفضي أو الذهبي.'
+                            : "Alert: You're in the Bronze tier — stay careful and improve your KPIs to climb back to Silver or Gold.")
+                        : (summary.currentTier == DriverTier.GOLD
+                            ? (isAr
+                                ? 'مبروك! أنت في المستوى الذهبي — أداء رائع، واصل هذا التميز واستمتع بمكافآت الفئة الذهبية.'
+                                : "Congratulations! You're in the Gold tier — outstanding work, keep it up and enjoy your Gold rewards.")
+                            : (isAr
+                                ? 'أحسنت! أنت في المستوى الفضي — واصل العمل الجاد والالتزام للوصول إلى الشارة الذهبية.'
+                                : "Good job! You're in the Silver tier — keep working hard and stay consistent to reach Gold.")),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.4,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
           const Divider(height: 1),
           const SizedBox(height: 14),
           Row(

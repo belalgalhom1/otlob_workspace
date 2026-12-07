@@ -198,6 +198,98 @@ export class DeliveryFeeCalculator {
   }
 
   /**
+   * Option 1: Calculates delivery fee breakdown for a delivery group's stops.
+   * - Single-stop trip (single store or split route): standard distance fee (0% discount).
+   * - Multi-stop trip (2+ stores sharing 1 driver): sum of individual distance
+   *   fees discounted by multiVendorDeliveryDiscountPercent, floored at minDeliveryFee.
+   * - Optional `includeGoldSurcharge` defaults to `false` so multi-group orders add
+   *   `goldTierBonusPerOrder` once at the order level rather than once per stop/group.
+   */
+  calculateGroupDeliveryFeeBreakdown(
+    settings: PlatformSetting,
+    stopsDistancesKm: number[],
+    zoneBaseDeliveryFeeOverride?: number | null,
+    options?: { includeGoldSurcharge?: boolean },
+  ): {
+    rawFee: number;
+    finalFee: number;
+    discountPercent: number;
+    discountAmount: number;
+  } {
+    if (stopsDistancesKm.length === 0) {
+      return { rawFee: 0, finalFee: 0, discountPercent: 0, discountAmount: 0 };
+    }
+    const minFee = Number(settings.minDeliveryFee ?? 15);
+    const goldSurchargeCents = options?.includeGoldSurcharge
+      ? Math.max(
+          0,
+          toMoneyCents(
+            (settings as { goldTierBonusPerOrder?: number | null })
+              ?.goldTierBonusPerOrder ?? 0,
+          ),
+        )
+      : 0;
+
+    if (stopsDistancesKm.length === 1) {
+      const dist = stopsDistancesKm[0] ?? 0;
+      const base = this.calculateDeliveryFee(settings, {
+        distanceKm: dist,
+        zoneBaseDeliveryFeeOverride,
+        isStandardOrder: true,
+        includeGoldSurcharge: false,
+      });
+      const flooredBase = Math.max(
+        minFee,
+        centsToWholeEgp(toMoneyCents(base)),
+      );
+      const finalFee = centsToWholeEgp(
+        toMoneyCents(flooredBase) + goldSurchargeCents,
+      );
+      return {
+        rawFee: finalFee,
+        finalFee,
+        discountPercent: 0,
+        discountAmount: 0,
+      };
+    }
+
+    const rawDiscountPercent = Number(
+      settings.multiVendorDeliveryDiscountPercent ?? 20,
+    );
+    const discountPercent = Math.max(0, Math.min(100, rawDiscountPercent));
+    const discountMultiplier = discountPercent / 100;
+
+    let rawSumCents = 0;
+    for (const dist of stopsDistancesKm) {
+      const fee = this.calculateDeliveryFee(settings, {
+        distanceKm: dist,
+        zoneBaseDeliveryFeeOverride,
+        isStandardOrder: true,
+        includeGoldSurcharge: false,
+      });
+      rawSumCents += toMoneyCents(fee);
+    }
+
+    const rawBase = Math.max(minFee, centsToWholeEgp(rawSumCents));
+    const discountedBase = Math.max(
+      minFee,
+      centsToWholeEgp(Math.round(rawSumCents * (1 - discountMultiplier))),
+    );
+    const rawFee = centsToWholeEgp(toMoneyCents(rawBase) + goldSurchargeCents);
+    const finalFee = centsToWholeEgp(
+      toMoneyCents(discountedBase) + goldSurchargeCents,
+    );
+    const discountAmount = Math.max(0, rawFee - finalFee);
+
+    return {
+      rawFee,
+      finalFee,
+      discountPercent: discountPercent > 0 ? discountPercent : 0,
+      discountAmount,
+    };
+  }
+
+  /**
    * Option 1: Calculates delivery fee for a delivery group's stops.
    * - Single-stop trip (single store or split route): standard distance fee.
    * - Multi-stop trip (2+ stores sharing 1 driver): sum of individual distance
@@ -211,52 +303,11 @@ export class DeliveryFeeCalculator {
     zoneBaseDeliveryFeeOverride?: number | null,
     options?: { includeGoldSurcharge?: boolean },
   ): number {
-    if (stopsDistancesKm.length === 0) {
-      return 0;
-    }
-    const minFee = Number(settings.minDeliveryFee ?? 15);
-    const goldSurchargeCents = options?.includeGoldSurcharge
-      ? Math.max(
-          0,
-          toMoneyCents((settings as { goldTierBonusPerOrder?: number | null })?.goldTierBonusPerOrder ?? 0),
-        )
-      : 0;
-
-    if (stopsDistancesKm.length === 1) {
-      const dist = stopsDistancesKm[0] ?? 0;
-      const base = this.calculateDeliveryFee(settings, {
-        distanceKm: dist,
-        zoneBaseDeliveryFeeOverride,
-        isStandardOrder: true,
-        includeGoldSurcharge: false,
-      });
-      const flooredBase = Math.max(minFee, centsToWholeEgp(toMoneyCents(base)));
-      return centsToWholeEgp(toMoneyCents(flooredBase) + goldSurchargeCents);
-    }
-
-    const discountPercent = Number(
-      settings.multiVendorDeliveryDiscountPercent ?? 20,
-    );
-    const discountMultiplier =
-      Math.max(0, Math.min(100, discountPercent)) / 100;
-
-    let rawSumCents = 0;
-    for (const dist of stopsDistancesKm) {
-      const fee = this.calculateDeliveryFee(settings, {
-        distanceKm: dist,
-        zoneBaseDeliveryFeeOverride,
-        isStandardOrder: true,
-        includeGoldSurcharge: false,
-      });
-      rawSumCents += toMoneyCents(fee);
-    }
-
-    const discountedBase = Math.max(
-      minFee,
-      centsToWholeEgp(
-        Math.round(rawSumCents * (1 - discountMultiplier)),
-      ),
-    );
-    return centsToWholeEgp(toMoneyCents(discountedBase) + goldSurchargeCents);
+    return this.calculateGroupDeliveryFeeBreakdown(
+      settings,
+      stopsDistancesKm,
+      zoneBaseDeliveryFeeOverride,
+      options,
+    ).finalFee;
   }
 }

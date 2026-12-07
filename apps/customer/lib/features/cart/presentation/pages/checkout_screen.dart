@@ -589,6 +589,22 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         (settings?.driverBonusPaidByCustomer ?? false);
     // Only add driver bonus to customer Delivery Fee when customer pays it.
     final deliveryFee = rawDeliveryFee + (driverBonusPaidByCustomer ? driverBonusFee : 0.0);
+    final mvDeliveryDiscountPercent = (est != null &&
+            est['multiVendorDeliveryDiscountPercent'] != null)
+        ? (est['multiVendorDeliveryDiscountPercent'] as num).toDouble()
+        : 0.0;
+    final mvDeliveryDiscountAmount = (est != null &&
+            est['multiVendorDeliveryDiscountAmount'] != null)
+        ? (est['multiVendorDeliveryDiscountAmount'] as num).toDouble()
+        : 0.0;
+    final displayedDeliveryFee =
+        mvDeliveryDiscountPercent > 0 && mvDeliveryDiscountAmount > 0
+            ? deliveryFee + mvDeliveryDiscountAmount
+            : deliveryFee;
+    final mvPctText = mvDeliveryDiscountPercent ==
+            mvDeliveryDiscountPercent.roundToDouble()
+        ? mvDeliveryDiscountPercent.round().toString()
+        : mvDeliveryDiscountPercent.toStringAsFixed(1);
     final serviceFee = (est != null && est['serviceFee'] != null) ? (est['serviceFee'] as num).toDouble() : 0.0;
     final tax = (est != null && est['tax'] != null) ? (est['tax'] as num).toDouble() : 0.0;
     final hasEstimate = est != null;
@@ -1047,8 +1063,21 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   _priceRow(
                       s.isArabic ? 'رسوم التوصيل' : 'Delivery Fee',
                       hasEstimate
-                          ? '${deliveryFee.toStringAsFixed(0)} ${s.egp}${(est['deliveryCount'] as num? ?? 1) > 1 ? ' (${est['deliveryCount']} ${s.isArabic ? 'شحنات' : 'trips'})' : ''}'
+                          ? '${displayedDeliveryFee.toStringAsFixed(0)} ${s.egp}${(est['deliveryCount'] as num? ?? 1) > 1 ? ' (${est['deliveryCount']} ${s.isArabic ? 'شحنات' : 'trips'})' : ''}'
                           : (_isEstimating ? '...' : '--')),
+                  if (hasEstimate && mvDeliveryDiscountPercent > 0) ...[
+                    const SizedBox(height: 6),
+                    _priceRow(
+                      s.isArabic
+                          ? 'خصم توصيل المتاجر المتعددة ($mvPctText٪)'
+                          : 'Multi-Vendor Delivery Discount ($mvPctText%)',
+                      mvDeliveryDiscountAmount > 0
+                          ? '-${mvDeliveryDiscountAmount.toStringAsFixed(0)} ${s.egp}'
+                          : (s.isArabic ? 'مُطبّق' : 'Applied'),
+                      labelColor: AppColors.success,
+                      valueColor: AppColors.success,
+                    ),
+                  ],
                   if (serviceFee > 0) ...[
                     const SizedBox(height: 6),
                     _priceRow(
@@ -1394,22 +1423,35 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     );
   }
 
-  Widget _priceRow(String label, String val) {
+  Widget _priceRow(
+    String label,
+    String val, {
+    Color? labelColor,
+    Color? valueColor,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         Expanded(
-          child: Text(label, style: const TextStyle(fontSize: 13, color: Colors.grey)),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              color: labelColor ?? Colors.grey,
+              fontWeight: labelColor != null ? FontWeight.w600 : null,
+            ),
+          ),
         ),
         const SizedBox(width: 12),
         Flexible(
           child: Text(
             val,
             textAlign: TextAlign.end,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              fontFeatures: [FontFeature.tabularFigures()],
+              color: valueColor,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ),

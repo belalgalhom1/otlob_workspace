@@ -75,10 +75,16 @@ export class OrderRoleProjector {
     }
 
     if (actor.role === Role.CUSTOMER) {
+      const needsSettings =
+        Number(order.driverBonusFee ?? 0) > 0 ||
+        (Number(order.multiVendorDeliveryDiscountPercent ?? 0) === 0 &&
+          ((Array.isArray(order.vendorFulfillments) &&
+            order.vendorFulfillments.length > 1) ||
+            order.isMultiVendor === true));
       const resolvedCtx =
         ctx?.settings !== undefined
           ? ctx
-          : Number(order.driverBonusFee ?? 0) > 0 &&
+          : needsSettings &&
               typeof this.platformSettings?.getSettings === 'function'
             ? { ...ctx, settings: await this.platformSettings.getSettings() }
             : ctx;
@@ -1083,6 +1089,8 @@ export class OrderRoleProjector {
 
     const sanitizedVendorOrder: any = omitKeys(order, [
       'goldSurchargeAmount',
+      'multiVendorDeliveryDiscountPercent',
+      'multiVendorDeliveryDiscountAmount',
       'settledGoldBonusAmount',
       'settledGoldPlatformRetainedAmount',
       'settledBronzeDriverDeduction',
@@ -1298,10 +1306,21 @@ export class OrderRoleProjector {
       );
     }
 
+    const mvDeliveryDiscount = this.resolveMultiVendorDeliveryDiscount(
+      order,
+      activeDeliveryGroups,
+      ctx?.settings,
+    );
+
     return {
       ...sanitized,
       driverBonusPaidByCustomer,
       customerDriverBonusFee,
+      multiVendorDeliveryDiscountPercent: mvDeliveryDiscount.percent,
+      multiVendorDeliveryDiscountAmount: mvDeliveryDiscount.amount,
+      ...(mvDeliveryDiscount.beforeDiscount != null
+        ? { deliveryFeeBeforeDiscount: mvDeliveryDiscount.beforeDiscount }
+        : {}),
       driver: this.normalizeDriverProjection(
         primaryDriver ?? order.driver ?? null,
       ),
@@ -1312,6 +1331,11 @@ export class OrderRoleProjector {
         isPrepaid,
         driverBonusPaidByCustomer,
         customerDriverBonusFee,
+        multiVendorDeliveryDiscountPercent: mvDeliveryDiscount.percent,
+        multiVendorDeliveryDiscountAmount: mvDeliveryDiscount.amount,
+        ...(mvDeliveryDiscount.beforeDiscount != null
+          ? { deliveryFeeBeforeDiscount: mvDeliveryDiscount.beforeDiscount }
+          : {}),
       },
     };
   }
@@ -1566,6 +1590,12 @@ export class OrderRoleProjector {
           )
         : null;
 
+    const adminMvDeliveryDiscount = this.resolveMultiVendorDeliveryDiscount(
+      order,
+      activeDeliveryGroups,
+      settings,
+    );
+
     return {
       ...order,
       items: normalizedOrderItems,
@@ -1577,6 +1607,11 @@ export class OrderRoleProjector {
       isStacked,
       driverEarnings,
       deliveryFee,
+      multiVendorDeliveryDiscountPercent: adminMvDeliveryDiscount.percent,
+      multiVendorDeliveryDiscountAmount: adminMvDeliveryDiscount.amount,
+      ...(adminMvDeliveryDiscount.beforeDiscount != null
+        ? { deliveryFeeBeforeDiscount: adminMvDeliveryDiscount.beforeDiscount }
+        : {}),
       vendorId: fulfillments.length === 1 ? fulfillments[0].vendorId : null,
       vendorBranchId:
         fulfillments.length === 1 ? fulfillments[0].vendorBranchId : null,
@@ -1600,6 +1635,11 @@ export class OrderRoleProjector {
         isStorePrepaid: resolvedIsStorePrepaid,
         driverEarnings,
         deliveryFee,
+        multiVendorDeliveryDiscountPercent: adminMvDeliveryDiscount.percent,
+        multiVendorDeliveryDiscountAmount: adminMvDeliveryDiscount.amount,
+        ...(adminMvDeliveryDiscount.beforeDiscount != null
+          ? { deliveryFeeBeforeDiscount: adminMvDeliveryDiscount.beforeDiscount }
+          : {}),
         goldSurchargeAmount: Number(order.goldSurchargeAmount ?? 0),
         goldBonusAmount: order.settledAt
           ? Number(order.settledGoldBonusAmount ?? projectedGoldBonusAmount)
@@ -1622,6 +1662,91 @@ export class OrderRoleProjector {
         storePayments,
       },
     };
+  }
+
+  private resolveMultiVendorDeliveryDiscount(
+    order: any,
+    activeDeliveryGroups: any[],
+    settings?: any,
+  ): {
+    percent: number;
+    amount: number;
+    beforeDiscount: number | null;
+  } {
+    const rawFulfillments = Array.isArray(order?.vendorFulfillments)
+      ? order.vendorFulfillments
+      : [];
+    const activeFulfillmentIds = new Set<string>(
+      rawFulfillments
+        .filter((f: any) => f?.status !== 'REJECTED' && f?.status !== 'CANCELLED')
+        .map((f: any) => f?.id)
+        .filter(Boolean),
+    );
+
+    let hasCombinedGroup = false;
+    if (activeDeliveryGroups.length > 0) {
+      for (const g of activeDeliveryGroups) {
+        const groupFulfillmentIds = new Set<string>();
+        if (Array.isArray(g?.items)) {
+          for (const it of g.items) {
+            const fId = it?.fulfillmentId;
+            if (
+              fId &&
+              (activeFulfillmentIds.size === 0 || activeFulfillmentIds.has(fId))
+            ) {
+              groupFulfillmentIds.add(fId);
+            }
+          }
+        }
+        if (groupFulfillmentIds.size >= 2) {
+          hasCombinedGroup = true;
+          break;
+        }
+      }
+      if (
+        !hasCombinedGroup &&
+        activeDeliveryGroups.length === 1 &&
+        activeFulfillmentIds.size >= 2
+      ) {
+        hasCombinedGroup = true;
+      }
+    }
+
+    const storedPercent = Number(order?.multiVendorDeliveryDiscountPercent ?? 0);
+    const storedAmount = Math.max(
+      0,
+      Number(order?.multiVendorDeliveryDiscountAmount ?? 0),
+    );
+    const deliveryFee = Math.max(0, Number(order?.deliveryFee ?? 0));
+
+    // If delivery groups are loaded and none combines 2+ stops (e.g. a vendor
+    // rejected leaving only 1 stop per trip), the bundle discount no longer applies.
+    if (activeDeliveryGroups.length > 0 && !hasCombinedGroup) {
+      return { percent: 0, amount: 0, beforeDiscount: null };
+    }
+
+    if (storedPercent > 0) {
+      return {
+        percent: storedPercent,
+        amount: storedAmount,
+        beforeDiscount: storedAmount > 0 ? deliveryFee + storedAmount : null,
+      };
+    }
+
+    // Legacy orders placed before the snapshot columns existed: if a combined
+    // multi-vendor trip occurred, expose the configured discount percentage
+    // without fabricating an EGP amount.
+    if (hasCombinedGroup) {
+      const configured = Math.max(
+        0,
+        Math.min(100, Number(settings?.multiVendorDeliveryDiscountPercent ?? 0)),
+      );
+      if (configured > 0) {
+        return { percent: configured, amount: 0, beforeDiscount: null };
+      }
+    }
+
+    return { percent: 0, amount: 0, beforeDiscount: null };
   }
 
   private buildStorePaymentBase(f: any, respectTerminalStatus: boolean) {

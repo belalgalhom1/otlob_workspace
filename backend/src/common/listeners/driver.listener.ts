@@ -24,20 +24,7 @@ import {
   EVENT_JOBS,
   QUEUES,
 } from '../../infrastructure/queue/queues.constants';
-import { compareTiers } from '../../features/drivers/ranking/driver-ranking.calculator';
 import { DriverTrackingService } from '../../features/location/driver-tracking.service';
-
-const TIER_LABEL_EN: Record<DriverTier, string> = {
-  [DriverTier.GOLD]: 'Gold',
-  [DriverTier.SILVER]: 'Silver',
-  [DriverTier.BRONZE]: 'Bronze',
-};
-
-const TIER_LABEL_AR: Record<DriverTier, string> = {
-  [DriverTier.GOLD]: 'الذهبي',
-  [DriverTier.SILVER]: 'الفضي',
-  [DriverTier.BRONZE]: 'البرونزي',
-};
 
 /**
  * Owns driver lifecycle notifications & socket effects: account status
@@ -243,55 +230,70 @@ export class DriverListener {
     }
 
     const newTier = event.newTier as DriverTier;
-    const prevTier = event.previousTier as DriverTier;
-    const newEn = TIER_LABEL_EN[newTier] ?? event.newTier;
-    const newAr = TIER_LABEL_AR[newTier] ?? event.newTier;
-    const isPromotion = compareTiers(newTier, prevTier) > 0;
     const scoreText =
       event.performancePercentage != null
         ? `${Number(event.performancePercentage.toFixed(2))}%`
         : null;
     const periodSuffix = event.periodKey ? ` (${event.periodKey})` : '';
+    const reasonSuffixEn = event.overrideReason
+      ? ` Reason: ${event.overrideReason}`
+      : '';
+    const reasonSuffixAr = event.overrideReason
+      ? ` السبب: ${event.overrideReason}`
+      : '';
 
     let title: string;
     let titleAr: string;
     let body: string;
     let bodyAr: string;
 
-    if (event.changeReason === DriverRankChangeReason.INACTIVE_DRIVER) {
-      title = `Weekly Rank Updated: ${newEn}`;
-      titleAr = `تحديث المستوى الأسبوعي: ${newAr}`;
-      body = `You had no qualifying activity last week${periodSuffix}, so your badge has been set to ${newEn}.`;
-      bodyAr = `لم يكن لديك نشاط مؤهل الأسبوع الماضي${periodSuffix}، لذلك تم تعيين مستواك إلى ${newAr}.`;
+    if (newTier === DriverTier.BRONZE) {
+      title = "Alert: You're Now in the Bronze Tier";
+      titleAr = 'تنبيه: أنت الآن في المستوى البرونزي';
+      if (event.changeReason === DriverRankChangeReason.ADMIN_OVERRIDE) {
+        body = `Be careful — an administrator moved your badge to the Bronze tier.${reasonSuffixEn} Stay consistent with your orders and shifts to move back up.`;
+        bodyAr = `انتبه — قام المشرف بتعيين مستواك إلى البرونزي.${reasonSuffixAr} التزم بأدائك ومواعيد وردياتك للارتقاء مجدداً.`;
+      } else {
+        body = scoreText
+          ? `Be careful — your weekly score was ${scoreText}${periodSuffix}, placing you in the Bronze tier. Improve your acceptance, completion, and shift punctuality to climb back to Silver or Gold.`
+          : 'Be careful — your badge is now Bronze. Improve your acceptance, completion, and shift punctuality to climb back to Silver or Gold.';
+        bodyAr = scoreText
+          ? `انتبه — نسبة أدائك الأسبوعية ${scoreText}${periodSuffix} مما وضعك في المستوى البرونزي. حافظ على قبول الطلبات وإتمامها والالتزام بمواعيد الورديات للعودة إلى الفضي أو الذهبي.`
+          : 'انتبه — أصبحت الآن في المستوى البرونزي. حسّن نسبة القبول والإتمام والالتزام بمواعيد الورديات للارتقاء مجدداً إلى الفضي أو الذهبي.';
+      }
+    } else if (newTier === DriverTier.GOLD) {
+      title = 'Congratulations! You Reached the Gold Tier';
+      titleAr = 'مبروك! وصلت إلى المستوى الذهبي';
+      if (event.changeReason === DriverRankChangeReason.ADMIN_OVERRIDE) {
+        body = `Congratulations! An administrator upgraded your badge to the Gold tier.${reasonSuffixEn} Enjoy your Gold tier perks and keep up the great work!`;
+        bodyAr = `مبروك! قام المشرف بترقية مستواك إلى المستوى الذهبي.${reasonSuffixAr} استمتع بمزايا المستوى الذهبي وواصل هذا التميز!`;
+      } else {
+        body = scoreText
+          ? `Outstanding performance! Your weekly score was ${scoreText}${periodSuffix}. You've earned the Gold badge — enjoy your Gold tier rewards and keep up the great work!`
+          : "Outstanding performance! You've earned the Gold badge — enjoy your Gold tier rewards and keep up the great work!";
+        bodyAr = scoreText
+          ? `أداء رائع ومميز! حققت نسبة أداء أسبوعية ${scoreText}${periodSuffix}. حصلت على الشارة الذهبية — استمتع بمكافآت المستوى الذهبي وواصل هذا التميز!`
+          : 'أداء رائع ومميز! حصلت على الشارة الذهبية — استمتع بمكافآت المستوى الذهبي وواصل هذا التميز!';
+      }
+    } else if (event.changeReason === DriverRankChangeReason.INACTIVE_DRIVER) {
+      title = 'Weekly Badge: Silver Tier';
+      titleAr = 'تحديث المستوى الأسبوعي: الفضي';
+      body = `You had no qualifying activity last week${periodSuffix}, so your badge is set to Silver. Stay active and keep working hard to reach the Gold tier!`;
+      bodyAr = `لم يكن لديك نشاط مؤهل الأسبوع الماضي${periodSuffix}، لذلك تم تعيين مستواك إلى الفضي. واصل العمل والالتزام للوصول إلى المستوى الذهبي!`;
     } else if (event.changeReason === DriverRankChangeReason.ADMIN_OVERRIDE) {
-      title = `Driver Badge Updated: ${newEn}`;
-      titleAr = `تم تحديث مستواك: ${newAr}`;
-      const reasonSuffixEn = event.overrideReason
-        ? ` Reason: ${event.overrideReason}`
-        : '';
-      const reasonSuffixAr = event.overrideReason
-        ? ` السبب: ${event.overrideReason}`
-        : '';
-      body = `An administrator updated your badge to ${newEn}.${reasonSuffixEn}`;
-      bodyAr = `قام المشرف بتحديث مستواك إلى ${newAr}.${reasonSuffixAr}`;
-    } else if (isPromotion) {
-      title = `Congratulations! Promoted to ${newEn}`;
-      titleAr = `مبروك! تمت ترقيتك إلى المستوى ${newAr}`;
-      body = scoreText
-        ? `Your weekly performance score was ${scoreText}${periodSuffix}. Your badge is now ${newEn}.`
-        : `Your badge has been promoted to ${newEn}.`;
-      bodyAr = scoreText
-        ? `نسبة أدائك الأسبوعية ${scoreText}${periodSuffix}. أصبح مستواك الآن ${newAr}.`
-        : `تمت ترقية مستواك إلى ${newAr}.`;
+      title = "Good Job! You're Now in the Silver Tier";
+      titleAr = 'أحسنت! أنت الآن في المستوى الفضي';
+      body = `An administrator updated your badge to the Silver tier.${reasonSuffixEn} Keep working hard to reach the Gold tier!`;
+      bodyAr = `قام المشرف بتحديث مستواك إلى الفضي.${reasonSuffixAr} واصل العمل الجاد للوصول إلى المستوى الذهبي!`;
     } else {
-      title = `Weekly Rank Updated: ${newEn}`;
-      titleAr = `تحديث المستوى الأسبوعي: ${newAr}`;
+      title = "Good Job! You're Now in the Silver Tier";
+      titleAr = 'أحسنت! أنت الآن في المستوى الفضي';
       body = scoreText
-        ? `Your weekly performance score was ${scoreText}${periodSuffix}. Your badge is now ${newEn}.`
-        : `Your badge has been updated to ${newEn}.`;
+        ? `Good work — you're in the Silver tier with a ${scoreText} weekly score${periodSuffix}! Keep working hard and stay consistent to reach the Gold tier.`
+        : "Good work — you're now in the Silver tier! Keep working hard and stay consistent to reach the Gold tier.";
       bodyAr = scoreText
-        ? `نسبة أدائك الأسبوعية ${scoreText}${periodSuffix}. أصبح مستواك الآن ${newAr}.`
-        : `تم تحديث مستواك إلى ${newAr}.`;
+        ? `أداء جيد — أنت الآن في المستوى الفضي بنسبة أداء أسبوعية ${scoreText}${periodSuffix}! واصل العمل الجاد والالتزام للوصول إلى المستوى الذهبي.`
+        : 'أداء جيد — أنت الآن في المستوى الفضي! واصل العمل الجاد والالتزام للوصول إلى المستوى الذهبي.';
     }
 
     await this.socketService

@@ -692,6 +692,24 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerPr
     final bonusPaidByCustomer = order['driverBonusPaidByCustomer'] == true;
     final deliveryFee = _parseDouble(rawDeliveryFee) +
         (bonusPaidByCustomer ? driverBonusFee : 0.0);
+    final financialsMap =
+        order['financials'] is Map ? order['financials'] as Map : null;
+    final mvDeliveryDiscountPercent = _parseDouble(
+      order['multiVendorDeliveryDiscountPercent'] ??
+          financialsMap?['multiVendorDeliveryDiscountPercent'],
+    );
+    final mvDeliveryDiscountAmount = _parseDouble(
+      order['multiVendorDeliveryDiscountAmount'] ??
+          financialsMap?['multiVendorDeliveryDiscountAmount'],
+    );
+    final displayedDeliveryFee =
+        mvDeliveryDiscountPercent > 0 && mvDeliveryDiscountAmount > 0
+            ? deliveryFee + mvDeliveryDiscountAmount
+            : deliveryFee;
+    final mvPctText = mvDeliveryDiscountPercent ==
+            mvDeliveryDiscountPercent.roundToDouble()
+        ? mvDeliveryDiscountPercent.round().toString()
+        : mvDeliveryDiscountPercent.toStringAsFixed(1);
     
     final rawServiceFee = order['serviceFee'];
     final serviceFee = _parseDouble(rawServiceFee);
@@ -1242,22 +1260,54 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerPr
                         child: Text(
                           rawDeliveryFee == null 
                               ? (s.isArabic ? 'تحدد بعد قبول الكابتن' : 'Determined after driver match')
-                              : (deliveryFee == 0
+                              : (displayedDeliveryFee == 0
                                   ? (s.isArabic ? 'مجاني' : 'Free')
-                                  : '${deliveryFee.toStringAsFixed(2)} ${s.egp}'),
+                                  : '${displayedDeliveryFee.toStringAsFixed(2)} ${s.egp}'),
                           textAlign: TextAlign.end,
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
                             color: rawDeliveryFee == null 
                                 ? AppColors.primary 
-                                : (deliveryFee == 0 ? AppColors.success : (isDark ? Colors.white70 : Colors.black87)),
+                                : (displayedDeliveryFee == 0 ? AppColors.success : (isDark ? Colors.white70 : Colors.black87)),
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),
                     ],
                   ),
+                  if (rawDeliveryFee != null && mvDeliveryDiscountPercent > 0) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            s.isArabic
+                                ? 'خصم توصيل المتاجر المتعددة ($mvPctText٪)'
+                                : 'Multi-Vendor Delivery Discount ($mvPctText%)',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.success,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          mvDeliveryDiscountAmount > 0
+                              ? '-${mvDeliveryDiscountAmount.toStringAsFixed(2)} ${s.egp}'
+                              : (s.isArabic ? 'مُطبّق' : 'Applied'),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.success,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
                 if (serviceFee > 0) ...[
                   const SizedBox(height: 6),
