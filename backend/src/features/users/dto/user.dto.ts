@@ -15,6 +15,7 @@ import {
 import { Type, Transform } from 'class-transformer'; // Added Transform here
 import { Language, Permission, Role } from '@prisma/client';
 import { ApiProperty } from '@nestjs/swagger';
+import { ValidationErrors } from '../../../common/constants/response.constants';
 
 // ─── Self-service DTOs ────────────────────────────────────────────────────────
 
@@ -86,6 +87,7 @@ export class ChangePasswordDto {
   @ApiProperty({ example: 'newpassword123' })
   @IsString()
   @IsNotEmpty()
+  @MinLength(6, { message: ValidationErrors.PASSWORD_WEAK })
   @MaxLength(100)
   newPassword!: string;
 }

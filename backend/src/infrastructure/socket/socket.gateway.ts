@@ -74,6 +74,7 @@ export class SocketGateway
       const payload = this.jwtService.verify(token);
 
       if (!payload?.sub) return next(new Error('Unauthorized'));
+      if (payload.verified === false) return next(new Error('Unauthorized'));
 
       try {
         // Fast sub-millisecond check in Redis for banned users or revoked sessions

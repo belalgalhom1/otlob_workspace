@@ -46,7 +46,7 @@ import { Role, VendorMemberRole, Prisma, DriverStatus } from '@prisma/client';
 import type { JwtAccessPayload } from 'src/common/interfaces/jwt-payload.interface';
 import { DriverManagersService } from '../drivers/driver-managers.service';
 import { isValidRegisteredVehicleType } from '../../common/orders/vehicle-eligibility.helper';
-import { createUserRevocationMarker } from '../../common/utils/token-revocation.util';
+import { SessionRevocationService } from '../auth/session-revocation.service';
 
 const EMAIL_CHANGE_PENDING_KEY_PREFIX = 'email_change:pending:';
 
@@ -75,33 +75,23 @@ const USER_SELECT = {
 @Injectable()
 export class UsersService {
   private readonly logger = new Logger(UsersService.name);
+  private readonly sessionRevocation: SessionRevocationService;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly redis: RedisService,
-    private readonly socketService: SocketService,
+    socketService: SocketService,
     private readonly driverManagersService: DriverManagersService,
-    @Optional() private readonly config?: ConfigService,
+    @Optional() config?: ConfigService,
     @Optional() private readonly otpService?: OtpService,
     @Optional() private readonly eventEmitter?: EventEmitter2,
     @Optional() private readonly platformSettings?: PlatformSettingsService,
-  ) {}
-
-  private getAccessExpirySeconds(): number {
-    const expiry = this.config?.get<string>('JWT_ACCESS_EXPIRATION') ?? '5m';
-    const unit = expiry.slice(-1);
-    const value = parseInt(expiry.slice(0, -1), 10);
-    const secondsPerUnit: Record<string, number> = {
-      s: 1,
-      m: 60,
-      h: 3600,
-      d: 86400,
-    };
-    const total = Number.isFinite(value)
-      ? value * (secondsPerUnit[unit] ?? 60)
-      : 300;
-    return Math.max(300, total);
+    @Optional() sessionRevocation?: SessionRevocationService,
+  ) {
+    this.sessionRevocation =
+      sessionRevocation ??
+      new SessionRevocationService(prisma, redis, socketService, config);
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -327,7 +317,7 @@ export class UsersService {
             : typeof actor.iat === 'number' && Number.isFinite(actor.iat)
               ? actor.iat * 1000
               : 0;
-        if (issuedAtMs > 0 && Date.now() - issuedAtMs > 15 * 60 * 1000) {
+        if (issuedAtMs <= 0 || Date.now() - issuedAtMs > 15 * 60 * 1000) {
           throw new UnauthorizedException(AuthErrors.SESSION_EXPIRED);
         }
       }
@@ -341,25 +331,28 @@ export class UsersService {
       throw new ConflictException(UserErrors.EMAIL_ALREADY_EXISTS);
     }
 
-    if (previousPendingEmail && this.otpService) {
-      await this.otpService.deleteOtp(
-        `${userId}:${previousPendingEmail}`,
-        'EMAIL_CHANGE',
-      );
-    }
-
     const settings = this.platformSettings
       ? await this.platformSettings.getSettings()
       : null;
     const expirySeconds = settings?.otpExpirySeconds ?? 900;
 
     const otpIdentifier = `${userId}:${normalizedNewEmail}`;
-    await this.otpService?.deleteOtp(otpIdentifier, 'EMAIL_CHANGE');
     const code = this.otpService
       ? await this.otpService.generateOtp(otpIdentifier, 'EMAIL_CHANGE')
       : '';
 
     await this.redis.set(pendingKey, normalizedNewEmail, expirySeconds);
+
+    if (
+      previousPendingEmail &&
+      previousPendingEmail !== normalizedNewEmail &&
+      this.otpService
+    ) {
+      await this.otpService.deleteOtp(
+        `${userId}:${previousPendingEmail}`,
+        'EMAIL_CHANGE',
+      );
+    }
 
     if (this.eventEmitter && code) {
       this.eventEmitter.emit(
@@ -473,13 +466,7 @@ export class UsersService {
 
     await this.redis.del(pendingKey);
 
-    const accessTtl = this.getAccessExpirySeconds();
-    for (const sid of result.revokedSessionIds) {
-      await this.redis.set(`revoked:session:${sid}`, '1', accessTtl);
-      if (typeof this.socketService?.disconnectSession === 'function') {
-        await this.socketService.disconnectSession(sid);
-      }
-    }
+    await this.sessionRevocation.revokeSessions(result.revokedSessionIds);
 
     if (
       result.previousEmail &&
@@ -543,11 +530,9 @@ export class UsersService {
       }),
     ]);
 
-    const accessTtl = this.getAccessExpirySeconds();
-    for (const s of otherSessions) {
-      await this.redis.set(`revoked:session:${s.id}`, '1', accessTtl);
-      await this.socketService.disconnectSession(s.id);
-    }
+    await this.sessionRevocation.revokeSessions(
+      otherSessions.map((s) => s.id),
+    );
 
     return { message: CommonSuccess.OPERATION_SUCCESS };
   }
@@ -631,18 +616,21 @@ export class UsersService {
       await tx.session.deleteMany({ where: { userId } });
       await tx.device.deleteMany({ where: { userId } });
       await tx.account.deleteMany({ where: { userId } });
+      if (tx.driver) {
+        await tx.driver.updateMany({
+          where: { userId },
+          data: { status: DriverStatus.SUSPENDED, deletedAt: new Date() },
+        });
+      }
       await tx.user.update({
         where: { id: userId },
         data: { deletedAt: new Date(), email: null, phone: null },
       });
     });
 
-    await this.redis.set(
-      `revoked:user:${userId}`,
-      createUserRevocationMarker(),
-      this.getAccessExpirySeconds(),
-    );
-    await this.socketService.disconnectUser(userId);
+    await this.sessionRevocation.invalidateUserRedisAndSockets(userId, {
+      banReason: 'Account deleted',
+    });
 
     return { message: CommonSuccess.OPERATION_SUCCESS };
   }
@@ -857,7 +845,10 @@ export class UsersService {
       dto.role !== undefined ||
       dto.permissions !== undefined ||
       dto.vendorId !== undefined ||
-      dto.vendorRole !== undefined;
+      dto.vendorRole !== undefined ||
+      dto.isEmailVerified === false ||
+      dto.email !== undefined ||
+      dto.phone !== undefined;
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const normalizedEmail =
@@ -969,12 +960,7 @@ export class UsersService {
     });
 
     if (shouldRevokeSessions) {
-      await this.redis.set(
-        `revoked:user:${userId}`,
-        createUserRevocationMarker(),
-        this.getAccessExpirySeconds(),
-      );
-      await this.socketService.disconnectUser(userId);
+      await this.sessionRevocation.invalidateUserRedisAndSockets(userId);
     }
 
     this.logger.log(`Admin updated user ${userId}`);
@@ -1007,17 +993,9 @@ export class UsersService {
     });
 
     // Invalidate immediately in Redis and disconnect active WebSockets
-    await this.redis.set(
-      `banned:user:${userId}`,
-      dto.reason ?? '1',
-      30 * 24 * 3600,
-    );
-    await this.redis.set(
-      `revoked:user:${userId}`,
-      createUserRevocationMarker(),
-      this.getAccessExpirySeconds(),
-    );
-    await this.socketService.disconnectUser(userId);
+    await this.sessionRevocation.invalidateUserRedisAndSockets(userId, {
+      banReason: dto.reason ?? '1',
+    });
 
     this.logger.log(
       `Admin banned user ${userId}: ${dto.reason ?? 'no reason'}`,
@@ -1043,7 +1021,7 @@ export class UsersService {
     });
 
     // Remove from Redis blacklist
-    await this.redis.del(`banned:user:${userId}`, `revoked:user:${userId}`);
+    await this.sessionRevocation.clearUserBanAndRevocation(userId);
 
     this.logger.log(`Admin unbanned user ${userId}`);
     return updated;
@@ -1080,16 +1058,7 @@ export class UsersService {
       throw new ForbiddenException(UserErrors.CANNOT_MODIFY_SUPER_ADMIN);
     }
 
-    const { count } = await this.prisma.session.deleteMany({
-      where: { userId },
-    });
-
-    await this.redis.set(
-      `revoked:user:${userId}`,
-      createUserRevocationMarker(),
-      this.getAccessExpirySeconds(),
-    );
-    await this.socketService.disconnectUser(userId);
+    const count = await this.sessionRevocation.revokeUserSessions(userId);
 
     this.logger.log(`Admin revoked ${count} sessions for user ${userId}`);
     return { revoked: count, message: CommonSuccess.OPERATION_SUCCESS };
@@ -1136,17 +1105,9 @@ export class UsersService {
       });
     });
 
-    await this.redis.set(
-      `banned:user:${userId}`,
-      'Account deleted',
-      30 * 24 * 3600,
-    );
-    await this.redis.set(
-      `revoked:user:${userId}`,
-      createUserRevocationMarker(),
-      this.getAccessExpirySeconds(),
-    );
-    await this.socketService.disconnectUser(userId);
+    await this.sessionRevocation.invalidateUserRedisAndSockets(userId, {
+      banReason: 'Account deleted',
+    });
 
     this.logger.log(`Admin soft-deleted user ${userId}`);
     return { message: CommonSuccess.RESOURCE_DELETED };

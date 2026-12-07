@@ -87,7 +87,7 @@ describe('Backend Security Audit Remediations (VULN-01 through VULN-16)', () => 
 
       const stored = store.get('otp:password_reset:alice@example.com');
       expect(stored).toBeDefined();
-      expect(stored).toMatch(/^sha256:[a-f0-9]{64}$/);
+      expect(stored).toMatch(/^(?:sha256|hmac256):[a-f0-9]{64}$/);
       expect(stored).not.toContain(code);
 
       // Case-insensitive validation succeeds

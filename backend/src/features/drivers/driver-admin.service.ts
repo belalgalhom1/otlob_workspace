@@ -6,6 +6,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   DriverRankChangeReason,
@@ -22,6 +23,9 @@ import {
 import { EVENTS } from 'src/common/events/event-names';
 import type { JwtAccessPayload } from 'src/common/interfaces/jwt-payload.interface';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { RedisService } from '../../infrastructure/redis/redis.service';
+import { SocketService } from '../../infrastructure/socket/socket.service';
+import { SessionRevocationService } from '../auth/session-revocation.service';
 import { ensureDriverManagerRecord } from '../../common/drivers/driver-manager-auth.helper';
 import { createScheduledDriverShift } from '../../common/drivers/driver-shift.helper';
 import { DriverTrackingService } from '../location/driver-tracking.service';
@@ -40,6 +44,7 @@ import { DriverRankingRepository } from './ranking/driver-ranking.repository';
 @Injectable()
 export class DriverAdminService {
   private readonly logger = new Logger(DriverAdminService.name);
+  private readonly revocation: SessionRevocationService;
 
   constructor(
     private readonly driversRepository: DriversRepository,
@@ -50,7 +55,23 @@ export class DriverAdminService {
     private readonly eventEmitter: EventEmitter2,
     @Optional()
     private readonly driverRankingRepository?: DriverRankingRepository,
-  ) {}
+    @Optional()
+    redis?: RedisService,
+    @Optional()
+    socketService?: SocketService,
+    @Optional()
+    config?: ConfigService,
+    @Optional()
+    sessionRevocation?: SessionRevocationService,
+  ) {
+    this.revocation =
+      sessionRevocation ??
+      new SessionRevocationService(prisma, redis, socketService, config);
+  }
+
+  private revokeDriverAuthSessions(userId: string): Promise<number> {
+    return this.revocation.revokeUserSessions(userId);
+  }
 
   async adminCreateDriver(
     userId: string,
@@ -242,6 +263,10 @@ export class DriverAdminService {
       ) {
         await this.driverTracking.removeDriverLocation(driverId);
       }
+    }
+
+    if (dto.isApproved === false) {
+      await this.revokeDriverAuthSessions(driver.userId);
     }
 
     if (dto.status !== undefined && dto.status !== driver.status) {

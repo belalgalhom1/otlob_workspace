@@ -193,5 +193,39 @@ void main() {
         expect(storage.values['access_token'], 'new-access-token');
       },
     );
+
+    test(
+      'skips Authorization header and 401 refresh for vendor-member activation guest endpoints',
+      () async {
+        storage.values['access_token'] = 'existing-access-token';
+        storage.values['refresh_token'] = 'existing-refresh-token';
+        final seenAuthHeaders = <String?>[];
+
+        dio.httpClientAdapter = _StubAdapter((options) async {
+          seenAuthHeaders.add(options.headers['Authorization']?.toString());
+          return ResponseBody.fromString(
+            '{"message":"common.error.unauthorized"}',
+            401,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
+        });
+
+        await expectLater(
+          () => dio.post('/auth/vendor-member/activate/request', data: {'email': 'staff@store.com'}),
+          throwsA(isA<DioException>()),
+        );
+        await expectLater(
+          () => dio.post('/auth/vendor-member/activate/complete', data: {'email': 'staff@store.com', 'code': '123456'}),
+          throwsA(isA<DioException>()),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(seenAuthHeaders, [null, null]);
+        expect(unauthEvents, isEmpty);
+        expect(storage.values['access_token'], 'existing-access-token');
+      },
+    );
   });
 }

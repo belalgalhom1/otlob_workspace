@@ -79,10 +79,7 @@ describe('AuthService (invited vendor member activation)', () => {
 
     await service.requestVendorMemberActivation({ email: 'Staff@Store.com' });
 
-    expect(otpService.deleteOtp).toHaveBeenCalledWith(
-      'staff@store.com',
-      'VERIFICATION',
-    );
+    expect(otpService.deleteOtp).not.toHaveBeenCalled();
     expect(otpService.generateOtp).toHaveBeenCalledWith(
       'staff@store.com',
       'VERIFICATION',

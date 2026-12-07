@@ -144,7 +144,7 @@ describe('User token revocation & immediate re-login', () => {
         password: 'secret123',
         app: 'driver',
       });
-      expect(loginResult.user.driver.status).toBe('OFFLINE');
+      expect(loginResult.user.driver?.status).toBe('OFFLINE');
 
       const newTokenPayload = signedPayloads[0];
       expect(newTokenPayload.iatMs).toBeDefined();
@@ -214,6 +214,20 @@ describe('User token revocation & immediate re-login', () => {
       const newNext = jest.fn();
       await (gateway as any).authenticateSocket(makeSocket('new-jwt'), newNext);
       expect(newNext).toHaveBeenCalledWith();
+
+      jwtService.verify.mockReturnValueOnce({
+        sub: 'user-drv-1',
+        sid: 's-unverified',
+        role: Role.CUSTOMER,
+        verified: false,
+        iatMs: revokedAt + 10,
+      });
+      const unverifiedNext = jest.fn();
+      await (gateway as any).authenticateSocket(
+        makeSocket('unverified-jwt'),
+        unverifiedNext,
+      );
+      expect(unverifiedNext).toHaveBeenCalledWith(expect.any(Error));
     });
   });
 });

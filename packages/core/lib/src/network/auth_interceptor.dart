@@ -27,7 +27,8 @@ class AuthInterceptor extends Interceptor {
         path == '/auth/register' ||
         path == '/auth/social' ||
         path.startsWith('/auth/verify/') ||
-        path.startsWith('/auth/password/')) {
+        path.startsWith('/auth/password/') ||
+        path.startsWith('/auth/vendor-member/activate/')) {
       return true;
     }
     return false;

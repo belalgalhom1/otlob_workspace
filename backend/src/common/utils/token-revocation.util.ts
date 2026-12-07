@@ -62,3 +62,41 @@ export function computeFreshTokenIssuedAtMs(
     iatMs: nowMs <= revokedAtMs ? revokedAtMs + 1 : nowMs,
   };
 }
+
+const DURATION_UNITS_MS: Record<string, number> = {
+  s: 1000,
+  m: 60 * 1000,
+  h: 60 * 60 * 1000,
+  d: 24 * 60 * 60 * 1000,
+  w: 7 * 24 * 60 * 60 * 1000,
+};
+
+/**
+ * Parses compact JWT duration strings like `'15m'`, `'7d'`, `'300s'`, `'2h'`
+ * safely without NaN or unintended unit fallbacks.
+ */
+export function parseDurationMs(
+  raw: string | undefined | null,
+  fallbackMs: number,
+): number {
+  if (typeof raw !== 'string') return fallbackMs;
+  const match = /^\s*(\d+)\s*([smhdw])?\s*$/i.exec(raw);
+  if (!match) return fallbackMs;
+  const amount = Number.parseInt(match[1], 10);
+  if (!Number.isFinite(amount) || amount <= 0) return fallbackMs;
+  const unit = (match[2] ?? 'd').toLowerCase();
+  const multiplier = DURATION_UNITS_MS[unit];
+  return multiplier ? amount * multiplier : fallbackMs;
+}
+
+/**
+ * Resolves the Redis revocation key TTL in seconds from `JWT_ACCESS_EXPIRATION`,
+ * clamped to at least 300 seconds so short tokens still cover clock skew.
+ */
+export function resolveAccessExpirySeconds(
+  rawAccessExpiration?: string | null,
+  minSeconds = 300,
+): number {
+  const ms = parseDurationMs(rawAccessExpiration, minSeconds * 1000);
+  return Math.max(minSeconds, Math.ceil(ms / 1000));
+}

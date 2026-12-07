@@ -110,7 +110,9 @@ describe('Backend Hardening Bugfix Regressions', () => {
         redis as any,
         {} as any,
       );
-      jest.spyOn(auth as any, 'verifyGoogleToken').mockResolvedValue({
+      jest
+        .spyOn((auth as any).socialAuth, 'verifyGoogleToken')
+        .mockResolvedValue({
         sub: 'google-sub-1',
         email: 'Victim@Example.com',
         name: 'Victim',
