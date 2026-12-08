@@ -104,10 +104,12 @@ export class DriverListener {
           body: string;
           bodyAr: string;
           type: NotificationType;
+          dedupeKey?: string;
           data: Record<string, any>;
         }
       | undefined;
 
+    const bucket = Math.floor(Date.now() / 10_000);
     if (
       event.reason === 'UNPAID_COMMISSION' &&
       event.newStatus === DriverStatus.SUSPENDED
@@ -120,7 +122,8 @@ export class DriverListener {
         bodyAr:
           'تم تعليق حسابك بسبب العمولات غير المدفوعة. يرجى تسوية محفظتك لاستقبال الطلبات مرة أخرى.',
         type: NotificationType.SYSTEM,
-        data: { reason: 'UNPAID_COMMISSION' },
+        dedupeKey: `driver_status:${event.driverId}:SUSPENDED:UNPAID_COMMISSION:${bucket}`,
+        data: { kind: 'driver_status', reason: 'UNPAID_COMMISSION' },
       };
     } else if (event.reason === 'SETTLEMENT_REQUIRED') {
       dto = {
@@ -131,7 +134,8 @@ export class DriverListener {
         bodyAr:
           'وصلت إلى حد التسوية. يرجى تحويل المبلغ المستحق إلى محفظة المنصة لاستمرار استقبال طلبات جديدة.',
         type: NotificationType.SYSTEM,
-        data: { reason: 'SETTLEMENT_REQUIRED' },
+        dedupeKey: `driver_status:${event.driverId}:SETTLEMENT_REQUIRED:${bucket}`,
+        data: { kind: 'driver_status', reason: 'SETTLEMENT_REQUIRED' },
       };
     } else if (event.reason === 'UNPAID_COMMISSION_SETTLED') {
       // WalletListener.handleTopUpReviewed already sends the unified
@@ -206,6 +210,7 @@ export class DriverListener {
       body: text.body,
       bodyAr: text.bodyAr,
       type: NotificationType.SYSTEM,
+      dedupeKey: `driver_break:${event.breakId}:${event.action}`,
       data: {
         kind: 'break',
         action: event.action,
@@ -312,6 +317,10 @@ export class DriverListener {
       );
 
     try {
+      const rankDedupeSuffix =
+        event.changeReason === DriverRankChangeReason.ADMIN_OVERRIDE
+          ? `override_${Math.floor(Date.now() / 10_000)}`
+          : (event.periodKey ?? 'weekly');
       await this.eventsQueue.add(EVENT_JOBS.NOTIFY, {
         dto: {
           userId: event.driverUserId,
@@ -320,6 +329,7 @@ export class DriverListener {
           body,
           bodyAr,
           type: NotificationType.SYSTEM,
+          dedupeKey: `driver_rank:${event.driverId}:${newTier}:${rankDedupeSuffix}`,
           data: {
             kind: 'driver_rank_updated',
             driverId: event.driverId,
@@ -351,31 +361,34 @@ export class DriverListener {
         select: { id: true },
       });
 
-      await Promise.all(
-        admins.map((admin) =>
-          this.eventsQueue
-            .add(EVENT_JOBS.NOTIFY, {
-              dto: {
-                userId: admin.id,
-                title: 'Weekly Driver Ranking Failed',
-                titleAr: 'فشل تقييم مستويات السائقين الأسبوعي',
-                body: `Evaluation run for week ${event.periodKey} failed: ${event.errorMessage}. Open Driver Ranking to retry.`,
-                bodyAr: `فشل تشغيل تقييم الأسبوع ${event.periodKey}: ${event.errorMessage}. افتح تصنيف السائقين لإعادة المحاولة.`,
-                type: NotificationType.SYSTEM,
-                data: {
-                  kind: 'driver_rank_evaluation_failed',
-                  runId: event.runId,
-                  periodKey: event.periodKey,
-                },
-              },
-            })
-            .catch((err: unknown) =>
-              this.logger.error(
-                `Failed to enqueue ranking failure notification for admin ${admin.id}: ${err instanceof Error ? err.message : String(err)}`,
-              ),
-            ),
-        ),
-      );
+      if (admins.length === 0) return;
+
+      const dtos = admins.map((admin) => ({
+        userId: admin.id,
+        title: 'Weekly Driver Ranking Failed',
+        titleAr: 'فشل تقييم مستويات السائقين الأسبوعي',
+        body: `Evaluation run for week ${event.periodKey} failed: ${event.errorMessage}. Open Driver Ranking to retry.`,
+        bodyAr: `فشل تشغيل تقييم الأسبوع ${event.periodKey}: ${event.errorMessage}. افتح تصنيف السائقين لإعادة المحاولة.`,
+        type: NotificationType.SYSTEM,
+        dedupeKey: `driver_rank_failed:${event.runId}:${admin.id}`,
+        data: {
+          kind: 'driver_rank_evaluation_failed',
+          runId: event.runId,
+          periodKey: event.periodKey,
+        },
+      }));
+
+      await this.eventsQueue
+        .add(
+          EVENT_JOBS.CHAT_NOTIFICATIONS,
+          { dtos },
+          { jobId: `driver_rank_failed_${event.runId}` },
+        )
+        .catch((err: unknown) =>
+          this.logger.error(
+            `Failed to enqueue ranking failure notification batch (run ${event.runId}): ${err instanceof Error ? err.message : String(err)}`,
+          ),
+        );
     } catch (error: unknown) {
       this.logger.error(
         `Failed to notify admins about driver ranking failure: ${error instanceof Error ? error.message : String(error)}`,

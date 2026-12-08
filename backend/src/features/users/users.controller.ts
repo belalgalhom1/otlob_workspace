@@ -21,6 +21,7 @@ import {
 import {
   UpdateUserDto,
   UpdateNotificationSettingsDto,
+  UserNotificationSettingsResponseDto,
   ChangePasswordDto,
   ChangeEmailDto,
   RequestEmailChangeDto,
@@ -151,14 +152,14 @@ export class UsersController {
     return this.userService.setPassword(actor.sub, dto);
   }
 
-  @ApiStandardResponse()
+  @ApiStandardResponse(UserNotificationSettingsResponseDto)
   @Get('me/notification-settings')
   @ApiOperation({ summary: 'Get my notification settings' })
   getNotificationSettings(@CurrentUser('sub') userId: string) {
     return this.userService.getNotificationSettings(userId);
   }
 
-  @ApiStandardResponse()
+  @ApiStandardResponse(UserNotificationSettingsResponseDto)
   @Patch('me/notification-settings')
   @ApiOperation({ summary: 'Update my notification settings' })
   updateNotificationSettings(

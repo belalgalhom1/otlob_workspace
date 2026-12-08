@@ -36,6 +36,7 @@ export class ShiftListener {
     body?: string | null;
     bodyAr?: string | null;
     type: NotificationType;
+    dedupeKey?: string;
     data?: Record<string, unknown>;
   }) {
     try {
@@ -65,7 +66,12 @@ export class ShiftListener {
       body: `Your shift in ${zoneEn} starts in 30 minutes! Be inside the zone and start it to go online.`,
       bodyAr: `ورديتك في ${zoneAr} تبدأ خلال 30 دقيقة! كن داخل المنطقة وابدأها لتظهر متصلاً.`,
       type: NotificationType.SYSTEM,
-      data: { shiftId: event.shiftId, ...(event.zoneId ? { zoneId: event.zoneId } : {}) },
+      dedupeKey: `shift_reminder:${event.shiftId}:${event.driverUserId}`,
+      data: {
+        shiftId: event.shiftId,
+        type: 'SHIFT_REMINDER',
+        ...(event.zoneId ? { zoneId: event.zoneId } : {}),
+      },
     });
   }
 
@@ -79,6 +85,7 @@ export class ShiftListener {
       bodyAr:
         'فاتتك ورديتك المجدولة دون بدئها. سيؤثر ذلك على تقييم مستواك الأسبوعي.',
       type: NotificationType.SYSTEM,
+      dedupeKey: `shift_missed:${event.shiftId}:${event.driverUserId}`,
       data: { shiftId: event.shiftId, type: 'SHIFT_MISSED' },
     });
   }
@@ -92,7 +99,8 @@ export class ShiftListener {
       body: 'Your pending swap was not accepted. You are required to attend this shift in 30 mins.',
       bodyAr: 'لم يتم قبول طلب التبديل. يرجى الحضور للوردية خلال 30 دقيقة.',
       type: NotificationType.SYSTEM,
-      data: { shiftId: event.shiftId },
+      dedupeKey: `shift_swap_cancelled:${event.shiftId}:${event.driverUserId}`,
+      data: { shiftId: event.shiftId, type: 'SHIFT_SWAP_CANCELLED' },
     });
   }
 
@@ -116,6 +124,7 @@ export class ShiftListener {
         ? `تم إزالة ${count} من الورديات المسندة إليك من قبل الإدارة. افتح التطبيق لعرض جدولك المحدّث.`
         : 'تم إزالة وردية مسندة إليك من قبل الإدارة. افتح التطبيق لعرض جدولك المحدّث.',
       type: NotificationType.SYSTEM,
+      dedupeKey: `shift_removed:${event.shiftId}:${event.driverUserId}:${count}`,
       data: {
         shiftId: event.shiftId,
         type: 'SHIFT_REMOVED',
@@ -133,6 +142,7 @@ export class ShiftListener {
       body: 'A shift has been assigned to you. Open the app to view your schedule.',
       bodyAr: 'تم إسناد وردية جديدة إليك. افتح التطبيق لعرض جدولك.',
       type: NotificationType.SYSTEM,
+      dedupeKey: `shift_assigned:${event.shiftId}:${event.driverUserId}`,
       data: { shiftId: event.shiftId, type: 'SHIFT_ASSIGNED' },
     });
   }
@@ -149,6 +159,7 @@ export class ShiftListener {
       bodyAr:
         'تم توفّر مقعد في وردية كنت تنتظرها وأصبحت لك الآن. افتح التطبيق لعرض جدولك.',
       type: NotificationType.SYSTEM,
+      dedupeKey: `shift_waitlist:${event.shiftPoolId}:${event.driverUserId}`,
       data: { shiftPoolId: event.shiftPoolId, type: 'WAITLIST_PROMOTED' },
     });
   }

@@ -1,8 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
-import { PushJob } from './push.interface';
+import { PushJob, PushSendOptions } from './push.interface';
 import { QUEUES, PUSH_JOBS } from '../queue/queues.constants';
+
+const FCM_MULTICAST_LIMIT = 500;
 
 @Injectable()
 export class PushService {
@@ -15,68 +17,79 @@ export class PushService {
     title: string,
     body: string,
     data?: Record<string, string>,
+    options?: PushSendOptions,
   ) {
-    if (!tokens || tokens.length === 0) return;
+    const uniqueTokens = Array.from(
+      new Set(
+        (tokens ?? [])
+          .map((t) => t?.trim())
+          .filter((t): t is string => Boolean(t)),
+      ),
+    );
+    if (uniqueTokens.length === 0) return;
 
-    await this.addToQueue(PUSH_JOBS.SEND_TO_DEVICES, {
-      action: 'SEND',
-      tokens,
-      title,
-      body,
-      data,
-    });
+    const optionFields: PushSendOptions = options
+      ? {
+          ...(options.ttlSeconds ? { ttlSeconds: options.ttlSeconds } : {}),
+          ...(options.collapseKey ? { collapseKey: options.collapseKey } : {}),
+          ...(options.tag ? { tag: options.tag } : {}),
+          ...(options.channelId ? { channelId: options.channelId } : {}),
+        }
+      : {};
+
+    if (uniqueTokens.length <= FCM_MULTICAST_LIMIT) {
+      await this.addToQueue(PUSH_JOBS.SEND_TO_DEVICES, {
+        action: 'SEND',
+        tokens: uniqueTokens,
+        title,
+        body,
+        data,
+        ...optionFields,
+      });
+      return;
+    }
+
+    const jobs: Array<{ name: string; data: PushJob }> = [];
+    for (let i = 0; i < uniqueTokens.length; i += FCM_MULTICAST_LIMIT) {
+      jobs.push({
+        name: PUSH_JOBS.SEND_TO_DEVICES,
+        data: {
+          action: 'SEND',
+          tokens: uniqueTokens.slice(i, i + FCM_MULTICAST_LIMIT),
+          title,
+          body,
+          data,
+          ...optionFields,
+        },
+      });
+    }
+
+    try {
+      await this.pushQueue.addBulk(jobs);
+      this.logger.log(
+        `🚀 Queued ${jobs.length} [${PUSH_JOBS.SEND_TO_DEVICES}] chunk job(s) (${uniqueTokens.length} token(s)).`,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to bulk queue [${PUSH_JOBS.SEND_TO_DEVICES}]: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      throw error;
+    }
   }
 
-  async sendToTopic(
-    topic: string,
-    title: string,
-    body: string,
-    data?: Record<string, string>,
-  ) {
-    await this.addToQueue(PUSH_JOBS.SEND_TO_TOPIC, {
-      action: 'SEND',
-      topic,
-      title,
-      body,
-      data,
-    });
-  }
-
-  async subscribeToTopic(tokens: string[], topic: string) {
-    if (!tokens || tokens.length === 0) return;
-
-    await this.addToQueue(PUSH_JOBS.SUBSCRIBE_TO_TOPIC, {
-      action: 'SUBSCRIBE',
-      tokens,
-      topic,
-    });
-  }
-
-  async unsubscribeFromTopic(tokens: string[], topic: string) {
-    if (!tokens || tokens.length === 0) return;
-
-    await this.addToQueue(PUSH_JOBS.UNSUBSCRIBE_FROM_TOPIC, {
-      action: 'UNSUBSCRIBE',
-      tokens,
-      topic,
-    });
-  }
-
-  private async addToQueue(
-    jobName: string,
-    payload: PushJob,
-  ): Promise<boolean> {
+  private async addToQueue(jobName: string, payload: PushJob): Promise<void> {
     try {
       await this.pushQueue.add(jobName, payload);
       this.logger.log(`🚀 Queued [${jobName}] job.`);
-      return true;
     } catch (error) {
-      if (error instanceof Error) {
-        this.logger.error(`Failed to queue [${jobName}]: ${error.message}`);
-      } else {
-        this.logger.error(`Failed to queue [${jobName}]: ${String(error)}`);
-      }
-      return false;
+      this.logger.error(
+        `Failed to queue [${jobName}]: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      throw error;
     }
   }
 }

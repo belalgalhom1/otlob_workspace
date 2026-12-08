@@ -14,6 +14,7 @@ import {
   OrderDispatchSentEvent,
   OrderStatusChangedEvent,
 } from '../../common/events';
+import { DispatchAnnouncementDto } from '../notifications/dto/dispatch-announcement.dto';
 import {
   EVENT_JOBS,
   QUEUES,
@@ -90,7 +91,9 @@ export class EventsProcessor extends WorkerHost {
     } finally {
       if (lockKey && lockToken) {
         if (typeof this.redis.delIfValue === 'function') {
-          await this.redis.delIfValue(lockKey, lockToken).catch(() => undefined);
+          await this.redis
+            .delIfValue(lockKey, lockToken)
+            .catch(() => undefined);
         } else {
           await this.redis
             .getClient()
@@ -149,7 +152,9 @@ export class EventsProcessor extends WorkerHost {
           ]),
         );
         if (ids.length === 0) return { skipped: true };
-        const parsedBefore = data.orderedAt ? new Date(data.orderedAt) : undefined;
+        const parsedBefore = data.orderedAt
+          ? new Date(data.orderedAt)
+          : undefined;
         const beforeDate =
           parsedBefore && !Number.isNaN(parsedBefore.getTime())
             ? parsedBefore
@@ -170,6 +175,15 @@ export class EventsProcessor extends WorkerHost {
         const dtos = (job.data as { dtos: CreateNotificationPayload[] }).dtos;
         if (!dtos?.length) return { skipped: true };
         return this.notificationsService.createMany(dtos);
+      }
+      case EVENT_JOBS.BROADCAST_ANNOUNCEMENT: {
+        const payload = job.data as {
+          dto: DispatchAnnouncementDto;
+          broadcastId?: string;
+          cursor?: string;
+        };
+        if (!payload?.dto) return { skipped: true };
+        return this.notificationsService.processAnnouncementBatch(payload);
       }
       default:
         this.logger.warn(`Unknown event job: ${job.name}`);
@@ -197,6 +211,16 @@ export class EventsProcessor extends WorkerHost {
         const dedupeKey = (data as { dto?: { dedupeKey?: string } })?.dto
           ?.dedupeKey;
         return dedupeKey ? `notify:dedupe:${dedupeKey}` : null;
+      }
+      case EVENT_JOBS.BROADCAST_ANNOUNCEMENT: {
+        const broadcastId = (data as { broadcastId?: string; cursor?: string })
+          ?.broadcastId;
+        const cursor =
+          (data as { broadcastId?: string; cursor?: string })?.cursor ??
+          'start';
+        return broadcastId
+          ? `notify:announcement:${broadcastId}:${cursor}`
+          : null;
       }
       default:
         return null;

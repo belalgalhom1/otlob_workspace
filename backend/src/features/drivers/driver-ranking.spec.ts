@@ -1754,11 +1754,22 @@ describe('Weekly Driver Ranking System', () => {
       );
       expect(addQueue).toHaveBeenCalledTimes(callsBeforeSameTier);
 
-      // Admin alert on failed evaluation
+      // Admin alert on failed evaluation (batched via CHAT_NOTIFICATIONS)
       await driverListener.handleRankEvaluationFailed(
         new DriverRankEvaluationFailedEvent('run-1', '2026-W45', 'DB timeout'),
       );
-      expect(addQueue).toHaveBeenCalledTimes(callsBeforeSameTier + 2);
+      expect(addQueue).toHaveBeenCalledTimes(callsBeforeSameTier + 1);
+      expect(addQueue).toHaveBeenLastCalledWith(
+        'event.chat_notifications',
+        expect.objectContaining({
+          dtos: expect.arrayContaining([
+            expect.objectContaining({
+              dedupeKey: expect.stringContaining('driver_rank_failed:run-1:'),
+            }),
+          ]),
+        }),
+        expect.objectContaining({ jobId: 'driver_rank_failed_run-1' }),
+      );
     });
 
     it('OrdersStateService.adminForceAssignDriver forwards previousDriverResponsibility & reason to assignDriver', async () => {

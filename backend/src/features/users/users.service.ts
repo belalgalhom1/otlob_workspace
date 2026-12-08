@@ -576,6 +576,7 @@ export class UsersService {
         chatMessages: true,
         promotions: true,
         system: true,
+        ticketUpdates: true,
       };
     }
 

@@ -287,14 +287,33 @@ describe('Backend Hardening Bugfix Regressions', () => {
   });
 
   describe('NotificationsService', () => {
-    it('deduplicates markRead ids and includes titleAr/bodyAr in dispatchAnnouncement', async () => {
+    it('deduplicates markRead ids and dispatches localized EN/AR announcements per user language', async () => {
       const prisma: any = {
         notification: {
           count: jest.fn().mockResolvedValue(1),
           updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+          createMany: jest.fn().mockResolvedValue({ count: 2 }),
+        },
+        user: {
+          findMany: jest.fn().mockResolvedValue([
+            {
+              id: 'u-en',
+              language: 'EN',
+              devices: [{ token: 'tok-en' }],
+              notificationSettings: null,
+            },
+            {
+              id: 'u-ar',
+              language: 'AR',
+              devices: [{ token: 'tok-ar' }],
+              notificationSettings: null,
+            },
+          ]),
         },
       };
-      const pushService = { sendToTopic: jest.fn().mockResolvedValue(undefined) };
+      const pushService = {
+        sendToDevices: jest.fn().mockResolvedValue(undefined),
+      };
       const service = new NotificationsService(
         prisma,
         pushService as any,
@@ -304,7 +323,7 @@ describe('Backend Hardening Bugfix Regressions', () => {
       const marked = await service.markRead('u-1', { ids: ['n-1', 'n-1'] });
       expect(marked).toEqual({ marked: 1 });
 
-      await service.dispatchAnnouncement({
+      const result = await service.dispatchAnnouncement({
         audience: AnnouncementAudience.ALL,
         title: 'Promo',
         titleAr: 'عرض',
@@ -312,11 +331,27 @@ describe('Backend Hardening Bugfix Regressions', () => {
         bodyAr: 'تفاصيل',
         type: NotificationType.ANNOUNCEMENT,
       } as any);
-      expect(pushService.sendToTopic).toHaveBeenCalledWith(
-        'topic_all',
-        'Promo',
-        'Promo',
+      expect(result).toEqual({
+        success: true,
+        queued: false,
+        audience: AnnouncementAudience.ALL,
+      });
+      expect(pushService.sendToDevices).toHaveBeenCalledWith(
+        ['tok-ar'],
+        'عرض',
+        'تفاصيل',
         expect.objectContaining({
+          title: 'Promo',
+          titleAr: 'عرض',
+          bodyAr: 'تفاصيل',
+        }),
+      );
+      expect(pushService.sendToDevices).toHaveBeenCalledWith(
+        ['tok-en'],
+        'Promo',
+        'تفاصيل',
+        expect.objectContaining({
+          title: 'Promo',
           titleAr: 'عرض',
           bodyAr: 'تفاصيل',
         }),

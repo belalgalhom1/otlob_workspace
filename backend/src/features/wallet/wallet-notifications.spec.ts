@@ -704,6 +704,8 @@ describe('Driver Adjustments (WalletTopUpRequest) Push Notification Lifecycle', 
           titleAr: 'طلب تسوية محفظة جديد من سائق',
           body: 'Ahmed submitted 500 EGP',
           bodyAr: 'قدّم السائق أحمد 500 ج.م',
+          type: NotificationType.PAYMENT,
+          notificationId: 'notif-1',
         },
       );
 

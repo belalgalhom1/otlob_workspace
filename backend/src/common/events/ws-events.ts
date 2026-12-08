@@ -6,6 +6,7 @@
 export const WS_EVENTS = {
   // Notifications & Chat
   NOTIFICATION: 'notification.new',
+  NOTIFICATION_READ: 'notification.read',
   CHAT_MESSAGE: 'chat.message',
   CHAT_READ: 'chat.read',
   CONVERSATION_CREATED: 'conversation.created',

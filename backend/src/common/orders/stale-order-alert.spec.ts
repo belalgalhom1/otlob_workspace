@@ -453,21 +453,22 @@ describe('StaleOrderAlertService & No-Auto-Cancel Order Policy', () => {
         3,
       ),
     );
-    expect(notifications.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: 'u-cust',
-        title: 'Driver assigned! Complete payment to confirm your order',
-      }),
-    );
-    expect(notifications.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: 'u-drv-2',
-        title: 'Order Assigned to You',
-        data: expect.objectContaining({ eventType: 'DRIVER_MANUALLY_ASSIGNED' }),
-      }),
+    expect(notifications.createMany).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          userId: 'u-cust',
+          title: 'Driver assigned! Complete payment to confirm your order',
+        }),
+        expect.objectContaining({
+          userId: 'u-drv-2',
+          title: 'Order Assigned to You',
+          data: expect.objectContaining({ eventType: 'DRIVER_MANUALLY_ASSIGNED' }),
+        }),
+      ]),
     );
 
     notifications.create.mockClear();
+    notifications.createMany.mockClear();
 
     // 2) Manual driver reassignment while PREPARING notifies customer, new driver, and previous driver
     await handler.handleOrderStatusChanged(
@@ -489,23 +490,21 @@ describe('StaleOrderAlertService & No-Auto-Cancel Order Policy', () => {
         'drv-1',
       ),
     );
-    expect(notifications.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: 'u-cust',
-        title: 'A new driver has been assigned to your order',
-      }),
-    );
-    expect(notifications.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: 'u-drv-2',
-        title: 'Order Assigned to You',
-      }),
-    );
-    expect(notifications.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: 'u-drv-1',
-        title: 'Order Reassigned',
-      }),
+    expect(notifications.createMany).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          userId: 'u-cust',
+          title: 'A new driver has been assigned to your order',
+        }),
+        expect.objectContaining({
+          userId: 'u-drv-2',
+          title: 'Order Assigned to You',
+        }),
+        expect.objectContaining({
+          userId: 'u-drv-1',
+          title: 'Order Reassigned',
+        }),
+      ]),
     );
 
     notifications.create.mockClear();

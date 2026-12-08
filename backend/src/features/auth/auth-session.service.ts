@@ -350,7 +350,7 @@ export class AuthSessionService {
 
     if (dto?.fcmToken) {
       await this.prisma.device.deleteMany({
-        where: { token: dto.fcmToken },
+        where: { userId, token: dto.fcmToken },
       });
     }
 

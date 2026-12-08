@@ -48,7 +48,9 @@ export class NotificationListener {
           body: `Your ticket status has been changed to: ${label.en}`,
           bodyAr: `تم تغيير حالة تذكرتك إلى: ${label.ar}`,
           type: NotificationType.TICKET_UPDATE,
+          dedupeKey: `ticket_status:${event.ticketId}:${event.status}:${Math.floor(Date.now() / 10_000)}`,
           data: {
+            kind: 'ticket',
             ticketId: event.ticketId,
             ticketNumber: event.ticketNumber,
             status: event.status,

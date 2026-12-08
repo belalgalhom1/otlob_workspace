@@ -105,6 +105,7 @@ export class OrderListener {
     // Send durable push/in-app alerts for mobile-wallet receipt actions when
     // the recipient's app may be backgrounded (COMPLETED already triggers a
     // customer notification via ORDER_STATUS_CHANGED).
+    const paymentDedupeBucket = Math.floor(Date.now() / 10_000);
     if (event.paymentStatus === 'PAID' && event.driverUserId) {
       this.eventsQueue
         .add(EVENT_JOBS.NOTIFY, {
@@ -115,7 +116,9 @@ export class OrderListener {
             body: `Customer marked order ${event.orderNumber} as paid. Please review and confirm receipt.`,
             bodyAr: `أكّد العميل دفع الطلب ${event.orderNumber}. يرجى المراجعة وتأكيد الاستلام.`,
             type: NotificationType.PAYMENT,
+            dedupeKey: `order_payment:${event.orderId}:PAID:${event.driverUserId}:${paymentDedupeBucket}`,
             data: {
+              kind: 'order',
               orderId: event.orderId,
               orderNumber: event.orderNumber,
               paymentStatus: 'PAID',
@@ -138,7 +141,9 @@ export class OrderListener {
             body: `The driver could not confirm payment for order ${event.orderNumber}. Please check and resend your receipt.`,
             bodyAr: `لم يتمكن السائق من تأكيد دفع الطلب ${event.orderNumber}. يرجى التحقق وإعادة إرسال الإيصال.`,
             type: NotificationType.PAYMENT,
+            dedupeKey: `order_payment:${event.orderId}:PENDING:${event.customerUserId}:${paymentDedupeBucket}`,
             data: {
+              kind: 'order',
               orderId: event.orderId,
               orderNumber: event.orderNumber,
               paymentStatus: 'PENDING',
@@ -364,7 +369,9 @@ export class OrderListener {
             body: copy.body,
             bodyAr: copy.bodyAr,
             type: NotificationType.ORDER_UPDATE,
+            dedupeKey: `fulfillment_accepted:${event.fulfillmentId}:${event.parentStatus ?? 'none'}`,
             data: {
+              kind: 'order',
               orderId: event.orderId,
               type: 'FULFILLMENT_ACCEPTED',
               fulfillmentId: event.fulfillmentId,
@@ -413,7 +420,9 @@ export class OrderListener {
           body: `${event.vendorName} could not fulfil: ${items}. ${event.rejectionReason}.${money}`,
           bodyAr: `${event.vendorNameAr ?? event.vendorName} لم يستطع تلبية الطلب: ${itemsAr}. ${event.rejectionReasonAr ?? event.rejectionReason}.${moneyAr}`,
           type: NotificationType.ORDER_UPDATE,
+          dedupeKey: `vendor_rejected:${event.fulfillmentId}`,
           data: {
+            kind: 'order',
             orderId: event.orderId,
             type: 'VENDOR_PORTION_REJECTED',
             fulfillmentId: event.fulfillmentId,

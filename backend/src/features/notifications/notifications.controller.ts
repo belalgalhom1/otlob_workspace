@@ -9,13 +9,23 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { NotificationsService } from './notifications.service';
 import {
   QueryNotificationsDto,
   MarkNotificationsReadDto,
+  NotificationItemDto,
+  PaginatedNotificationsResponseDto,
+  MarkNotificationsReadResponseDto,
+  DeleteReadNotificationsResponseDto,
+  DeleteAllNotificationsResponseDto,
+  DeleteNotificationResponseDto,
 } from './dto/notification.dto';
-import { DispatchAnnouncementDto } from './dto/dispatch-announcement.dto';
+import {
+  DispatchAnnouncementDto,
+  DispatchAnnouncementResponseDto,
+} from './dto/dispatch-announcement.dto';
 import { RequirePermissions } from 'src/common/decorators/permissions.decorator';
 import { Permission } from '@prisma/client';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
@@ -28,7 +38,7 @@ import { ApiStandardResponse } from '../../common/decorators/api-response.decora
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 
-  @ApiStandardResponse()
+  @ApiStandardResponse(PaginatedNotificationsResponseDto)
   @Get()
   @ApiOperation({ summary: 'List my notifications' })
   list(
@@ -45,14 +55,17 @@ export class NotificationsController {
     return this.notificationsService.getUnreadCount(userId);
   }
 
-  @ApiStandardResponse()
+  @ApiStandardResponse(NotificationItemDto)
   @Get(':id')
   @ApiOperation({ summary: 'Get a specific notification by ID' })
-  getOne(@CurrentUser('sub') userId: string, @Param('id') id: string) {
+  getOne(
+    @CurrentUser('sub') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.notificationsService.getOne(userId, id);
   }
 
-  @ApiStandardResponse()
+  @ApiStandardResponse(MarkNotificationsReadResponseDto)
   @Patch('read')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Mark multiple notifications as read' })
@@ -63,15 +76,18 @@ export class NotificationsController {
     return this.notificationsService.markRead(userId, dto);
   }
 
-  @ApiStandardResponse()
+  @ApiStandardResponse(NotificationItemDto)
   @Patch(':id/read')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Mark a specific notification as read' })
-  markOneRead(@CurrentUser('sub') userId: string, @Param('id') id: string) {
+  markOneRead(
+    @CurrentUser('sub') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.notificationsService.markOneRead(userId, id);
   }
 
-  @ApiStandardResponse()
+  @ApiStandardResponse(DeleteReadNotificationsResponseDto)
   @Delete('read')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete all read notifications' })
@@ -79,18 +95,29 @@ export class NotificationsController {
     return this.notificationsService.deleteAllRead(userId);
   }
 
-  @ApiStandardResponse()
+  @ApiStandardResponse(DeleteAllNotificationsResponseDto)
+  @Delete()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Clear all notifications for current user' })
+  deleteAll(@CurrentUser('sub') userId: string) {
+    return this.notificationsService.deleteAll(userId);
+  }
+
+  @ApiStandardResponse(DeleteNotificationResponseDto)
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete a specific notification' })
-  deleteOne(@CurrentUser('sub') userId: string, @Param('id') id: string) {
+  deleteOne(
+    @CurrentUser('sub') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.notificationsService.deleteOne(userId, id);
   }
 
-  @ApiStandardResponse()
+  @ApiStandardResponse(DispatchAnnouncementResponseDto)
   @Post('admin/announcements')
   @RequirePermissions(Permission.MANAGE_ANNOUNCEMENTS)
-  @ApiOperation({ summary: 'Dispatch an announcement to a topic' })
+  @ApiOperation({ summary: 'Dispatch an announcement to a target audience' })
   dispatchAnnouncement(@Body() dto: DispatchAnnouncementDto) {
     return this.notificationsService.dispatchAnnouncement(dto);
   }

@@ -21,9 +21,6 @@ export const MAIL_JOBS = {
 
 export const PUSH_JOBS = {
   SEND_TO_DEVICES: 'send_devices',
-  SEND_TO_TOPIC: 'send_topic',
-  SUBSCRIBE_TO_TOPIC: 'subscribe_topic',
-  UNSUBSCRIBE_FROM_TOPIC: 'unsubscribe_topic',
 } as const;
 
 export const ORDER_JOBS = {
@@ -84,6 +81,7 @@ export const EVENT_JOBS = {
   CLEAR_CART: 'event.clear_cart',
   NOTIFY: 'event.notify',
   CHAT_NOTIFICATIONS: 'event.chat_notifications',
+  BROADCAST_ANNOUNCEMENT: 'event.broadcast_announcement',
 } as const;
 
 export const MEDIA_JOBS = {

@@ -1,4 +1,4 @@
-import { Job } from 'bullmq';
+import { Job, UnrecoverableError } from 'bullmq';
 import {
   DEFAULT_ANDROID_NOTIFICATION_CHANNEL_ID,
   PushProcessor,
@@ -8,10 +8,7 @@ import { PushJob } from './push.interface';
 
 describe('PushProcessor', () => {
   const messagingMock = {
-    send: jest.fn(),
     sendEachForMulticast: jest.fn(),
-    subscribeToTopic: jest.fn(),
-    unsubscribeFromTopic: jest.fn(),
   };
 
   const prismaMock = {
@@ -74,76 +71,54 @@ describe('PushProcessor', () => {
     );
   });
 
-  it('sends default sound and versioned high-importance Android channel for topic announcements', async () => {
-    messagingMock.send.mockResolvedValue('msg-123');
+  it('removes unregistered/invalid FCM tokens from Prisma devices table', async () => {
+    messagingMock.sendEachForMulticast.mockResolvedValue({
+      successCount: 1,
+      failureCount: 1,
+      responses: [
+        { success: true },
+        {
+          success: false,
+          error: {
+            code: 'messaging/registration-token-not-registered',
+            message: 'Requested entity was not found.',
+          },
+        },
+      ],
+    });
+    prismaMock.device.deleteMany.mockResolvedValue({ count: 1 });
 
     const job = {
-      name: PUSH_JOBS.SEND_TO_TOPIC,
+      name: PUSH_JOBS.SEND_TO_DEVICES,
       data: {
         action: 'SEND',
-        topic: 'topic_all',
-        title: 'Announcement',
-        body: 'Hello everyone',
+        tokens: ['valid-tok', 'stale-tok'],
+        title: 'Update',
+        body: 'Body',
       },
     } as unknown as Job<PushJob>;
 
-    await processor.process(job);
+    const result = await processor.process(job);
 
-    expect(messagingMock.send).toHaveBeenCalledWith(
-      expect.objectContaining({
-        topic: 'topic_all',
-        android: expect.objectContaining({
-          priority: 'high',
-          notification: expect.objectContaining({
-            channelId: DEFAULT_ANDROID_NOTIFICATION_CHANNEL_ID,
-            sound: 'default',
-            defaultSound: true,
-          }),
-        }),
-        apns: expect.objectContaining({
-          payload: expect.objectContaining({
-            aps: expect.objectContaining({
-              sound: 'default',
-            }),
-          }),
-        }),
-      }),
-    );
+    expect(result).toEqual({ success: 1, failed: 1, removed: 1 });
+    expect(prismaMock.device.deleteMany).toHaveBeenCalledWith({
+      where: { token: { in: ['stale-tok'] } },
+    });
   });
 
-  it('subscribes and unsubscribes device tokens to a topic without requiring title or body', async () => {
-    messagingMock.subscribeToTopic.mockResolvedValue({
-      successCount: 1,
-      failureCount: 0,
-      errors: [],
-    });
-    messagingMock.unsubscribeFromTopic.mockResolvedValue({
-      successCount: 1,
-      failureCount: 0,
-      errors: [],
-    });
+  it('rejects unknown/legacy job names with UnrecoverableError', async () => {
+    const job = {
+      name: 'send_topic',
+      data: {
+        action: 'SEND',
+        tokens: [],
+        title: 'Legacy',
+        body: 'Msg',
+      },
+    } as unknown as Job<PushJob>;
 
-    await expect(
-      processor.process({
-        name: PUSH_JOBS.SUBSCRIBE_TO_TOPIC,
-        data: { tokens: ['token-1'], topic: 'topic_customers' },
-      } as unknown as Job<PushJob>),
-    ).resolves.toMatchObject({ success: 1, failed: 0 });
-
-    await expect(
-      processor.process({
-        name: PUSH_JOBS.UNSUBSCRIBE_FROM_TOPIC,
-        data: { tokens: ['token-1'], topic: 'topic_customers' },
-      } as unknown as Job<PushJob>),
-    ).resolves.toMatchObject({ success: 1, failed: 0 });
-
-    expect(messagingMock.subscribeToTopic).toHaveBeenCalledWith(
-      ['token-1'],
-      'topic_customers',
-    );
-    expect(messagingMock.unsubscribeFromTopic).toHaveBeenCalledWith(
-      ['token-1'],
-      'topic_customers',
+    await expect(processor.process(job)).rejects.toBeInstanceOf(
+      UnrecoverableError,
     );
   });
 });

@@ -87,10 +87,15 @@ export class DispatchEventsHandler {
           ? `توصيل ${event.orderNumber} — ${distanceLabel} كم`
           : `طلب ${event.orderNumber} — ${distanceLabel} كم`,
       type: NotificationType.ORDER_UPDATE,
+      persist: false,
+      ttlSeconds: 45,
+      collapseKey: `dispatch_${event.dispatchId}`,
+      tag: `dispatch_${event.dispatchId}`,
       data: {
         dispatchId: event.dispatchId,
         orderId: event.orderId,
         orderType: event.type,
+        kind: 'dispatch',
         type: 'DISPATCH',
       },
     });

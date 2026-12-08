@@ -50,7 +50,6 @@ describe('Notification Translations & Bilingual Dispatch', () => {
       };
       const pushService = {
         sendToDevices: jest.fn().mockResolvedValue(undefined),
-        sendToTopic: jest.fn().mockResolvedValue(undefined),
       };
       const socketService = {
         emitToUser: jest.fn().mockResolvedValue(undefined),
@@ -60,7 +59,7 @@ describe('Notification Translations & Bilingual Dispatch', () => {
         pushService as any,
         socketService as any,
       );
-      return { service, pushService, socketService };
+      return { service, prisma, pushService, socketService };
     }
 
     it('sends Arabic push copy for AR users and attaches bilingual data fields', async () => {
@@ -115,8 +114,42 @@ describe('Notification Translations & Bilingual Dispatch', () => {
       );
     });
 
-    it('includes title/body alongside titleAr/bodyAr in dispatchAnnouncement data', async () => {
-      const { service, pushService } = buildService(Language.EN);
+    it('batches localized AR & EN announcement deliveries with opt-out filtering', async () => {
+      const { service, prisma, pushService } = buildService(Language.AR);
+      prisma.user.findMany.mockResolvedValueOnce([
+        {
+          id: 'cust-ar',
+          language: Language.AR,
+          devices: [{ token: 'tok-ar' }],
+          notificationSettings: {
+            pushEnabled: true,
+            orderUpdates: true,
+            chatMessages: true,
+            promotions: true,
+            system: true,
+            ticketUpdates: true,
+          },
+        },
+        {
+          id: 'cust-en',
+          language: Language.EN,
+          devices: [{ token: 'tok-en' }],
+          notificationSettings: null,
+        },
+        {
+          id: 'cust-muted',
+          language: Language.AR,
+          devices: [{ token: 'tok-muted' }],
+          notificationSettings: {
+            pushEnabled: true,
+            orderUpdates: true,
+            chatMessages: true,
+            promotions: false,
+            system: true,
+            ticketUpdates: true,
+          },
+        },
+      ]);
 
       await service.dispatchAnnouncement({
         audience: AnnouncementAudience.CUSTOMERS,
@@ -127,8 +160,20 @@ describe('Notification Translations & Bilingual Dispatch', () => {
         type: NotificationType.ANNOUNCEMENT,
       } as any);
 
-      expect(pushService.sendToTopic).toHaveBeenCalledWith(
-        'topic_customers',
+      expect(prisma.notification.createMany).toHaveBeenCalledTimes(1);
+      expect(pushService.sendToDevices).toHaveBeenCalledWith(
+        ['tok-ar'],
+        'عرض نهاية الأسبوع',
+        'توصيل مجاني اليوم',
+        expect.objectContaining({
+          title: 'Weekend Offer',
+          titleAr: 'عرض نهاية الأسبوع',
+          body: 'Free delivery today',
+          bodyAr: 'توصيل مجاني اليوم',
+        }),
+      );
+      expect(pushService.sendToDevices).toHaveBeenCalledWith(
+        ['tok-en'],
         'Weekend Offer',
         'Free delivery today',
         expect.objectContaining({
@@ -137,6 +182,12 @@ describe('Notification Translations & Bilingual Dispatch', () => {
           body: 'Free delivery today',
           bodyAr: 'توصيل مجاني اليوم',
         }),
+      );
+      expect(pushService.sendToDevices).not.toHaveBeenCalledWith(
+        expect.arrayContaining(['tok-muted']),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
       );
     });
   });
@@ -182,7 +233,9 @@ describe('Notification Translations & Bilingual Dispatch', () => {
   describe('DriverAssistListener copy', () => {
     it('includes currency in EN/AR assist fee and uses distinct titleAr/bodyAr on decline', async () => {
       const eventsQueue = { add: jest.fn().mockResolvedValue(undefined) };
-      const socketService = { emitToUser: jest.fn().mockResolvedValue(undefined) };
+      const socketService = {
+        emitToUser: jest.fn().mockResolvedValue(undefined),
+      };
       const listener = new DriverAssistListener(
         eventsQueue as any,
         socketService as any,
@@ -252,7 +305,9 @@ describe('Notification Translations & Bilingual Dispatch', () => {
           findFirst: jest.fn().mockResolvedValue(null),
         },
       };
-      const socketService = { emitToUser: jest.fn().mockResolvedValue(undefined) };
+      const socketService = {
+        emitToUser: jest.fn().mockResolvedValue(undefined),
+      };
       const notificationsService = {
         create: jest.fn().mockResolvedValue(undefined),
         createMany: jest.fn().mockResolvedValue(undefined),
@@ -303,24 +358,21 @@ describe('Notification Translations & Bilingual Dispatch', () => {
         ),
       );
 
-      const customerNotif = notificationsService.create.mock.calls.find(
-        (c) => c[0].userId === 'cust-u1',
-      )[0];
+      const batched = notificationsService.createMany.mock.calls.flatMap(
+        (c: any[]) => c[0] as any[],
+      );
+      const customerNotif = batched.find((n) => n.userId === 'cust-u1');
       expect(customerNotif.title).toBe(
         'A new driver has been assigned to your ride',
       );
       expect(customerNotif.titleAr).toBe('تم تعيين سائق جديد لرحلتك');
 
-      const newDriverNotif = notificationsService.create.mock.calls.find(
-        (c) => c[0].userId === 'drv-u2',
-      )[0];
+      const newDriverNotif = batched.find((n) => n.userId === 'drv-u2');
       expect(newDriverNotif.bodyAr).toBe(
         'تم تعيينك للرحلة ORD-55. افتح التطبيق للبدء.',
       );
 
-      const prevDriverNotif = notificationsService.create.mock.calls.find(
-        (c) => c[0].userId === 'prev-drv-u1',
-      )[0];
+      const prevDriverNotif = batched.find((n) => n.userId === 'prev-drv-u1');
       expect(prevDriverNotif.title).toBe('Ride Reassigned');
       expect(prevDriverNotif.titleAr).toBe('تم إعادة تعيين الرحلة');
       expect(prevDriverNotif.bodyAr).toBe(

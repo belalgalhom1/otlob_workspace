@@ -288,15 +288,30 @@ export class OrderEventsHandler {
       customerMsg = this.buildCustomerStatusMessage(event.newStatus, orderType);
     }
 
+    const statusNotifications: Array<{
+      userId: string;
+      title: string;
+      titleAr?: string | null;
+      body?: string | null;
+      bodyAr?: string | null;
+      type: NotificationType;
+      collapseKey?: string;
+      tag?: string;
+      data?: Record<string, any>;
+    }> = [];
+
     if (customerMsg && customerUserId) {
-      await this.notificationsService.create({
+      statusNotifications.push({
         userId: customerUserId,
         title: customerMsg.en,
         titleAr: customerMsg.ar,
         body: refEn,
         bodyAr: refAr,
         type: NotificationType.ORDER_UPDATE,
+        collapseKey: `order_${event.orderId}`,
+        tag: `order_${event.orderId}`,
         data: {
+          kind: 'order',
           orderId: event.orderId,
           orderNumber: event.orderNumber,
           orderType,
@@ -313,7 +328,7 @@ export class OrderEventsHandler {
       driverUserId !== event.actorUserId &&
       driverUserId !== customerUserId
     ) {
-      await this.notificationsService.create({
+      statusNotifications.push({
         userId: driverUserId,
         title:
           orderType === OrderType.RIDE
@@ -330,7 +345,10 @@ export class OrderEventsHandler {
         body: `You have been assigned to ${refEn}. Open the app to start.`,
         bodyAr: `تم تعيينك ${toRefAr}. افتح التطبيق للبدء.`,
         type: NotificationType.ORDER_UPDATE,
+        collapseKey: `order_${event.orderId}`,
+        tag: `order_${event.orderId}`,
         data: {
+          kind: 'order',
           orderId: event.orderId,
           orderNumber: event.orderNumber,
           orderType,
@@ -348,7 +366,7 @@ export class OrderEventsHandler {
         prevDriverUserId !== driverUserId &&
         prevDriverUserId !== customerUserId
       ) {
-        await this.notificationsService.create({
+        statusNotifications.push({
           userId: prevDriverUserId,
           title:
             orderType === OrderType.RIDE
@@ -365,13 +383,26 @@ export class OrderEventsHandler {
           body: `${refEn} has been reassigned to another driver.`,
           bodyAr: `تم تحويل ${defRefAr} إلى سائق آخر.`,
           type: NotificationType.ORDER_UPDATE,
+          collapseKey: `order_${event.orderId}`,
+          tag: `order_${event.orderId}`,
           data: {
+            kind: 'order',
             orderId: event.orderId,
             orderNumber: event.orderNumber,
             orderType,
             eventType: 'DRIVER_REASSIGNED_AWAY',
           },
         });
+      }
+    }
+
+    if (statusNotifications.length > 0) {
+      if (typeof this.notificationsService.createMany === 'function') {
+        await this.notificationsService.createMany(statusNotifications);
+      } else {
+        await Promise.all(
+          statusNotifications.map((dto) => this.notificationsService.create(dto)),
+        );
       }
     }
 
@@ -480,7 +511,10 @@ export class OrderEventsHandler {
         body: bodyEn,
         bodyAr: bodyAr,
         type: NotificationType.ORDER_UPDATE,
+        collapseKey: `order_${event.orderId}`,
+        tag: `order_${event.orderId}`,
         data: {
+          kind: 'order',
           orderId: event.orderId,
           orderNumber: event.orderNumber,
           orderType,
@@ -517,7 +551,10 @@ export class OrderEventsHandler {
         body: `${refEn} — ${bodyEn}`,
         bodyAr: `${refAr} — ${bodyAr}`,
         type: NotificationType.ORDER_UPDATE,
+        collapseKey: `order_${event.orderId}`,
+        tag: `order_${event.orderId}`,
         data: {
+          kind: 'order',
           orderId: event.orderId,
           orderNumber: event.orderNumber,
           orderType,

@@ -14,7 +14,7 @@ import {
 } from 'class-validator';
 import { Type, Transform } from 'class-transformer'; // Added Transform here
 import { Language, Permission, Role } from '@prisma/client';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ValidationErrors } from '../../../common/constants/response.constants';
 
 // ─── Self-service DTOs ────────────────────────────────────────────────────────
@@ -76,6 +76,40 @@ export class UpdateNotificationSettingsDto {
   @IsBoolean()
   @IsOptional()
   system?: boolean;
+
+  @ApiProperty({ example: true, required: false })
+  @IsBoolean()
+  @IsOptional()
+  ticketUpdates?: boolean;
+}
+
+export class UserNotificationSettingsResponseDto {
+  @ApiPropertyOptional({ type: String, nullable: true })
+  id?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  userId?: string | null;
+
+  @ApiProperty({ type: Boolean, example: true })
+  pushEnabled!: boolean;
+
+  @ApiProperty({ type: Boolean, example: true })
+  orderUpdates!: boolean;
+
+  @ApiProperty({ type: Boolean, example: true })
+  chatMessages!: boolean;
+
+  @ApiProperty({ type: Boolean, example: true })
+  promotions!: boolean;
+
+  @ApiProperty({ type: Boolean, example: true })
+  system!: boolean;
+
+  @ApiProperty({ type: Boolean, example: true })
+  ticketUpdates!: boolean;
+
+  @ApiPropertyOptional({ type: Date, nullable: true })
+  updatedAt?: Date | null;
 }
 
 export class ChangePasswordDto {

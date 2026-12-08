@@ -2,13 +2,10 @@ import { Inject, Logger } from '@nestjs/common';
 import { PushNotificationErrors } from 'src/common/constants/response.constants';
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job, UnrecoverableError } from 'bullmq';
-import {
-  Messaging,
-  MessagingTopicManagementResponse,
-} from 'firebase-admin/messaging';
+import { AndroidConfig, ApnsConfig, Messaging } from 'firebase-admin/messaging';
 import { PrismaService } from '../prisma/prisma.service';
 import { FIREBASE_MESSAGING } from './firebase.provider';
-import { PushJob } from './push.interface';
+import { PushJob, PushSendOptions } from './push.interface';
 import { QUEUES, PUSH_JOBS } from '../queue/queues.constants';
 
 const INVALID_TOKEN_CODES = new Set([
@@ -18,16 +15,19 @@ const INVALID_TOKEN_CODES = new Set([
 
 export const DEFAULT_ANDROID_NOTIFICATION_CHANNEL_ID = 'otlob_notifications_v2';
 
-export const FCM_CONFIG = {
+export const FCM_CONFIG: {
+  android: AndroidConfig;
+  apns: ApnsConfig;
+} = {
   android: {
-    priority: 'high' as const,
+    priority: 'high',
     notification: {
       channelId: DEFAULT_ANDROID_NOTIFICATION_CHANNEL_ID,
       sound: 'default',
       defaultSound: true,
       defaultVibrateTimings: true,
-      priority: 'max' as const,
-      visibility: 'public' as const,
+      priority: 'max',
+      visibility: 'public',
     },
   },
   apns: {
@@ -56,22 +56,24 @@ export class PushProcessor extends WorkerHost {
   }
 
   async process(job: Job<PushJob>): Promise<unknown> {
-    const { tokens, topic, title, body, data } = job.data;
+    const {
+      tokens,
+      title,
+      body,
+      data,
+      ttlSeconds,
+      collapseKey,
+      tag,
+      channelId,
+    } = job.data;
+    const options: PushSendOptions = {
+      ttlSeconds,
+      collapseKey,
+      tag,
+      channelId,
+    };
 
     switch (job.name) {
-      case PUSH_JOBS.SEND_TO_TOPIC:
-        if (!title || !body)
-          throw new UnrecoverableError(
-            'Missing required fields: title and body',
-          );
-        if (!topic)
-          throw new UnrecoverableError('Topic is missing for send_topic job');
-        return this.handleSendToTopic(
-          topic,
-          { title, body },
-          this.stringifyData(data),
-        );
-
       case PUSH_JOBS.SEND_TO_DEVICES:
         if (!tokens || tokens.length === 0)
           return { skipped: true, reason: 'No tokens' };
@@ -83,63 +85,77 @@ export class PushProcessor extends WorkerHost {
           tokens,
           { title, body },
           this.stringifyData(data),
+          options,
         );
-
-      case PUSH_JOBS.SUBSCRIBE_TO_TOPIC:
-        if (!topic)
-          throw new UnrecoverableError(
-            'Topic is missing for subscribe_topic job',
-          );
-        if (!tokens || tokens.length === 0)
-          return { skipped: true, reason: 'No tokens' };
-        return this.handleSubscribe(tokens, topic);
-
-      case PUSH_JOBS.UNSUBSCRIBE_FROM_TOPIC:
-        if (!topic)
-          throw new UnrecoverableError(
-            'Topic is missing for unsubscribe_topic job',
-          );
-        if (!tokens || tokens.length === 0)
-          return { skipped: true, reason: 'No tokens' };
-        return this.handleUnsubscribe(tokens, topic);
 
       default:
         throw new UnrecoverableError(`Unknown job name: ${job.name}`);
     }
   }
 
-  private async handleSendToTopic(
-    topic: string,
-    notification: { title: string; body: string },
-    data: Record<string, string>,
-  ) {
-    this.logger.debug(`📢 Sending to topic: ${topic}`);
-
-    try {
-      const messageId = await this.messaging.send({
-        topic,
-        notification,
-        data,
-        ...FCM_CONFIG,
-      });
-
-      this.logger.log(`✅ Topic message sent: ${messageId}`);
-      return { success: true, messageId };
-    } catch (error: unknown) {
-      this.logger.error(
-        `❌ Topic send failed for [${topic}]: ${(error as Error).message}`,
-        (error as Error).stack,
-      );
-      throw error;
+  private buildPlatformConfig(options: PushSendOptions): {
+    android: AndroidConfig;
+    apns: ApnsConfig;
+  } {
+    const hasCustomOptions = Boolean(
+      options.ttlSeconds ||
+      options.collapseKey ||
+      options.tag ||
+      options.channelId,
+    );
+    if (!hasCustomOptions) {
+      return FCM_CONFIG;
     }
+
+    const ttlMs =
+      options.ttlSeconds && options.ttlSeconds > 0
+        ? Math.round(options.ttlSeconds * 1000)
+        : undefined;
+    const apnsExpiry =
+      options.ttlSeconds && options.ttlSeconds > 0
+        ? String(Math.floor(Date.now() / 1000) + Math.round(options.ttlSeconds))
+        : undefined;
+
+    return {
+      android: {
+        ...FCM_CONFIG.android,
+        ...(ttlMs ? { ttl: ttlMs } : {}),
+        ...(options.collapseKey ? { collapseKey: options.collapseKey } : {}),
+        notification: {
+          ...FCM_CONFIG.android.notification,
+          channelId:
+            options.channelId || DEFAULT_ANDROID_NOTIFICATION_CHANNEL_ID,
+          ...(options.tag ? { tag: options.tag } : {}),
+        },
+      },
+      apns: {
+        headers: {
+          ...FCM_CONFIG.apns.headers,
+          ...(apnsExpiry ? { 'apns-expiration': apnsExpiry } : {}),
+          ...(options.collapseKey
+            ? { 'apns-collapse-id': options.collapseKey }
+            : {}),
+        },
+        payload: {
+          aps: {
+            ...FCM_CONFIG.apns.payload!.aps,
+            ...(options.tag || options.collapseKey
+              ? { threadId: options.tag || options.collapseKey }
+              : {}),
+          },
+        },
+      },
+    };
   }
 
   private async handleSendToDevices(
     tokens: string[],
     notification: { title: string; body: string },
     data: Record<string, string>,
+    options: PushSendOptions = {},
   ) {
     const chunks = this.chunkArray(tokens, 500);
+    const platformConfig = this.buildPlatformConfig(options);
     let successCount = 0;
     let failureCount = 0;
     const invalidTokens: string[] = [];
@@ -151,7 +167,7 @@ export class PushProcessor extends WorkerHost {
           tokens: chunkTokens,
           notification,
           data,
-          ...FCM_CONFIG,
+          ...platformConfig,
         });
 
         successCount += response.successCount;
@@ -192,10 +208,7 @@ export class PushProcessor extends WorkerHost {
       this.logger.warn(
         `⚠️ ${batchErrors.length}/${chunks.length} batches failed`,
       );
-
-      if (batchErrors.length === chunks.length) {
-        throw new Error(PushNotificationErrors.ALL_BATCHES_FAILED);
-      }
+      throw new Error(PushNotificationErrors.ALL_BATCHES_FAILED);
     }
 
     this.logger.log(
@@ -206,52 +219,6 @@ export class PushProcessor extends WorkerHost {
       failed: failureCount,
       removed: invalidTokens.length,
     };
-  }
-
-  private async handleSubscribe(tokens: string[], topic: string) {
-    const response = await this.messaging.subscribeToTopic(tokens, topic);
-    this.logger.log(
-      `✅ Subscribed ${response.successCount} devices to [${topic}]`,
-    );
-
-    if (response.failureCount > 0) {
-      this.logger.warn(
-        `⚠️ ${response.failureCount} subscriptions failed for [${topic}]`,
-      );
-      await this.handleSubscriptionErrors(tokens, response.errors);
-    }
-
-    return { success: response.successCount, failed: response.failureCount };
-  }
-
-  private async handleUnsubscribe(tokens: string[], topic: string) {
-    const response = await this.messaging.unsubscribeFromTopic(tokens, topic);
-    this.logger.log(
-      `👋 Unsubscribed ${response.successCount} devices from [${topic}]`,
-    );
-
-    if (response.failureCount > 0) {
-      this.logger.warn(
-        `⚠️ ${response.failureCount} unsubscriptions failed for [${topic}]`,
-      );
-      await this.handleSubscriptionErrors(tokens, response.errors);
-    }
-
-    return { success: response.successCount, failed: response.failureCount };
-  }
-
-  private async handleSubscriptionErrors(
-    tokens: string[],
-    errors: MessagingTopicManagementResponse['errors'],
-  ) {
-    const invalidTokens = errors
-      .filter((e) => INVALID_TOKEN_CODES.has(e.error.code))
-      .map((e) => tokens[e.index])
-      .filter((token): token is string => !!token);
-
-    if (invalidTokens.length > 0) {
-      await this.cleanupTokens(invalidTokens);
-    }
   }
 
   private async cleanupTokens(tokens: string[]) {
