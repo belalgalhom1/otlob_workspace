@@ -65,25 +65,29 @@ export class PushProcessor extends WorkerHost {
       collapseKey,
       tag,
       channelId,
+      category,
+      dataOnly,
     } = job.data;
     const options: PushSendOptions = {
       ttlSeconds,
       collapseKey,
       tag,
       channelId,
+      category,
+      dataOnly,
     };
 
     switch (job.name) {
       case PUSH_JOBS.SEND_TO_DEVICES:
         if (!tokens || tokens.length === 0)
           return { skipped: true, reason: 'No tokens' };
-        if (!title || !body)
+        if (!dataOnly && (!title || !body))
           throw new UnrecoverableError(
             'Missing required fields: title and body',
           );
         return this.handleSendToDevices(
           tokens,
-          { title, body },
+          { title: title ?? '', body: body ?? '' },
           this.stringifyData(data),
           options,
         );
@@ -93,15 +97,21 @@ export class PushProcessor extends WorkerHost {
     }
   }
 
-  private buildPlatformConfig(options: PushSendOptions): {
+  private buildPlatformConfig(
+    options: PushSendOptions,
+    data?: Record<string, string>,
+  ): {
     android: AndroidConfig;
     apns: ApnsConfig;
   } {
+    const apnsCategory = options.category || data?.category;
     const hasCustomOptions = Boolean(
       options.ttlSeconds ||
       options.collapseKey ||
       options.tag ||
-      options.channelId,
+      options.channelId ||
+      options.dataOnly ||
+      apnsCategory,
     );
     if (!hasCustomOptions) {
       return FCM_CONFIG;
@@ -116,21 +126,32 @@ export class PushProcessor extends WorkerHost {
         ? String(Math.floor(Date.now() / 1000) + Math.round(options.ttlSeconds))
         : undefined;
 
+    const android: AndroidConfig = options.dataOnly
+      ? {
+          priority: 'high',
+          ...(ttlMs ? { ttl: ttlMs } : {}),
+          ...(options.collapseKey ? { collapseKey: options.collapseKey } : {}),
+        }
+      : {
+          ...FCM_CONFIG.android,
+          ...(ttlMs ? { ttl: ttlMs } : {}),
+          ...(options.collapseKey ? { collapseKey: options.collapseKey } : {}),
+          notification: {
+            ...FCM_CONFIG.android.notification,
+            channelId:
+              options.channelId || DEFAULT_ANDROID_NOTIFICATION_CHANNEL_ID,
+            ...(options.tag ? { tag: options.tag } : {}),
+          },
+        };
+
     return {
-      android: {
-        ...FCM_CONFIG.android,
-        ...(ttlMs ? { ttl: ttlMs } : {}),
-        ...(options.collapseKey ? { collapseKey: options.collapseKey } : {}),
-        notification: {
-          ...FCM_CONFIG.android.notification,
-          channelId:
-            options.channelId || DEFAULT_ANDROID_NOTIFICATION_CHANNEL_ID,
-          ...(options.tag ? { tag: options.tag } : {}),
-        },
-      },
+      android,
       apns: {
         headers: {
           ...FCM_CONFIG.apns.headers,
+          ...(options.dataOnly
+            ? { 'apns-priority': '5', 'apns-push-type': 'background' }
+            : {}),
           ...(apnsExpiry ? { 'apns-expiration': apnsExpiry } : {}),
           ...(options.collapseKey
             ? { 'apns-collapse-id': options.collapseKey }
@@ -139,6 +160,7 @@ export class PushProcessor extends WorkerHost {
         payload: {
           aps: {
             ...FCM_CONFIG.apns.payload!.aps,
+            ...(apnsCategory ? { category: apnsCategory } : {}),
             ...(options.tag || options.collapseKey
               ? { threadId: options.tag || options.collapseKey }
               : {}),
@@ -155,7 +177,7 @@ export class PushProcessor extends WorkerHost {
     options: PushSendOptions = {},
   ) {
     const chunks = this.chunkArray(tokens, 500);
-    const platformConfig = this.buildPlatformConfig(options);
+    const platformConfig = this.buildPlatformConfig(options, data);
     let successCount = 0;
     let failureCount = 0;
     const invalidTokens: string[] = [];
@@ -165,7 +187,7 @@ export class PushProcessor extends WorkerHost {
       try {
         const response = await this.messaging.sendEachForMulticast({
           tokens: chunkTokens,
-          notification,
+          ...(options.dataOnly ? {} : { notification }),
           data,
           ...platformConfig,
         });

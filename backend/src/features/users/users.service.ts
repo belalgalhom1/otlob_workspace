@@ -143,7 +143,7 @@ export class UsersService {
     const normalizedCurrentEmail = (user.email ?? '').trim().toLowerCase();
     const emailChanged = Boolean(
       normalizedIncomingEmail &&
-        normalizedIncomingEmail !== normalizedCurrentEmail,
+      normalizedIncomingEmail !== normalizedCurrentEmail,
     );
     const phoneChanged = Boolean(dto.phone && dto.phone !== user.phone);
 
@@ -530,9 +530,7 @@ export class UsersService {
       }),
     ]);
 
-    await this.sessionRevocation.revokeSessions(
-      otherSessions.map((s) => s.id),
-    );
+    await this.sessionRevocation.revokeSessions(otherSessions.map((s) => s.id));
 
     return { message: CommonSuccess.OPERATION_SUCCESS };
   }

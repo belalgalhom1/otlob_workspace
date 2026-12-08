@@ -106,6 +106,39 @@ describe('PushProcessor', () => {
     });
   });
 
+  it('supports dataOnly high-priority pushes for Android inline actions and sets APNs category', async () => {
+    messagingMock.sendEachForMulticast.mockResolvedValue({
+      successCount: 1,
+      failureCount: 0,
+      responses: [{ success: true }],
+    });
+
+    await processor.process({
+      name: PUSH_JOBS.SEND_TO_DEVICES,
+      data: {
+        action: 'SEND',
+        tokens: ['tok-and'],
+        title: 'Ahmed',
+        body: 'On my way',
+        dataOnly: true,
+        category: 'OTLOB_CHAT',
+        collapseKey: 'chat_c1',
+        tag: 'chat_c1',
+        data: { conversationId: 'c1', type: 'CHAT_MESSAGE' },
+      },
+    } as unknown as Job<PushJob>);
+
+    const call = messagingMock.sendEachForMulticast.mock.calls[0][0];
+    expect(call.notification).toBeUndefined();
+    expect(call.android.priority).toBe('high');
+    expect(call.android.collapseKey).toBe('chat_c1');
+    expect(call.android.notification).toBeUndefined();
+    expect(call.apns.headers['apns-push-type']).toBe('background');
+    expect(call.apns.headers['apns-priority']).toBe('5');
+    expect(call.apns.payload.aps.category).toBe('OTLOB_CHAT');
+    expect(call.apns.payload.aps.threadId).toBe('chat_c1');
+  });
+
   it('rejects unknown/legacy job names with UnrecoverableError', async () => {
     const job = {
       name: 'send_topic',

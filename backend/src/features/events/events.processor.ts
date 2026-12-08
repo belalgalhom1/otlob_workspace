@@ -2,8 +2,8 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { NotificationType } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
+import { CreateNotificationDto } from '../notifications/dto/notification.dto';
 import { CartService } from '../cart/cart.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
 import {
@@ -22,16 +22,9 @@ import {
 import { OrderEventsHandler } from './order-events.handler';
 import { DispatchEventsHandler } from './dispatch-events.handler';
 
-export interface CreateNotificationPayload {
-  userId: string;
-  title: string;
-  titleAr?: string | null;
-  body?: string | null;
-  bodyAr?: string | null;
-  type: NotificationType;
-  data?: Record<string, any>;
+export type CreateNotificationPayload = CreateNotificationDto & {
   dedupeKey?: string;
-}
+};
 
 /**
  * Worker processor for `QUEUES.EVENTS` fan-out. Enforces two-phase Redis
@@ -175,6 +168,19 @@ export class EventsProcessor extends WorkerHost {
         const dtos = (job.data as { dtos: CreateNotificationPayload[] }).dtos;
         if (!dtos?.length) return { skipped: true };
         return this.notificationsService.createMany(dtos);
+      }
+      case EVENT_JOBS.MARK_CHAT_NOTIFICATIONS_READ: {
+        const payload = job.data as {
+          userId?: string;
+          conversationId?: string;
+        };
+        if (!payload?.userId || !payload?.conversationId) {
+          return { skipped: true };
+        }
+        return this.notificationsService.markConversationNotificationsRead(
+          payload.userId,
+          payload.conversationId,
+        );
       }
       case EVENT_JOBS.BROADCAST_ANNOUNCEMENT: {
         const payload = job.data as {

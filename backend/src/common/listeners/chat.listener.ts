@@ -81,18 +81,32 @@ export class ChatListener {
       (id) => id !== event.senderId,
     );
 
+    const senderEn =
+      event.senderTitle?.trim() || event.senderName?.trim() || 'New message';
+    const senderAr =
+      event.senderTitleAr?.trim() ||
+      event.senderTitle?.trim() ||
+      event.senderName?.trim() ||
+      'رسالة جديدة';
+
     const notificationPayloads = recipients.map((userId) => ({
       userId,
-      title: 'New message',
-      titleAr: 'رسالة جديدة',
+      title: senderEn,
+      titleAr: senderAr,
       body: this.buildPreview(event),
       bodyAr: this.buildPreviewAr(event),
       type: NotificationType.CHAT_MESSAGE,
+      collapseKey: `chat_${event.conversationId}`,
+      tag: `chat_${event.conversationId}`,
       data: {
         conversationId: event.conversationId,
         orderId: event.orderId ?? null,
         messageId: event.messageId,
         senderId: event.senderId,
+        senderName: event.senderName ?? null,
+        senderTitle: event.senderTitle ?? null,
+        senderTitleAr: event.senderTitleAr ?? null,
+        senderAvatar: event.senderAvatar ?? null,
         chatType: event.conversationType ?? null,
       },
     }));
@@ -136,6 +150,20 @@ export class ChatListener {
           ),
       ),
     );
+
+    if (typeof this.eventsQueue?.add === 'function') {
+      await this.eventsQueue
+        .add(
+          EVENT_JOBS.MARK_CHAT_NOTIFICATIONS_READ,
+          { userId: event.userId, conversationId: event.conversationId },
+          { attempts: 2, backoff: { type: 'exponential', delay: 1_000 } },
+        )
+        .catch((err: unknown) =>
+          this.logger.error(
+            `Failed to enqueue mark-chat-notifications-read for user ${event.userId}: ${err instanceof Error ? err.message : String(err)}`,
+          ),
+        );
+    }
   }
 
   @OnEvent(EVENTS.CHAT_CONVERSATION_CREATED, { async: true })

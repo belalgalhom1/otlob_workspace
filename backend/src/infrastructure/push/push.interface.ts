@@ -3,6 +3,8 @@ export interface PushSendOptions {
   collapseKey?: string;
   tag?: string;
   channelId?: string;
+  category?: string;
+  dataOnly?: boolean;
 }
 
 export interface PushJob extends PushSendOptions {

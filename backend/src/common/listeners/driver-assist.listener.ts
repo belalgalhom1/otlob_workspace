@@ -79,6 +79,8 @@ export class DriverAssistListener {
       titleAr: 'تحديث طلب السائق الإضافي',
       body: text.en,
       bodyAr: text.ar,
+      collapseKey: `assist_req_${event.requestId}`,
+      tag: `assist_req_${event.requestId}`,
       dedupeKey: `assist_decided:${event.requestId}:${event.decision}:${event.driverUserId}`,
       data: {
         kind: 'assist',
@@ -111,10 +113,16 @@ export class DriverAssistListener {
             userId,
             title: 'Assist offer',
             titleAr: 'عرض مساعدة',
-            body: 'A driver needs help with a delivery. Accept to assist.',
-            bodyAr: 'سائق يحتاج مساعدة في توصيل. اقبل للمساعدة.',
+            body: event.proposedAssistFee
+              ? `${event.proposedAssistFee} EGP — A driver needs help on order ${event.orderNumber ?? event.orderId}. Accept to assist.`
+              : 'A driver needs help with a delivery. Accept to assist.',
+            bodyAr: event.proposedAssistFee
+              ? `${event.proposedAssistFee} ج.م — سائق يحتاج مساعدة في طلب ${event.orderNumber ?? event.orderId}. اقبل للمساعدة.`
+              : 'سائق يحتاج مساعدة في توصيل. اقبل للمساعدة.',
             persist: false,
             ttlSeconds: 60,
+            collapseKey: `assist_offer_${event.requestId}`,
+            tag: `assist_offer_${event.requestId}`,
             dedupeKey: `assist_offer:${event.requestId}:${userId}`,
             data: {
               requestId: event.requestId,
@@ -155,6 +163,8 @@ export class DriverAssistListener {
           titleAr: 'تم اقتراح توصيل بمساعدة',
           body,
           bodyAr,
+          collapseKey: `order_${event.orderId}_assist`,
+          tag: `order_${event.orderId}_assist`,
           dedupeKey: `assist_assigned:${event.orderId}:${event.deliveryGroupId ?? 'all'}:customer`,
           data: {
             kind: 'assist',
@@ -180,6 +190,8 @@ export class DriverAssistListener {
           titleAr: 'مساعد في توصيل',
           body: `You were assigned to assist delivery ${orderLabel}. You earn the full delivery fee.`,
           bodyAr: `تم تعيينك لمساعدة التوصيل ${orderLabel}. تحصل على كامل أجرة التوصيل.`,
+          collapseKey: `order_${event.orderId}_assist`,
+          tag: `order_${event.orderId}_assist`,
           dedupeKey: `assist_assigned:${event.orderId}:${event.deliveryGroupId ?? 'all'}:assist:${event.assistDriverUserId}`,
           data: {
             kind: 'assist',
@@ -207,6 +219,8 @@ export class DriverAssistListener {
           titleAr: 'تم تعيين سائق مساعد',
           body: `A second driver was added to delivery ${orderLabel}. You remain the primary driver.`,
           bodyAr: `تمت إضافة سائق ثانٍ للتوصيل ${orderLabel}. لا تزال السائق الأساسي.`,
+          collapseKey: `order_${event.orderId}_assist`,
+          tag: `order_${event.orderId}_assist`,
           dedupeKey: `assist_assigned:${event.orderId}:${event.deliveryGroupId ?? 'all'}:primary:${event.primaryDriverUserId}`,
           data: {
             kind: 'assist',
@@ -240,6 +254,7 @@ export class DriverAssistListener {
           body: 'The customer approved the assisted delivery.',
           bodyAr: 'وافق العميل على التوصيل بمساعدة.',
           data: {
+            kind: 'assist',
             orderId: event.orderId,
             ...groupFields,
             assistFee: event.assistFee,
@@ -251,6 +266,7 @@ export class DriverAssistListener {
           body: 'The customer declined the assisted delivery.',
           bodyAr: 'رفض العميل طلب التوصيل بمساعدة.',
           data: {
+            kind: 'assist',
             orderId: event.orderId,
             ...groupFields,
           },
@@ -260,6 +276,8 @@ export class DriverAssistListener {
       Array.from(recipients).flatMap((userId) => [
         this.enqueueNotification({
           userId,
+          collapseKey: `order_${event.orderId}_assist`,
+          tag: `order_${event.orderId}_assist`,
           dedupeKey: `assist_cust_decided:${event.orderId}:${event.deliveryGroupId ?? 'all'}:${event.approved}:${userId}`,
           ...copy,
         }),
@@ -276,6 +294,7 @@ export class DriverAssistListener {
   @OnEvent(EVENTS.DRIVER_ASSIST_TIMED_OUT, { async: true })
   async handleAssistTimedOut(event: DriverAssistTimedOutEvent): Promise<void> {
     const data = {
+      kind: 'assist',
       orderId: event.orderId,
       ...(event.deliveryGroupId
         ? { deliveryGroupId: event.deliveryGroupId }
@@ -321,6 +340,8 @@ export class DriverAssistListener {
             titleAr: 'انتهت مهلة التوصيل بمساعدة',
             body: msg.body,
             bodyAr: msg.bodyAr,
+            collapseKey: `order_${event.orderId}_assist`,
+            tag: `order_${event.orderId}_assist`,
             dedupeKey: `assist_timed_out:${event.orderId}:${event.deliveryGroupId ?? 'all'}:${msg.userId}`,
             data,
           }),
@@ -338,6 +359,8 @@ export class DriverAssistListener {
     data: Record<string, unknown>;
     persist?: boolean;
     ttlSeconds?: number;
+    collapseKey?: string;
+    tag?: string;
     dedupeKey?: string;
   }): Promise<void> {
     try {

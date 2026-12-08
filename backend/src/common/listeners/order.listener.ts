@@ -117,6 +117,8 @@ export class OrderListener {
             bodyAr: `أكّد العميل دفع الطلب ${event.orderNumber}. يرجى المراجعة وتأكيد الاستلام.`,
             type: NotificationType.PAYMENT,
             dedupeKey: `order_payment:${event.orderId}:PAID:${event.driverUserId}:${paymentDedupeBucket}`,
+            collapseKey: `order_${event.orderId}`,
+            tag: `order_${event.orderId}`,
             data: {
               kind: 'order',
               orderId: event.orderId,
@@ -142,6 +144,8 @@ export class OrderListener {
             bodyAr: `لم يتمكن السائق من تأكيد دفع الطلب ${event.orderNumber}. يرجى التحقق وإعادة إرسال الإيصال.`,
             type: NotificationType.PAYMENT,
             dedupeKey: `order_payment:${event.orderId}:PENDING:${event.customerUserId}:${paymentDedupeBucket}`,
+            collapseKey: `order_${event.orderId}`,
+            tag: `order_${event.orderId}`,
             data: {
               kind: 'order',
               orderId: event.orderId,
@@ -370,6 +374,8 @@ export class OrderListener {
             bodyAr: copy.bodyAr,
             type: NotificationType.ORDER_UPDATE,
             dedupeKey: `fulfillment_accepted:${event.fulfillmentId}:${event.parentStatus ?? 'none'}`,
+            collapseKey: `order_${event.orderId}`,
+            tag: `order_${event.orderId}`,
             data: {
               kind: 'order',
               orderId: event.orderId,
@@ -421,6 +427,8 @@ export class OrderListener {
           bodyAr: `${event.vendorNameAr ?? event.vendorName} لم يستطع تلبية الطلب: ${itemsAr}. ${event.rejectionReasonAr ?? event.rejectionReason}.${moneyAr}`,
           type: NotificationType.ORDER_UPDATE,
           dedupeKey: `vendor_rejected:${event.fulfillmentId}`,
+          collapseKey: `order_${event.orderId}`,
+          tag: `order_${event.orderId}`,
           data: {
             kind: 'order',
             orderId: event.orderId,

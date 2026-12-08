@@ -1,8 +1,20 @@
-import { Language, NotificationType } from '@prisma/client';
+import { DevicePlatform, Language, NotificationType } from '@prisma/client';
 import { PushService } from '../../infrastructure/push/push.service';
 import { PushProcessor } from '../../infrastructure/push/push.processor';
 import { NotificationsService, SOCKET_EVENTS } from './notifications.service';
 import { EventsProcessor } from '../events/events.processor';
+import { ChatListener } from '../../common/listeners/chat.listener';
+import { DriverListener } from '../../common/listeners/driver.listener';
+import { ShiftListener } from '../../common/listeners/shift.listener';
+import { DispatchEventsHandler } from '../events/dispatch-events.handler';
+import { OrderEventsHandler } from '../events/order-events.handler';
+import {
+  ChatMessageReadEvent,
+  DriverAssistRequestedEvent,
+  DriverBreakDecidedEvent,
+  OrderCancelledEvent,
+  ShiftReminderEvent,
+} from '../../common/events';
 import {
   EVENT_JOBS,
   PUSH_JOBS,
@@ -540,7 +552,95 @@ describe('Notifications Hardening & Enterprise Guarantees', () => {
 
       const ephemeralData = pushService.sendToDevices.mock.calls[1][3];
       expect(ephemeralData.type).toBe('DISPATCH');
+      expect(ephemeralData.category).toBe('OTLOB_DISPATCH');
       expect(ephemeralData.notificationId).toBeUndefined();
+    });
+
+    it('routes CHAT_MESSAGE as dataOnly on Android and native notification + category on iOS', async () => {
+      const prisma: any = {
+        notification: {
+          create: jest.fn().mockResolvedValue({
+            id: 'notif-chat-1',
+            userId: 'u-chat',
+            title: 'Ahmed',
+            titleAr: 'أحمد',
+            body: 'Hello!',
+            bodyAr: 'مرحباً!',
+            type: NotificationType.CHAT_MESSAGE,
+            data: { conversationId: 'conv-99' },
+            isRead: false,
+            createdAt: new Date(),
+          }),
+        },
+        user: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'u-chat',
+            isBanned: false,
+            deletedAt: null,
+            language: Language.EN,
+            devices: [
+              { token: 'tok-android', platform: DevicePlatform.ANDROID },
+              { token: 'tok-ios', platform: DevicePlatform.IOS },
+            ],
+            notificationSettings: null,
+          }),
+        },
+      };
+      const pushService: any = {
+        sendToDevices: jest.fn().mockResolvedValue(undefined),
+      };
+      const service = new NotificationsService(prisma, pushService, {
+        emitToUser: jest.fn().mockResolvedValue(undefined),
+      } as any);
+
+      await service.create({
+        userId: 'u-chat',
+        title: 'Ahmed',
+        titleAr: 'أحمد',
+        body: 'Hello!',
+        bodyAr: 'مرحباً!',
+        type: NotificationType.CHAT_MESSAGE,
+        collapseKey: 'chat_conv-99',
+        tag: 'chat_conv-99',
+        data: { conversationId: 'conv-99' },
+      });
+
+      expect(pushService.sendToDevices).toHaveBeenCalledWith(
+        ['tok-android'],
+        'Ahmed',
+        'Hello!',
+        expect.objectContaining({
+          type: NotificationType.CHAT_MESSAGE,
+          category: 'OTLOB_CHAT',
+          notificationId: 'notif-chat-1',
+          conversationId: 'conv-99',
+          lang: Language.EN,
+        }),
+        expect.objectContaining({
+          collapseKey: 'chat_conv-99',
+          tag: 'chat_conv-99',
+          category: 'OTLOB_CHAT',
+          dataOnly: true,
+        }),
+      );
+      expect(pushService.sendToDevices).toHaveBeenCalledWith(
+        ['tok-ios'],
+        'Ahmed',
+        'Hello!',
+        expect.objectContaining({
+          type: NotificationType.CHAT_MESSAGE,
+          category: 'OTLOB_CHAT',
+          notificationId: 'notif-chat-1',
+          conversationId: 'conv-99',
+        }),
+        expect.objectContaining({
+          collapseKey: 'chat_conv-99',
+          tag: 'chat_conv-99',
+          category: 'OTLOB_CHAT',
+        }),
+      );
+      const iosOptions = pushService.sendToDevices.mock.calls[1][4];
+      expect(iosOptions.dataOnly).toBeUndefined();
     });
 
     it('routes EVENT_JOBS.BROADCAST_ANNOUNCEMENT inside EventsProcessor with Redis idempotency', async () => {
@@ -589,6 +689,400 @@ describe('Notifications Hardening & Enterprise Guarantees', () => {
       });
       expect(res1).toEqual({ processed: 2, pushed: 2 });
       expect(res2).toEqual({ skipped: true });
+    });
+
+    it('routes DISPATCH and assist_offer pushes as dataOnly with actionable categories on Android', async () => {
+      const prisma: any = {
+        user: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'drv-u2',
+            isBanned: false,
+            deletedAt: null,
+            language: Language.EN,
+            devices: [
+              { token: 'tok-drv-and', platform: DevicePlatform.ANDROID },
+              { token: 'tok-drv-ios', platform: DevicePlatform.IOS },
+            ],
+            notificationSettings: null,
+          }),
+        },
+      };
+      const pushService: any = {
+        sendToDevices: jest.fn().mockResolvedValue(undefined),
+      };
+      const service = new NotificationsService(prisma, pushService, {
+        emitToUser: jest.fn().mockResolvedValue(undefined),
+      } as any);
+
+      await service.create({
+        userId: 'drv-u2',
+        title: 'New Delivery Request',
+        body: '45 EGP • 2.4km',
+        type: NotificationType.ORDER_UPDATE,
+        persist: false,
+        ttlSeconds: 45,
+        collapseKey: 'dispatch_d-77',
+        tag: 'dispatch_d-77',
+        data: { dispatchId: 'd-77', orderId: 'o-77', type: 'DISPATCH' },
+      });
+
+      expect(pushService.sendToDevices).toHaveBeenCalledWith(
+        ['tok-drv-and'],
+        'New Delivery Request',
+        '45 EGP • 2.4km',
+        expect.objectContaining({
+          category: 'OTLOB_DISPATCH',
+          dispatchId: 'd-77',
+        }),
+        expect.objectContaining({
+          ttlSeconds: 45,
+          collapseKey: 'dispatch_d-77',
+          category: 'OTLOB_DISPATCH',
+          dataOnly: true,
+        }),
+      );
+
+      await service.create({
+        userId: 'drv-u2',
+        title: 'Assist offer',
+        body: '40 EGP',
+        type: NotificationType.ORDER_UPDATE,
+        persist: false,
+        ttlSeconds: 60,
+        collapseKey: 'assist_offer_req-7',
+        tag: 'assist_offer_req-7',
+        data: { requestId: 'req-7', orderId: 'o-77', action: 'assist_offer' },
+      });
+
+      expect(pushService.sendToDevices).toHaveBeenCalledWith(
+        ['tok-drv-and'],
+        'Assist offer',
+        '40 EGP',
+        expect.objectContaining({
+          category: 'OTLOB_ASSIST',
+          requestId: 'req-7',
+        }),
+        expect.objectContaining({
+          ttlSeconds: 60,
+          category: 'OTLOB_ASSIST',
+          dataOnly: true,
+        }),
+      );
+    });
+
+    it('handles concurrent delete on markOneRead cleanly and skips empty socket read-sync broadcasts', async () => {
+      const id = '00000000-0000-4000-8000-000000000002';
+      const prisma: any = {
+        notification: {
+          findUnique: jest.fn().mockResolvedValue({
+            id,
+            userId: 'u-race',
+            isRead: false,
+          }),
+          update: jest
+            .fn()
+            .mockRejectedValue(
+              Object.assign(new Error('missing'), { code: 'P2025' }),
+            ),
+          updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+          deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        },
+      };
+      const socketService: any = {
+        emitToUser: jest.fn().mockResolvedValue(undefined),
+      };
+      const service = new NotificationsService(
+        prisma,
+        {} as any,
+        socketService,
+      );
+
+      await expect(service.markOneRead('u-race', id)).rejects.toThrow(
+        'notification.error.not_found',
+      );
+      await service.markRead('u-race', {});
+      await service.deleteAllRead('u-race');
+      await service.deleteAll('u-race');
+
+      expect(socketService.emitToUser).not.toHaveBeenCalled();
+    });
+
+    it('enriches listener and handler payloads with collapseKey, tag, and routing metadata', async () => {
+      const eventsQueue: any = { add: jest.fn().mockResolvedValue(undefined) };
+      const driverListener = new DriverListener(
+        { emitToUser: jest.fn().mockResolvedValue(undefined) } as any,
+        eventsQueue,
+      );
+      await driverListener.handleBreakDecided(
+        new DriverBreakDecidedEvent('drv-1', 'u-drv-1', 'brk-9', 'approved'),
+      );
+      expect(eventsQueue.add).toHaveBeenCalledWith(
+        EVENT_JOBS.NOTIFY,
+        expect.objectContaining({
+          dto: expect.objectContaining({
+            collapseKey: 'break_brk-9',
+            tag: 'break_brk-9',
+            data: expect.objectContaining({
+              kind: 'break',
+              type: 'DRIVER_BREAK_APPROVED',
+              action: 'approved',
+              breakId: 'brk-9',
+            }),
+          }),
+        }),
+      );
+
+      eventsQueue.add.mockClear();
+      const shiftListener = new ShiftListener(eventsQueue);
+      await shiftListener.handleShiftReminder(
+        new ShiftReminderEvent(
+          'u-drv-1',
+          'shf-3',
+          'zone-1',
+          'Maadi',
+          'المعادي',
+        ),
+      );
+      expect(eventsQueue.add).toHaveBeenCalledWith(
+        EVENT_JOBS.NOTIFY,
+        expect.objectContaining({
+          dto: expect.objectContaining({
+            collapseKey: 'shift_shf-3',
+            tag: 'shift_shf-3',
+          }),
+        }),
+      );
+
+      const notificationsService: any = {
+        create: jest.fn().mockResolvedValue({}),
+        createMany: jest.fn().mockResolvedValue([]),
+      };
+      const prisma: any = {
+        order: {
+          findUnique: jest.fn().mockResolvedValue({
+            zoneId: 'z-1',
+            orderType: 'STANDARD',
+            customer: { userId: 'u-c1' },
+            orderVendorFulfillments: [],
+            driver: null,
+          }),
+        },
+        user: {
+          findMany: jest.fn().mockResolvedValue([{ id: 'adm-1' }]),
+        },
+        driver: {
+          findMany: jest.fn().mockResolvedValue([{ userId: 'u-d1' }]),
+        },
+        orderVendorFulfillment: {
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        orderDeliveryGroup: {
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+      };
+      const dispatchHandler = new DispatchEventsHandler(
+        { emitToUser: jest.fn().mockResolvedValue(undefined) } as any,
+        notificationsService,
+        {} as any,
+        prisma,
+      );
+      await dispatchHandler.handleDriverAssistRequested(
+        new DriverAssistRequestedEvent(
+          'req-11',
+          'u-d0',
+          'ord-11',
+          'ORD-011',
+          'dg-1',
+          'Flat tire',
+          null,
+        ),
+      );
+      expect(notificationsService.createMany).toHaveBeenCalledWith([
+        expect.objectContaining({
+          userId: 'adm-1',
+          dedupeKey: 'assist_requested:req-11:adm-1',
+          collapseKey: 'assist_req_req-11',
+          tag: 'assist_req_req-11',
+          data: expect.objectContaining({
+            kind: 'assist_request',
+            type: 'ASSIST_REQUESTED',
+            orderNumber: 'ORD-011',
+          }),
+        }),
+      ]);
+
+      notificationsService.createMany.mockClear();
+      const orderHandler = new OrderEventsHandler(
+        { emitToUser: jest.fn().mockResolvedValue(undefined) } as any,
+        notificationsService,
+        { recordCancellation: jest.fn().mockResolvedValue(undefined) } as any,
+        {
+          closeSystemOrderConversation: jest.fn().mockResolvedValue(undefined),
+        } as any,
+        prisma,
+        {
+          syncDriverActiveOrders: jest.fn().mockResolvedValue(undefined),
+        } as any,
+      );
+      await orderHandler.handleOrderCancelled(
+        new OrderCancelledEvent(
+          'ord-11',
+          'ORD-011',
+          'c-1',
+          'u-c1',
+          null,
+          ['u-v1'],
+          'd-1',
+          'u-d1',
+          'Changed mind',
+          'u-c1',
+        ),
+      );
+      expect(notificationsService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'u-c1',
+          data: expect.objectContaining({
+            status: 'CANCELLED',
+            eventType: 'ORDER_CANCELLED',
+          }),
+        }),
+      );
+      expect(notificationsService.createMany).toHaveBeenCalledWith([
+        expect.objectContaining({
+          userId: 'u-v1',
+          data: expect.objectContaining({
+            status: 'CANCELLED',
+            eventType: 'ORDER_CANCELLED',
+          }),
+        }),
+        expect.objectContaining({
+          userId: 'u-d1',
+          data: expect.objectContaining({
+            status: 'CANCELLED',
+            eventType: 'ORDER_CANCELLED',
+          }),
+        }),
+      ]);
+    });
+
+    it('skips DB/socket/push in create() for banned or soft-deleted recipients', async () => {
+      const prisma: any = {
+        user: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValueOnce({
+              id: 'u-banned',
+              isBanned: true,
+              deletedAt: null,
+              language: Language.EN,
+              devices: [{ token: 'tok-ban', platform: DevicePlatform.ANDROID }],
+              notificationSettings: null,
+            })
+            .mockResolvedValueOnce(null),
+        },
+        notification: { create: jest.fn() },
+      };
+      const pushService: any = { sendToDevices: jest.fn() };
+      const socketService: any = { emitToUser: jest.fn() };
+      const service = new NotificationsService(
+        prisma,
+        pushService,
+        socketService,
+      );
+
+      const bannedRes = await service.create({
+        userId: 'u-banned',
+        title: 'Ignored',
+        type: NotificationType.SYSTEM,
+      });
+      const missingRes = await service.create({
+        userId: 'u-missing',
+        title: 'Ignored',
+        type: NotificationType.SYSTEM,
+      });
+
+      expect(bannedRes).toBeNull();
+      expect(missingRes).toBeNull();
+      expect(prisma.notification.create).not.toHaveBeenCalled();
+      expect(socketService.emitToUser).not.toHaveBeenCalled();
+      expect(pushService.sendToDevices).not.toHaveBeenCalled();
+    });
+
+    it('marks unread chat notifications read when ChatListener handles message read', async () => {
+      const socketService: any = {
+        emitToUser: jest.fn().mockResolvedValue(undefined),
+      };
+      const eventsQueue: any = { add: jest.fn().mockResolvedValue(undefined) };
+      const listener = new ChatListener(socketService, eventsQueue);
+
+      await listener.handleMessageRead(
+        new ChatMessageReadEvent(
+          'conv-42',
+          'u-reader',
+          ['u-reader', 'u-sender'],
+          new Date(),
+          'msg-9',
+        ),
+      );
+
+      expect(socketService.emitToUser).toHaveBeenCalledWith(
+        'u-sender',
+        SOCKET_EVENTS.CHAT_READ,
+        expect.objectContaining({
+          conversationId: 'conv-42',
+          userId: 'u-reader',
+        }),
+      );
+      expect(eventsQueue.add).toHaveBeenCalledWith(
+        EVENT_JOBS.MARK_CHAT_NOTIFICATIONS_READ,
+        { userId: 'u-reader', conversationId: 'conv-42' },
+        expect.objectContaining({ attempts: 2 }),
+      );
+
+      const prisma: any = {
+        notification: {
+          findMany: jest
+            .fn()
+            .mockResolvedValue([
+              { id: 'notif-chat-1' },
+              { id: 'notif-chat-2' },
+            ]),
+          updateMany: jest.fn().mockResolvedValue({ count: 2 }),
+        },
+      };
+      const notificationsService = new NotificationsService(
+        prisma,
+        {} as any,
+        socketService,
+      );
+      const processor = new EventsProcessor(
+        {} as any,
+        {} as any,
+        notificationsService,
+        {} as any,
+        {} as any,
+      );
+
+      const res = await processor.process({
+        name: EVENT_JOBS.MARK_CHAT_NOTIFICATIONS_READ,
+        data: { userId: 'u-reader', conversationId: 'conv-42' },
+      } as any);
+
+      expect(res).toEqual({ marked: 2 });
+      expect(prisma.notification.findMany).toHaveBeenCalledWith({
+        where: {
+          userId: 'u-reader',
+          type: NotificationType.CHAT_MESSAGE,
+          isRead: false,
+          data: { path: ['conversationId'], equals: 'conv-42' },
+        },
+        select: { id: true },
+      });
+      expect(socketService.emitToUser).toHaveBeenCalledWith(
+        'u-reader',
+        SOCKET_EVENTS.NOTIFICATION_READ,
+        { ids: ['notif-chat-1', 'notif-chat-2'] },
+      );
     });
   });
 });

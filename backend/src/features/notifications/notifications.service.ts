@@ -21,7 +21,13 @@ import {
   DispatchAnnouncementDto,
   AnnouncementAudience,
 } from './dto/dispatch-announcement.dto';
-import { Language, NotificationType, Prisma, Role } from '@prisma/client';
+import {
+  DevicePlatform,
+  Language,
+  NotificationType,
+  Prisma,
+  Role,
+} from '@prisma/client';
 import {
   CommonErrors,
   NotificationErrors,
@@ -45,6 +51,22 @@ export const SOCKET_EVENTS = {
 const ANNOUNCEMENT_BATCH_SIZE = 500;
 const FCM_DATA_SAFE_BYTES = 3500;
 
+const PUSH_RECIPIENT_SELECT = {
+  id: true,
+  language: true,
+  devices: { select: { token: true, platform: true } },
+  notificationSettings: {
+    select: {
+      pushEnabled: true,
+      orderUpdates: true,
+      chatMessages: true,
+      promotions: true,
+      system: true,
+      ticketUpdates: true,
+    },
+  },
+} as const;
+
 type PushSettingsShape = {
   pushEnabled: boolean;
   orderUpdates: boolean;
@@ -57,7 +79,7 @@ type PushSettingsShape = {
 type PushRecipientContext = {
   id: string;
   language: Language;
-  devices: Array<{ token: string }>;
+  devices: Array<{ token: string; platform?: DevicePlatform }>;
   notificationSettings: PushSettingsShape | null;
 };
 
@@ -76,6 +98,11 @@ export class NotificationsService {
 
   async create(dto: CreateNotificationDto) {
     const pushOptions = this.extractPushOptions(dto);
+    const { recipient, skip } = await this.resolveActiveRecipient(
+      dto.userId,
+      dto.type,
+    );
+    if (skip) return null;
 
     if (dto.persist === false) {
       const ephemeral = {
@@ -91,22 +118,7 @@ export class NotificationsService {
         createdAt: new Date(),
       };
 
-      try {
-        await this.dispatchPush(
-          dto.userId,
-          dto.type,
-          dto.title,
-          dto.titleAr ?? null,
-          dto.body ?? null,
-          dto.bodyAr ?? null,
-          dto.data,
-          pushOptions,
-        );
-      } catch (err) {
-        this.logger.error(
-          `Push dispatch failed for user ${dto.userId}: ${(err as Error).message}`,
-        );
-      }
+      await this.safeDispatchPush(dto, pushOptions, undefined, recipient);
 
       return ephemeral;
     }
@@ -124,34 +136,12 @@ export class NotificationsService {
       },
     });
 
-    this.emitSocketNotification(dto.userId, {
-      id: notification.id,
-      title: notification.title,
-      titleAr: notification.titleAr,
-      body: notification.body,
-      bodyAr: notification.bodyAr,
-      type: notification.type,
-      data: notification.data,
-      createdAt: notification.createdAt,
-    });
+    this.emitSocketNotification(
+      dto.userId,
+      this.toSocketNotificationPayload(notification),
+    );
 
-    try {
-      await this.dispatchPush(
-        dto.userId,
-        dto.type,
-        dto.title,
-        dto.titleAr ?? null,
-        dto.body ?? null,
-        dto.bodyAr ?? null,
-        dto.data,
-        pushOptions,
-        notification.id,
-      );
-    } catch (err) {
-      this.logger.error(
-        `Push dispatch failed for user ${dto.userId}: ${(err as Error).message}`,
-      );
-    }
+    await this.safeDispatchPush(dto, pushOptions, notification.id, recipient);
 
     return notification;
   }
@@ -162,21 +152,7 @@ export class NotificationsService {
     const userIds = [...new Set(dtos.map((d) => d.userId).filter(Boolean))];
     const users = await this.prisma.user.findMany({
       where: { id: { in: userIds }, isBanned: false, deletedAt: null },
-      select: {
-        id: true,
-        language: true,
-        devices: { select: { token: true } },
-        notificationSettings: {
-          select: {
-            pushEnabled: true,
-            orderUpdates: true,
-            chatMessages: true,
-            promotions: true,
-            system: true,
-            ticketUpdates: true,
-          },
-        },
-      },
+      select: PUSH_RECIPIENT_SELECT,
     });
 
     const userMap = new Map(users.map((u) => [u.id, u]));
@@ -217,16 +193,10 @@ export class NotificationsService {
       });
 
       for (const p of persistentRecords) {
-        this.emitSocketNotification(p.userId, {
-          id: p.id,
-          title: p.title,
-          titleAr: p.titleAr,
-          body: p.body,
-          bodyAr: p.bodyAr,
-          type: p.type,
-          data: p.data ?? null,
-          createdAt: p.createdAt,
-        });
+        this.emitSocketNotification(
+          p.userId,
+          this.toSocketNotificationPayload(p),
+        );
       }
     }
 
@@ -257,6 +227,88 @@ export class NotificationsService {
     return activeItems.map((i) => i.record);
   }
 
+  private async resolveActiveRecipient(
+    userId: string,
+    type: NotificationType,
+  ): Promise<{ recipient?: PushRecipientContext; skip: boolean }> {
+    if (typeof this.prisma?.user?.findUnique !== 'function') {
+      return { skip: false };
+    }
+
+    try {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          ...PUSH_RECIPIENT_SELECT,
+          isBanned: true,
+          deletedAt: true,
+        },
+      });
+
+      if (!user || user.isBanned || user.deletedAt) {
+        this.logger.warn(
+          `User ${userId} missing/banned/deleted, skipping notification (type=${type})`,
+        );
+        return { skip: true };
+      }
+
+      return {
+        skip: false,
+        recipient: {
+          id: user.id ?? userId,
+          language: user.language,
+          devices: user.devices,
+          notificationSettings: user.notificationSettings,
+        },
+      };
+    } catch (err) {
+      this.logger.warn(
+        `Pre-create user lookup failed for ${userId}; continuing with persistence: ${(err as Error).message}`,
+      );
+      return { skip: false };
+    }
+  }
+
+  private async safeDispatchPush(
+    dto: CreateNotificationDto,
+    options?: PushSendOptions,
+    notificationId?: string,
+    recipient?: PushRecipientContext,
+  ): Promise<void> {
+    try {
+      if (recipient) {
+        await this.dispatchPushForUser(
+          recipient,
+          dto.type,
+          dto.title,
+          dto.titleAr ?? null,
+          dto.body ?? null,
+          dto.bodyAr ?? null,
+          dto.data,
+          options,
+          notificationId,
+        );
+        return;
+      }
+
+      await this.dispatchPush(
+        dto.userId,
+        dto.type,
+        dto.title,
+        dto.titleAr ?? null,
+        dto.body ?? null,
+        dto.bodyAr ?? null,
+        dto.data,
+        options,
+        notificationId,
+      );
+    } catch (err) {
+      this.logger.error(
+        `Push dispatch failed for user ${dto.userId}: ${(err as Error).message}`,
+      );
+    }
+  }
+
   private async dispatchPush(
     userId: string,
     type: NotificationType,
@@ -271,21 +323,9 @@ export class NotificationsService {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
-        id: true,
+        ...PUSH_RECIPIENT_SELECT,
         isBanned: true,
         deletedAt: true,
-        language: true,
-        devices: { select: { token: true } },
-        notificationSettings: {
-          select: {
-            pushEnabled: true,
-            orderUpdates: true,
-            chatMessages: true,
-            promotions: true,
-            system: true,
-            ticketUpdates: true,
-          },
-        },
       },
     });
 
@@ -335,10 +375,9 @@ export class NotificationsService {
       return;
     }
 
-    const tokens = Array.from(
-      new Set((user.devices ?? []).map((d) => d.token).filter(Boolean)),
-    );
-    if (!tokens.length) {
+    const devices = (user.devices ?? []).filter((d) => Boolean(d.token));
+    const uniqueTokens = Array.from(new Set(devices.map((d) => d.token)));
+    if (!uniqueTokens.length) {
       this.logger.warn(
         `No registered FCM devices for user ${user.id}, skipping push (type=${type})`,
       );
@@ -361,17 +400,57 @@ export class NotificationsService {
       notificationId,
     );
 
-    if (options && Object.keys(options).length > 0) {
+    const category =
+      sanitizedData?.category ?? this.resolveCategory(type, data);
+    const androidActionTokens =
+      category === 'OTLOB_CHAT' ||
+      category === 'OTLOB_DISPATCH' ||
+      category === 'OTLOB_ASSIST'
+        ? Array.from(
+            new Set(
+              devices
+                .filter((d) => d.platform === DevicePlatform.ANDROID)
+                .map((d) => d.token),
+            ),
+          )
+        : [];
+
+    if (androidActionTokens.length > 0) {
+      const androidSet = new Set(androidActionTokens);
+      const otherTokens = uniqueTokens.filter((t) => !androidSet.has(t));
+      const androidActionData: Record<string, string> = {
+        ...(sanitizedData ?? {}),
+        lang: user.language,
+      };
+      await Promise.all([
+        this.pushService.sendToDevices(
+          androidActionTokens,
+          pushTitle,
+          pushBody,
+          androidActionData,
+          { ...options, category, dataOnly: true },
+        ),
+        otherTokens.length > 0
+          ? this.pushService.sendToDevices(
+              otherTokens,
+              pushTitle,
+              pushBody,
+              sanitizedData,
+              { ...options, category },
+            )
+          : Promise.resolve(),
+      ]);
+    } else if (options && Object.keys(options).length > 0) {
       await this.pushService.sendToDevices(
-        tokens,
+        uniqueTokens,
         pushTitle,
         pushBody,
         sanitizedData,
-        options,
+        { ...options, category },
       );
     } else {
       await this.pushService.sendToDevices(
-        tokens,
+        uniqueTokens,
         pushTitle,
         pushBody,
         sanitizedData,
@@ -379,7 +458,7 @@ export class NotificationsService {
     }
 
     this.logger.log(
-      `Push queued → user ${user.id} | type=${type} | lang=${user.language} | ${tokens.length} device(s)`,
+      `Push queued → user ${user.id} | type=${type} | lang=${user.language} | ${uniqueTokens.length} device(s)`,
     );
   }
 
@@ -396,20 +475,52 @@ export class NotificationsService {
     return Object.keys(options).length > 0 ? options : undefined;
   }
 
-  private emitSocketNotification(userId: string, payload: unknown) {
+  private toSocketNotificationPayload(item: {
+    id: string;
+    title: string;
+    titleAr: string | null;
+    body: string | null;
+    bodyAr: string | null;
+    type: NotificationType;
+    data?: unknown;
+    createdAt: Date;
+  }) {
+    return {
+      id: item.id,
+      title: item.title,
+      titleAr: item.titleAr,
+      body: item.body,
+      bodyAr: item.bodyAr,
+      type: item.type,
+      data: item.data ?? null,
+      createdAt: item.createdAt,
+    };
+  }
+
+  private emitSocketEvent(
+    userId: string,
+    event: string,
+    payload: unknown,
+    context: string,
+  ) {
     if (typeof this.socketService?.emitToUser !== 'function') return;
     Promise.resolve(
-      this.socketService.emitToUser(
-        userId,
-        SOCKET_EVENTS.NOTIFICATION,
-        payload,
-      ),
+      this.socketService.emitToUser(userId, event, payload),
     ).catch((err: unknown) =>
       this.logger.error(
-        `Socket emit failed for user ${userId}: ${
+        `${context} failed for user ${userId}: ${
           err instanceof Error ? err.message : String(err)
         }`,
       ),
+    );
+  }
+
+  private emitSocketNotification(userId: string, payload: unknown) {
+    this.emitSocketEvent(
+      userId,
+      SOCKET_EVENTS.NOTIFICATION,
+      payload,
+      'Socket emit',
     );
   }
 
@@ -423,19 +534,11 @@ export class NotificationsService {
       deletedIds?: string[];
     },
   ) {
-    if (typeof this.socketService?.emitToUser !== 'function') return;
-    Promise.resolve(
-      this.socketService.emitToUser(
-        userId,
-        SOCKET_EVENTS.NOTIFICATION_READ,
-        payload,
-      ),
-    ).catch((err: unknown) =>
-      this.logger.error(
-        `Socket read-sync failed for user ${userId}: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
-      ),
+    this.emitSocketEvent(
+      userId,
+      SOCKET_EVENTS.NOTIFICATION_READ,
+      payload,
+      'Socket read-sync',
     );
   }
 
@@ -450,6 +553,26 @@ export class NotificationsService {
       return cleanAr || cleanEn;
     }
     return cleanEn || cleanAr;
+  }
+
+  private resolveCategory(
+    type: NotificationType,
+    data?: Record<string, any> | null,
+  ): string {
+    switch (type) {
+      case NotificationType.CHAT_MESSAGE:
+        return 'OTLOB_CHAT';
+      case NotificationType.ORDER_UPDATE:
+        if (data?.dispatchId) return 'OTLOB_DISPATCH';
+        if (data?.action === 'assist_offer') return 'OTLOB_ASSIST';
+        return 'OTLOB_ORDER';
+      case NotificationType.PAYMENT:
+        return 'OTLOB_PAYMENT';
+      case NotificationType.TICKET_UPDATE:
+        return 'OTLOB_TICKET';
+      default:
+        return 'OTLOB_GENERAL';
+    }
   }
 
   private buildPushData(
@@ -474,6 +597,9 @@ export class NotificationsService {
     if (body && !sanitized.body) sanitized.body = body;
     if (bodyAr && !sanitized.bodyAr) sanitized.bodyAr = bodyAr;
     if (type && !sanitized.type) sanitized.type = type;
+    if (type && !sanitized.category) {
+      sanitized.category = this.resolveCategory(type, data);
+    }
     if (notificationId && !sanitized.notificationId) {
       sanitized.notificationId = notificationId;
     }
@@ -503,6 +629,7 @@ export class NotificationsService {
         const protectedKeys = new Set([
           'id',
           'notificationId',
+          'category',
           'kind',
           'route',
           'type',
@@ -520,6 +647,9 @@ export class NotificationsService {
           'shiftId',
           'breakId',
           'transactionId',
+          'deliveryGroupId',
+          'expiresAt',
+          'lang',
         ]);
         for (const [key, val] of Object.entries(sanitized)) {
           if (protectedKeys.has(key) || val.length <= 200) continue;
@@ -582,7 +712,7 @@ export class NotificationsService {
     const [notifications, total, unreadCount] = await Promise.all([
       this.prisma.notification.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip,
         take: limit,
       }),
@@ -600,17 +730,23 @@ export class NotificationsService {
     };
   }
 
-  async getOne(userId: string, notificationId: string) {
+  private async findOwnedNotification(userId: string, notificationId: string) {
     const notification = await this.prisma.notification.findUnique({
       where: { id: notificationId },
     });
 
-    if (!notification)
+    if (!notification) {
       throw new NotFoundException(NotificationErrors.NOT_FOUND);
-    if (notification.userId !== userId)
+    }
+    if (notification.userId !== userId) {
       throw new ForbiddenException(CommonErrors.FORBIDDEN);
+    }
 
     return notification;
+  }
+
+  async getOne(userId: string, notificationId: string) {
+    return this.findOwnedNotification(userId, notificationId);
   }
 
   async getUnreadCount(userId: string): Promise<number> {
@@ -633,7 +769,9 @@ export class NotificationsService {
         data: { isRead: true },
       });
 
-      this.emitSocketNotificationRead(userId, { ids: uniqueIds });
+      if (count > 0) {
+        this.emitSocketNotificationRead(userId, { ids: uniqueIds });
+      }
       return { marked: count };
     }
 
@@ -642,39 +780,68 @@ export class NotificationsService {
       data: { isRead: true },
     });
 
-    this.emitSocketNotificationRead(userId, { all: true });
+    if (count > 0) {
+      this.emitSocketNotificationRead(userId, { all: true });
+    }
     return { marked: count };
   }
 
   async markOneRead(userId: string, notificationId: string) {
-    const notification = await this.prisma.notification.findUnique({
-      where: { id: notificationId },
-    });
-
-    if (!notification)
-      throw new NotFoundException(NotificationErrors.NOT_FOUND);
-    if (notification.userId !== userId)
-      throw new ForbiddenException(CommonErrors.FORBIDDEN);
+    const notification = await this.findOwnedNotification(
+      userId,
+      notificationId,
+    );
 
     if (notification.isRead) return notification;
 
-    const updated = await this.prisma.notification.update({
-      where: { id: notificationId },
+    try {
+      const updated = await this.prisma.notification.update({
+        where: { id: notificationId },
+        data: { isRead: true },
+      });
+      this.emitSocketNotificationRead(userId, { ids: [notificationId] });
+      return updated;
+    } catch (err: unknown) {
+      if ((err as { code?: string })?.code === 'P2025') {
+        throw new NotFoundException(NotificationErrors.NOT_FOUND);
+      }
+      throw err;
+    }
+  }
+
+  async markConversationNotificationsRead(
+    userId: string,
+    conversationId: string,
+  ): Promise<{ marked: number }> {
+    const unread = await this.prisma.notification.findMany({
+      where: {
+        userId,
+        type: NotificationType.CHAT_MESSAGE,
+        isRead: false,
+        data: { path: ['conversationId'], equals: conversationId },
+      },
+      select: { id: true },
+    });
+
+    if (unread.length === 0) {
+      return { marked: 0 };
+    }
+
+    const ids = unread.map((n) => n.id);
+    const { count } = await this.prisma.notification.updateMany({
+      where: { id: { in: ids }, userId, isRead: false },
       data: { isRead: true },
     });
-    this.emitSocketNotificationRead(userId, { ids: [notificationId] });
-    return updated;
+
+    if (count > 0) {
+      this.emitSocketNotificationRead(userId, { ids });
+    }
+
+    return { marked: count };
   }
 
   async deleteOne(userId: string, notificationId: string) {
-    const notification = await this.prisma.notification.findUnique({
-      where: { id: notificationId },
-    });
-
-    if (!notification)
-      throw new NotFoundException(NotificationErrors.NOT_FOUND);
-    if (notification.userId !== userId)
-      throw new ForbiddenException(CommonErrors.FORBIDDEN);
+    await this.findOwnedNotification(userId, notificationId);
 
     const { count } = await this.prisma.notification.deleteMany({
       where: { id: notificationId, userId },
@@ -690,7 +857,9 @@ export class NotificationsService {
     const { count } = await this.prisma.notification.deleteMany({
       where: { userId, isRead: true },
     });
-    this.emitSocketNotificationRead(userId, { deletedRead: true });
+    if (count > 0) {
+      this.emitSocketNotificationRead(userId, { deletedRead: true });
+    }
     return { deleted: count };
   }
 
@@ -698,7 +867,9 @@ export class NotificationsService {
     const { count } = await this.prisma.notification.deleteMany({
       where: { userId },
     });
-    this.emitSocketNotificationRead(userId, { all: true, cleared: true });
+    if (count > 0) {
+      this.emitSocketNotificationRead(userId, { all: true, cleared: true });
+    }
     return { deleted: count };
   }
 
@@ -779,6 +950,7 @@ export class NotificationsService {
         body: cleanBody || null,
         bodyAr: cleanBodyAr || null,
       },
+      notificationType,
     );
 
     const roleWhere = this.audienceToUserWhere(dto.audience);
@@ -793,21 +965,7 @@ export class NotificationsService {
         },
         orderBy: { id: 'asc' },
         take: ANNOUNCEMENT_BATCH_SIZE,
-        select: {
-          id: true,
-          language: true,
-          devices: { select: { token: true } },
-          notificationSettings: {
-            select: {
-              pushEnabled: true,
-              orderUpdates: true,
-              chatMessages: true,
-              promotions: true,
-              system: true,
-              ticketUpdates: true,
-            },
-          },
-        },
+        select: PUSH_RECIPIENT_SELECT,
       });
 
       if (users.length === 0) break;
@@ -833,16 +991,10 @@ export class NotificationsService {
       });
 
       for (const p of dbPayloads) {
-        this.emitSocketNotification(p.userId, {
-          id: p.id,
-          title: p.title,
-          titleAr: p.titleAr,
-          body: p.body,
-          bodyAr: p.bodyAr,
-          type: p.type,
-          data: dto.data ?? null,
-          createdAt: p.createdAt,
-        });
+        this.emitSocketNotification(
+          p.userId,
+          this.toSocketNotificationPayload({ ...p, data: dto.data ?? null }),
+        );
       }
 
       const tokensAr: string[] = [];

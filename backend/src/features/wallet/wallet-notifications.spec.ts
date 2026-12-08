@@ -705,6 +705,7 @@ describe('Driver Adjustments (WalletTopUpRequest) Push Notification Lifecycle', 
           body: 'Ahmed submitted 500 EGP',
           bodyAr: 'قدّم السائق أحمد 500 ج.م',
           type: NotificationType.PAYMENT,
+          category: 'OTLOB_PAYMENT',
           notificationId: 'notif-1',
         },
       );

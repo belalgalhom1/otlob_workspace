@@ -37,6 +37,8 @@ export class ShiftListener {
     bodyAr?: string | null;
     type: NotificationType;
     dedupeKey?: string;
+    collapseKey?: string;
+    tag?: string;
     data?: Record<string, unknown>;
   }) {
     try {
@@ -67,6 +69,8 @@ export class ShiftListener {
       bodyAr: `ورديتك في ${zoneAr} تبدأ خلال 30 دقيقة! كن داخل المنطقة وابدأها لتظهر متصلاً.`,
       type: NotificationType.SYSTEM,
       dedupeKey: `shift_reminder:${event.shiftId}:${event.driverUserId}`,
+      collapseKey: `shift_${event.shiftId}`,
+      tag: `shift_${event.shiftId}`,
       data: {
         shiftId: event.shiftId,
         type: 'SHIFT_REMINDER',
@@ -86,6 +90,8 @@ export class ShiftListener {
         'فاتتك ورديتك المجدولة دون بدئها. سيؤثر ذلك على تقييم مستواك الأسبوعي.',
       type: NotificationType.SYSTEM,
       dedupeKey: `shift_missed:${event.shiftId}:${event.driverUserId}`,
+      collapseKey: `shift_${event.shiftId}`,
+      tag: `shift_${event.shiftId}`,
       data: { shiftId: event.shiftId, type: 'SHIFT_MISSED' },
     });
   }
@@ -100,6 +106,8 @@ export class ShiftListener {
       bodyAr: 'لم يتم قبول طلب التبديل. يرجى الحضور للوردية خلال 30 دقيقة.',
       type: NotificationType.SYSTEM,
       dedupeKey: `shift_swap_cancelled:${event.shiftId}:${event.driverUserId}`,
+      collapseKey: `shift_${event.shiftId}`,
+      tag: `shift_${event.shiftId}`,
       data: { shiftId: event.shiftId, type: 'SHIFT_SWAP_CANCELLED' },
     });
   }
@@ -125,6 +133,8 @@ export class ShiftListener {
         : 'تم إزالة وردية مسندة إليك من قبل الإدارة. افتح التطبيق لعرض جدولك المحدّث.',
       type: NotificationType.SYSTEM,
       dedupeKey: `shift_removed:${event.shiftId}:${event.driverUserId}:${count}`,
+      collapseKey: `shift_${event.shiftId}`,
+      tag: `shift_${event.shiftId}`,
       data: {
         shiftId: event.shiftId,
         type: 'SHIFT_REMOVED',
@@ -143,6 +153,8 @@ export class ShiftListener {
       bodyAr: 'تم إسناد وردية جديدة إليك. افتح التطبيق لعرض جدولك.',
       type: NotificationType.SYSTEM,
       dedupeKey: `shift_assigned:${event.shiftId}:${event.driverUserId}`,
+      collapseKey: `shift_${event.shiftId}`,
+      tag: `shift_${event.shiftId}`,
       data: { shiftId: event.shiftId, type: 'SHIFT_ASSIGNED' },
     });
   }
@@ -160,6 +172,8 @@ export class ShiftListener {
         'تم توفّر مقعد في وردية كنت تنتظرها وأصبحت لك الآن. افتح التطبيق لعرض جدولك.',
       type: NotificationType.SYSTEM,
       dedupeKey: `shift_waitlist:${event.shiftPoolId}:${event.driverUserId}`,
+      collapseKey: `shift_waitlist_${event.shiftPoolId}`,
+      tag: `shift_waitlist_${event.shiftPoolId}`,
       data: { shiftPoolId: event.shiftPoolId, type: 'WAITLIST_PROMOTED' },
     });
   }

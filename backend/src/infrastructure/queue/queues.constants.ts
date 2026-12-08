@@ -81,6 +81,7 @@ export const EVENT_JOBS = {
   CLEAR_CART: 'event.clear_cart',
   NOTIFY: 'event.notify',
   CHAT_NOTIFICATIONS: 'event.chat_notifications',
+  MARK_CHAT_NOTIFICATIONS_READ: 'event.mark_chat_notifications_read',
   BROADCAST_ANNOUNCEMENT: 'event.broadcast_announcement',
 } as const;
 

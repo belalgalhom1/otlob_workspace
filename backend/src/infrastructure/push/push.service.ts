@@ -34,6 +34,8 @@ export class PushService {
           ...(options.collapseKey ? { collapseKey: options.collapseKey } : {}),
           ...(options.tag ? { tag: options.tag } : {}),
           ...(options.channelId ? { channelId: options.channelId } : {}),
+          ...(options.category ? { category: options.category } : {}),
+          ...(options.dataOnly ? { dataOnly: true } : {}),
         }
       : {};
 

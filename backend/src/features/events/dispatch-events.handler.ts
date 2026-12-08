@@ -61,6 +61,17 @@ export class DispatchEventsHandler {
     );
 
     const distanceLabel = Number(event.distanceKm ?? 0).toFixed(1);
+    const earnings = Number(event.estimatedEarnings ?? 0);
+    const earningsEn = earnings > 0 ? `${Math.round(earnings)} EGP • ` : '';
+    const earningsAr = earnings > 0 ? `${Math.round(earnings)} ج.م • ` : '';
+    const routeEn =
+      event.pickupLocationName && event.dropoffLocationName
+        ? ` — ${event.pickupLocationName} → ${event.dropoffLocationName}`
+        : '';
+    const routeAr =
+      event.pickupLocationName && event.dropoffLocationName
+        ? ` — من ${event.pickupLocationName} إلى ${event.dropoffLocationName}`
+        : '';
     const isRide = event.type === OrderType.RIDE;
     const isCustomDelivery = event.type === OrderType.CUSTOM_DELIVERY;
 
@@ -77,15 +88,15 @@ export class DispatchEventsHandler {
           ? 'طلب توصيل خاص جديد'
           : 'طلب توصيل جديد',
       body: isRide
-        ? `Ride ${event.orderNumber} — ${distanceLabel}km`
+        ? `${earningsEn}${distanceLabel}km — Ride ${event.orderNumber}${routeEn}`
         : isCustomDelivery
-          ? `Delivery ${event.orderNumber} — ${distanceLabel}km`
-          : `Order ${event.orderNumber} — ${distanceLabel}km`,
+          ? `${earningsEn}${distanceLabel}km — Delivery ${event.orderNumber}${routeEn}`
+          : `${earningsEn}${distanceLabel}km — Order ${event.orderNumber}${routeEn}`,
       bodyAr: isRide
-        ? `رحلة ${event.orderNumber} — ${distanceLabel} كم`
+        ? `${earningsAr}${distanceLabel} كم — رحلة ${event.orderNumber}${routeAr}`
         : isCustomDelivery
-          ? `توصيل ${event.orderNumber} — ${distanceLabel} كم`
-          : `طلب ${event.orderNumber} — ${distanceLabel} كم`,
+          ? `${earningsAr}${distanceLabel} كم — توصيل ${event.orderNumber}${routeAr}`
+          : `${earningsAr}${distanceLabel} كم — طلب ${event.orderNumber}${routeAr}`,
       type: NotificationType.ORDER_UPDATE,
       persist: false,
       ttlSeconds: 45,
@@ -94,7 +105,16 @@ export class DispatchEventsHandler {
       data: {
         dispatchId: event.dispatchId,
         orderId: event.orderId,
+        orderNumber: event.orderNumber,
         orderType: event.type,
+        estimatedEarnings: event.estimatedEarnings ?? null,
+        pickupLocationName: event.pickupLocationName ?? null,
+        dropoffLocationName: event.dropoffLocationName ?? null,
+        distanceKm: event.distanceKm ?? null,
+        expiresAt:
+          event.expiresAt instanceof Date
+            ? event.expiresAt.toISOString()
+            : (event.expiresAt ?? null),
         kind: 'dispatch',
         type: 'DISPATCH',
       },
@@ -176,9 +196,15 @@ export class DispatchEventsHandler {
         body: `A driver requested assistance on order ${event.orderNumber}.`,
         bodyAr: `طلب سائق المساعدة في الطلب ${event.orderNumber}.`,
         type: NotificationType.SYSTEM,
+        dedupeKey: `assist_requested:${event.requestId}:${id}`,
+        collapseKey: `assist_req_${event.requestId}`,
+        tag: `assist_req_${event.requestId}`,
         data: {
+          kind: 'assist_request',
+          type: 'ASSIST_REQUESTED',
           requestId: event.requestId,
           orderId: event.orderId,
+          orderNumber: event.orderNumber,
           deliveryGroupId: event.deliveryGroupId,
           driverUserId: event.driverUserId,
         },

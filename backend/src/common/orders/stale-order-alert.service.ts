@@ -23,9 +23,7 @@ const DRIVERLESS_GROUP_STATUSES: DeliveryGroupStatus[] = [
 ];
 
 export type StaleOrderAlertReason =
-  | 'PENDING_VENDOR'
-  | 'NO_DRIVER_FOUND'
-  | 'PENDING_PAYMENT';
+  'PENDING_VENDOR' | 'NO_DRIVER_FOUND' | 'PENDING_PAYMENT';
 
 export const DEFAULT_STALE_ORDER_ALERT_INTERVAL_MINS = 5;
 
@@ -51,7 +49,9 @@ export class StaleOrderAlertService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly redis?: RedisService,
-    @Optional() @InjectQueue(QUEUES.EVENTS) private readonly eventsQueue?: Queue,
+    @Optional()
+    @InjectQueue(QUEUES.EVENTS)
+    private readonly eventsQueue?: Queue,
   ) {}
 
   resolveIntervalMins(rawValue?: number | null): number {
@@ -143,35 +143,35 @@ export class StaleOrderAlertService {
       recipientIds.map((adminId) => {
         const dedupeKey = `stale_order_alert:${input.orderId}:${input.reason}:${adminId}:${bucket}`;
         const jobId = `stale_order_alert_${input.orderId}_${input.reason}_${adminId}_${bucket}`;
-        return this.eventsQueue!
-          .add(
-            EVENT_JOBS.NOTIFY,
-            {
-              dto: {
-                userId: adminId,
-                title,
-                titleAr,
-                body,
-                bodyAr,
-                type: NotificationType.ORDER_UPDATE,
-                dedupeKey,
-                data: {
-                  kind: 'stale_order_alert',
-                  alertReason: input.reason,
-                  orderId: input.orderId,
-                  orderNumber: input.orderNumber,
-                  elapsedMins: String(elapsedMins),
-                  intervalMins: String(intervalMins),
-                },
+        return this.eventsQueue!.add(
+          EVENT_JOBS.NOTIFY,
+          {
+            dto: {
+              userId: adminId,
+              title,
+              titleAr,
+              body,
+              bodyAr,
+              type: NotificationType.ORDER_UPDATE,
+              dedupeKey,
+              collapseKey: `stale_order_${input.orderId}_${input.reason}`,
+              tag: `stale_order_${input.orderId}_${input.reason}`,
+              data: {
+                kind: 'stale_order_alert',
+                alertReason: input.reason,
+                orderId: input.orderId,
+                orderNumber: input.orderNumber,
+                elapsedMins: String(elapsedMins),
+                intervalMins: String(intervalMins),
               },
             },
-            { jobId },
-          )
-          .catch((err: unknown) => {
-            this.logger.error(
-              `Failed to enqueue stale order alert for #${input.orderNumber} -> admin ${adminId}: ${err instanceof Error ? err.message : String(err)}`,
-            );
-          });
+          },
+          { jobId },
+        ).catch((err: unknown) => {
+          this.logger.error(
+            `Failed to enqueue stale order alert for #${input.orderNumber} -> admin ${adminId}: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        });
       }),
     );
 
@@ -249,7 +249,9 @@ export class StaleOrderAlertService {
         return (
           order.paymentStatus === 'PENDING' &&
           (order.status === OrderStatus.PENDING_PAYMENT ||
-            groups.some((g) => g.status === DeliveryGroupStatus.PENDING_PAYMENT))
+            groups.some(
+              (g) => g.status === DeliveryGroupStatus.PENDING_PAYMENT,
+            ))
         );
     }
   }

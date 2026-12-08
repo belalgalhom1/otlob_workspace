@@ -48,6 +48,33 @@ export class WalletListener {
     @Optional() private readonly prisma?: PrismaService,
   ) {}
 
+  private enqueueNotification(
+    dto: {
+      userId: string;
+      title: string;
+      titleAr?: string | null;
+      body?: string | null;
+      bodyAr?: string | null;
+      type: NotificationType;
+      dedupeKey?: string;
+      collapseKey?: string;
+      tag?: string;
+      data?: Record<string, unknown>;
+    },
+    jobId: string,
+    context: string,
+    includeStack = false,
+  ) {
+    return this.eventsQueue
+      .add(EVENT_JOBS.NOTIFY, { dto }, { jobId })
+      .catch((error: unknown) => {
+        this.logger.error(
+          `Failed to enqueue ${context}: ${error instanceof Error ? error.message : String(error)}`,
+          includeStack && error instanceof Error ? error.stack : undefined,
+        );
+      });
+  }
+
   @OnEvent(EVENTS.WALLET_TOPUP_SUBMITTED, { async: true })
   async handleTopUpSubmitted(event: WalletTopUpSubmittedEvent) {
     if (!this.prisma) {
@@ -107,40 +134,34 @@ export class WalletListener {
         uniqueRecipientIds.map((adminId) => {
           const dedupeKey = `wallet_topup_submitted:${event.requestId}:${adminId}`;
           const jobId = `wallet_topup_submitted_${event.requestId}_${adminId}`;
-          return this.eventsQueue
-            .add(
-              EVENT_JOBS.NOTIFY,
-              {
-                dto: {
-                  userId: adminId,
-                  title: 'New Driver Adjustment Request',
-                  titleAr: 'طلب تسوية محفظة جديد من سائق',
-                  body: `${driverName} submitted a wallet adjustment of ${event.amount} EGP${walletSuffixEn}.`,
-                  bodyAr: `قدّم السائق ${driverName} طلب تسوية محفظة بمبلغ ${event.amount} ج.م${walletSuffixAr}.`,
-                  type: NotificationType.PAYMENT,
-                  dedupeKey,
-                  data: {
-                    kind: 'wallet_topup',
-                    action: 'submitted',
-                    route: 'wallet_topup_details',
-                    requestId: event.requestId,
-                    topUpId: event.requestId,
-                    driverId: event.driverId,
-                    driverName,
-                    amount: String(event.amount),
-                    status: 'PENDING',
-                    platformWalletType: event.platformWalletType,
-                    platformWalletNumber: event.platformWalletNumber,
-                  },
-                },
+          return this.enqueueNotification(
+            {
+              userId: adminId,
+              title: 'New Driver Adjustment Request',
+              titleAr: 'طلب تسوية محفظة جديد من سائق',
+              body: `${driverName} submitted a wallet adjustment of ${event.amount} EGP${walletSuffixEn}.`,
+              bodyAr: `قدّم السائق ${driverName} طلب تسوية محفظة بمبلغ ${event.amount} ج.م${walletSuffixAr}.`,
+              type: NotificationType.PAYMENT,
+              dedupeKey,
+              collapseKey: `wallet_topup_${event.requestId}`,
+              tag: `wallet_topup_${event.requestId}`,
+              data: {
+                kind: 'wallet_topup',
+                action: 'submitted',
+                route: 'wallet_topup_details',
+                requestId: event.requestId,
+                topUpId: event.requestId,
+                driverId: event.driverId,
+                driverName,
+                amount: String(event.amount),
+                status: 'PENDING',
+                platformWalletType: event.platformWalletType,
+                platformWalletNumber: event.platformWalletNumber,
               },
-              { jobId },
-            )
-            .catch((err: unknown) => {
-              this.logger.error(
-                `Failed to enqueue driver adjustment notification for admin ${adminId}: ${err instanceof Error ? err.message : String(err)}`,
-              );
-            });
+            },
+            jobId,
+            `driver adjustment notification for admin ${adminId}`,
+          );
         }),
       );
     } catch (error: unknown) {
@@ -213,47 +234,41 @@ export class WalletListener {
     const dedupeKey = `wallet_topup_reviewed:${event.requestId}:${event.status}:${event.driverUserId}`;
     const jobId = `wallet_topup_reviewed_${event.requestId}_${event.status}_${event.driverUserId}`;
 
-    try {
-      await this.eventsQueue.add(
-        EVENT_JOBS.NOTIFY,
-        {
-          dto: {
-            userId: event.driverUserId,
-            title,
-            titleAr,
-            body,
-            bodyAr,
-            type: NotificationType.PAYMENT,
-            dedupeKey,
-            data: {
-              kind: 'wallet_topup',
-              action: isApproved ? 'approved' : 'rejected',
-              route: '/wallet',
-              requestId: event.requestId,
-              topUpId: event.requestId,
-              driverId: event.driverId,
-              amount: String(event.amount),
-              status: event.status,
-              ...(trimmedNotes ? { notes: trimmedNotes } : {}),
-              ...(event.newBalance !== null
-                ? { newBalance: String(event.newBalance) }
-                : {}),
-              ...(event.unsuspended ? { unsuspended: 'true' } : {}),
-            },
-          },
+    await this.enqueueNotification(
+      {
+        userId: event.driverUserId,
+        title,
+        titleAr,
+        body,
+        bodyAr,
+        type: NotificationType.PAYMENT,
+        dedupeKey,
+        collapseKey: `wallet_topup_${event.requestId}`,
+        tag: `wallet_topup_${event.requestId}`,
+        data: {
+          kind: 'wallet_topup',
+          action: isApproved ? 'approved' : 'rejected',
+          route: '/wallet',
+          requestId: event.requestId,
+          topUpId: event.requestId,
+          driverId: event.driverId,
+          amount: String(event.amount),
+          status: event.status,
+          ...(trimmedNotes ? { notes: trimmedNotes } : {}),
+          ...(event.newBalance !== null
+            ? { newBalance: String(event.newBalance) }
+            : {}),
+          ...(event.unsuspended ? { unsuspended: 'true' } : {}),
         },
-        { jobId },
-      );
+      },
+      jobId,
+      `driver adjustment review notification for request ${event.requestId}`,
+      true,
+    );
 
-      this.logger.log(
-        `Enqueued driver adjustment ${event.status} notification for driver user ${event.driverUserId} (request ${event.requestId})`,
-      );
-    } catch (error: unknown) {
-      this.logger.error(
-        `Failed to enqueue driver adjustment review notification for request ${event.requestId}: ${error instanceof Error ? error.message : String(error)}`,
-        error instanceof Error ? error.stack : undefined,
-      );
-    }
+    this.logger.log(
+      `Enqueued driver adjustment ${event.status} notification for driver user ${event.driverUserId} (request ${event.requestId})`,
+    );
   }
 
   @OnEvent(EVENTS.DRIVER_MANAGER_PAYOUT_COMPLETED, { async: true })
@@ -282,42 +297,36 @@ export class WalletListener {
     const dedupeKey = `driver_manager_payout:${event.transactionId}:${event.managerUserId}`;
     const jobId = `driver_manager_payout_${event.transactionId}_${event.managerUserId}`;
 
-    try {
-      await this.eventsQueue.add(
-        EVENT_JOBS.NOTIFY,
-        {
-          dto: {
-            userId: event.managerUserId,
-            title,
-            titleAr,
-            body,
-            bodyAr,
-            type: NotificationType.PAYMENT,
-            dedupeKey,
-            data: {
-              kind: 'driver_manager_payout',
-              action: 'payout',
-              route: 'driver_manager_wallet',
-              transactionId: event.transactionId,
-              managerId: event.managerId,
-              amount: String(event.amount),
-              newBalance: String(event.newBalance),
-              ...(hasReceipt ? { receiptUrl: event.receiptUrl!.trim() } : {}),
-              ...(trimmedNotes ? { notes: trimmedNotes } : {}),
-            },
-          },
+    await this.enqueueNotification(
+      {
+        userId: event.managerUserId,
+        title,
+        titleAr,
+        body,
+        bodyAr,
+        type: NotificationType.PAYMENT,
+        dedupeKey,
+        collapseKey: `driver_manager_payout_${event.transactionId}`,
+        tag: `driver_manager_payout_${event.transactionId}`,
+        data: {
+          kind: 'driver_manager_payout',
+          action: 'payout',
+          route: 'driver_manager_wallet',
+          transactionId: event.transactionId,
+          managerId: event.managerId,
+          amount: String(event.amount),
+          newBalance: String(event.newBalance),
+          ...(hasReceipt ? { receiptUrl: event.receiptUrl!.trim() } : {}),
+          ...(trimmedNotes ? { notes: trimmedNotes } : {}),
         },
-        { jobId },
-      );
+      },
+      jobId,
+      `driver manager payout notification for tx ${event.transactionId}`,
+      true,
+    );
 
-      this.logger.log(
-        `Enqueued driver manager payout notification for user ${event.managerUserId} (tx ${event.transactionId})`,
-      );
-    } catch (error: unknown) {
-      this.logger.error(
-        `Failed to enqueue driver manager payout notification for tx ${event.transactionId}: ${error instanceof Error ? error.message : String(error)}`,
-        error instanceof Error ? error.stack : undefined,
-      );
-    }
+    this.logger.log(
+      `Enqueued driver manager payout notification for user ${event.managerUserId} (tx ${event.transactionId})`,
+    );
   }
 }

@@ -47,7 +47,12 @@ export class OrderEventsHandler {
     const fulfillments =
       (await this.prisma.orderVendorFulfillment?.findMany({
         where: { orderId: event.orderId },
-        select: { vendorId: true, vendorBranchId: true, subtotal: true },
+        select: {
+          id: true,
+          vendorId: true,
+          vendorBranchId: true,
+          subtotal: true,
+        },
       })) ?? [];
 
     const distinctVendors = new Set(fulfillments.map((f) => f.vendorId));
@@ -57,6 +62,7 @@ export class OrderEventsHandler {
     // Resolve each user's visible order total (sum of their eligible fulfillments in
     // multi-vendor or multi-branch split orders; full grandTotal for single-portion orders).
     const vendorTotalByUserId = new Map<string, number>();
+    const vendorFulfillmentByUserId = new Map<string, string | null>();
 
     if (fulfillments.length > 0) {
       const orClauses = fulfillments.map((f) => ({
@@ -87,6 +93,17 @@ export class OrderEventsHandler {
         );
         if (matchingFulfillments.length === 0) continue;
 
+        if (!vendorFulfillmentByUserId.has(m.userId)) {
+          vendorFulfillmentByUserId.set(
+            m.userId,
+            matchingFulfillments.length === 1
+              ? (matchingFulfillments[0].id ?? null)
+              : null,
+          );
+        } else {
+          vendorFulfillmentByUserId.set(m.userId, null);
+        }
+
         const eligibleSubtotal = matchingFulfillments.reduce(
           (sum, f) => sum + Number(f.subtotal ?? 0),
           0,
@@ -111,6 +128,7 @@ export class OrderEventsHandler {
 
     const notificationPayloads = vendorUserIds.map((uid) => {
       const amount = vendorTotalByUserId.get(uid) ?? event.grandTotal;
+      const fulfillmentId = vendorFulfillmentByUserId.get(uid);
       return {
         userId: uid,
         title: 'New Order Received',
@@ -118,10 +136,14 @@ export class OrderEventsHandler {
         body: `Order ${event.orderNumber} — ${amount} EGP`,
         bodyAr: `طلب ${event.orderNumber} — ${amount} جنيه`,
         type: NotificationType.ORDER_UPDATE,
+        collapseKey: `order_${event.orderId}`,
+        tag: `order_${event.orderId}`,
         data: {
           orderId: event.orderId,
           orderNumber: event.orderNumber,
+          orderType: event.orderType,
           eventType: 'ORDER_NEW',
+          ...(fulfillmentId ? { fulfillmentId } : {}),
         },
       };
     });
@@ -199,10 +221,7 @@ export class OrderEventsHandler {
         driverUserById.set(g.assistDriverId, g.assistDriver?.userId ?? null);
       }
     }
-    if (
-      event.previousDriverId &&
-      !driverUserById.has(event.previousDriverId)
-    ) {
+    if (event.previousDriverId && !driverUserById.has(event.previousDriverId)) {
       const prevDriver =
         typeof this.prisma.driver?.findUnique === 'function'
           ? await this.prisma.driver.findUnique({
@@ -230,8 +249,8 @@ export class OrderEventsHandler {
       (event.note ?? '').includes('Driver found and auto-assigned');
     const isDriverReassign = Boolean(
       event.previousDriverId &&
-        event.driverId &&
-        event.previousDriverId !== event.driverId,
+      event.driverId &&
+      event.previousDriverId !== event.driverId,
     );
 
     const refEn =
@@ -401,7 +420,9 @@ export class OrderEventsHandler {
         await this.notificationsService.createMany(statusNotifications);
       } else {
         await Promise.all(
-          statusNotifications.map((dto) => this.notificationsService.create(dto)),
+          statusNotifications.map((dto) =>
+            this.notificationsService.create(dto),
+          ),
         );
       }
     }
@@ -518,6 +539,8 @@ export class OrderEventsHandler {
           orderId: event.orderId,
           orderNumber: event.orderNumber,
           orderType,
+          status: 'CANCELLED',
+          eventType: 'ORDER_CANCELLED',
           cancelledByUserId: event.cancelledByUserId ?? null,
           cancelledByName: actorEn,
           cancelledByNameAr: actorAr,
@@ -558,6 +581,7 @@ export class OrderEventsHandler {
           orderId: event.orderId,
           orderNumber: event.orderNumber,
           orderType,
+          status: 'CANCELLED',
           eventType: 'ORDER_CANCELLED',
           cancelledByUserId: event.cancelledByUserId ?? null,
           cancelledByRole: event.cancelledByRole ?? null,
@@ -692,8 +716,8 @@ export class OrderEventsHandler {
       if (type === OrderType.STANDARD) {
         if (
           event.driverUserId &&
-          typeof this.conversationsService?.addParticipantToOrderConversation ===
-            'function'
+          typeof this.conversationsService
+            ?.addParticipantToOrderConversation === 'function'
         ) {
           await this.conversationsService.addParticipantToOrderConversation(
             event.orderId,
@@ -725,8 +749,8 @@ export class OrderEventsHandler {
         }
         if (
           event.driverUserId &&
-          typeof this.conversationsService?.addParticipantToOrderConversation ===
-            'function'
+          typeof this.conversationsService
+            ?.addParticipantToOrderConversation === 'function'
         ) {
           await this.conversationsService.addParticipantToOrderConversation(
             event.orderId,
@@ -962,19 +986,34 @@ export class OrderEventsHandler {
     if (normalized.includes('maximum attempts')) {
       return 'تعذر العثور على سائق بعد انتهاء المحاولات';
     }
-    if (normalized === 'payment timeout' || normalized.includes('payment timed out')) {
+    if (
+      normalized === 'payment timeout' ||
+      normalized.includes('payment timed out')
+    ) {
       return 'انتهت مهلة الدفع';
     }
-    if (normalized === 'cancelled by customer' || normalized === 'canceled by customer') {
+    if (
+      normalized === 'cancelled by customer' ||
+      normalized === 'canceled by customer'
+    ) {
       return 'تم الإلغاء بواسطة العميل';
     }
-    if (normalized === 'cancelled by admin' || normalized === 'canceled by admin') {
+    if (
+      normalized === 'cancelled by admin' ||
+      normalized === 'canceled by admin'
+    ) {
       return 'تم الإلغاء بواسطة الإدارة';
     }
-    if (normalized === 'cancelled by vendor' || normalized === 'canceled by vendor') {
+    if (
+      normalized === 'cancelled by vendor' ||
+      normalized === 'canceled by vendor'
+    ) {
       return 'تم الإلغاء بواسطة المتجر';
     }
-    if (normalized === 'cancelled by system' || normalized === 'canceled by system') {
+    if (
+      normalized === 'cancelled by system' ||
+      normalized === 'canceled by system'
+    ) {
       return 'تم الإلغاء تلقائياً من النظام';
     }
     return reason;

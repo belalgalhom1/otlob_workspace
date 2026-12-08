@@ -41,6 +41,30 @@ export class DriverListener {
     @Optional() private readonly driverTracking?: DriverTrackingService,
   ) {}
 
+  private async enqueueNotification(
+    dto: {
+      userId: string;
+      title: string;
+      titleAr?: string | null;
+      body?: string | null;
+      bodyAr?: string | null;
+      type: NotificationType;
+      dedupeKey?: string;
+      collapseKey?: string;
+      tag?: string;
+      data?: Record<string, unknown>;
+    },
+    context: string,
+  ) {
+    try {
+      await this.eventsQueue.add(EVENT_JOBS.NOTIFY, { dto });
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to enqueue ${context}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
   @OnEvent(EVENTS.DRIVER_STATUS_CHANGED, { async: true })
   async handleStatusChanged(event: DriverStatusChangedEvent) {
     this.logger.debug(
@@ -105,7 +129,9 @@ export class DriverListener {
           bodyAr: string;
           type: NotificationType;
           dedupeKey?: string;
-          data: Record<string, any>;
+          collapseKey?: string;
+          tag?: string;
+          data: Record<string, unknown>;
         }
       | undefined;
 
@@ -123,7 +149,13 @@ export class DriverListener {
           'تم تعليق حسابك بسبب العمولات غير المدفوعة. يرجى تسوية محفظتك لاستقبال الطلبات مرة أخرى.',
         type: NotificationType.SYSTEM,
         dedupeKey: `driver_status:${event.driverId}:SUSPENDED:UNPAID_COMMISSION:${bucket}`,
-        data: { kind: 'driver_status', reason: 'UNPAID_COMMISSION' },
+        collapseKey: `driver_status_${event.driverId}`,
+        tag: `driver_status_${event.driverId}`,
+        data: {
+          kind: 'driver_status',
+          type: 'DRIVER_STATUS_CHANGED',
+          reason: 'UNPAID_COMMISSION',
+        },
       };
     } else if (event.reason === 'SETTLEMENT_REQUIRED') {
       dto = {
@@ -135,7 +167,13 @@ export class DriverListener {
           'وصلت إلى حد التسوية. يرجى تحويل المبلغ المستحق إلى محفظة المنصة لاستمرار استقبال طلبات جديدة.',
         type: NotificationType.SYSTEM,
         dedupeKey: `driver_status:${event.driverId}:SETTLEMENT_REQUIRED:${bucket}`,
-        data: { kind: 'driver_status', reason: 'SETTLEMENT_REQUIRED' },
+        collapseKey: `driver_status_${event.driverId}`,
+        tag: `driver_status_${event.driverId}`,
+        data: {
+          kind: 'driver_status',
+          type: 'DRIVER_STATUS_CHANGED',
+          reason: 'SETTLEMENT_REQUIRED',
+        },
       };
     } else if (event.reason === 'UNPAID_COMMISSION_SETTLED') {
       // WalletListener.handleTopUpReviewed already sends the unified
@@ -146,13 +184,7 @@ export class DriverListener {
 
     if (!dto) return;
 
-    try {
-      await this.eventsQueue.add(EVENT_JOBS.NOTIFY, { dto });
-    } catch (error: unknown) {
-      this.logger.error(
-        `Failed to enqueue driver status notification: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
+    await this.enqueueNotification(dto, 'driver status notification');
   }
 
   @OnEvent(EVENTS.DRIVER_BREAK_DECIDED, { async: true })
@@ -203,29 +235,27 @@ export class DriverListener {
     const text = copy[event.action];
     if (!text) return;
 
-    const dto = {
-      userId: event.driverUserId,
-      title: text.title,
-      titleAr: text.titleAr,
-      body: text.body,
-      bodyAr: text.bodyAr,
-      type: NotificationType.SYSTEM,
-      dedupeKey: `driver_break:${event.breakId}:${event.action}`,
-      data: {
-        kind: 'break',
-        action: event.action,
-        breakId: event.breakId,
-        driverId: event.driverId,
+    await this.enqueueNotification(
+      {
+        userId: event.driverUserId,
+        title: text.title,
+        titleAr: text.titleAr,
+        body: text.body,
+        bodyAr: text.bodyAr,
+        type: NotificationType.SYSTEM,
+        dedupeKey: `driver_break:${event.breakId}:${event.action}`,
+        collapseKey: `break_${event.breakId}`,
+        tag: `break_${event.breakId}`,
+        data: {
+          kind: 'break',
+          type: `DRIVER_BREAK_${event.action.toUpperCase()}`,
+          action: event.action,
+          breakId: event.breakId,
+          driverId: event.driverId,
+        },
       },
-    };
-
-    try {
-      await this.eventsQueue.add(EVENT_JOBS.NOTIFY, { dto });
-    } catch (error: unknown) {
-      this.logger.error(
-        `Failed to enqueue break notification: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
+      'break notification',
+    );
   }
 
   @OnEvent(EVENTS.DRIVER_RANK_UPDATED, { async: true })
@@ -316,36 +346,34 @@ export class DriverListener {
         ),
       );
 
-    try {
-      const rankDedupeSuffix =
-        event.changeReason === DriverRankChangeReason.ADMIN_OVERRIDE
-          ? `override_${Math.floor(Date.now() / 10_000)}`
-          : (event.periodKey ?? 'weekly');
-      await this.eventsQueue.add(EVENT_JOBS.NOTIFY, {
-        dto: {
-          userId: event.driverUserId,
-          title,
-          titleAr,
-          body,
-          bodyAr,
-          type: NotificationType.SYSTEM,
-          dedupeKey: `driver_rank:${event.driverId}:${newTier}:${rankDedupeSuffix}`,
-          data: {
-            kind: 'driver_rank_updated',
-            driverId: event.driverId,
-            previousTier: event.previousTier,
-            newTier: event.newTier,
-            performancePercentage: event.performancePercentage,
-            periodKey: event.periodKey,
-            changeReason: event.changeReason,
-          },
+    const rankDedupeSuffix =
+      event.changeReason === DriverRankChangeReason.ADMIN_OVERRIDE
+        ? `override_${Math.floor(Date.now() / 10_000)}`
+        : (event.periodKey ?? 'weekly');
+    await this.enqueueNotification(
+      {
+        userId: event.driverUserId,
+        title,
+        titleAr,
+        body,
+        bodyAr,
+        type: NotificationType.SYSTEM,
+        dedupeKey: `driver_rank:${event.driverId}:${newTier}:${rankDedupeSuffix}`,
+        collapseKey: `driver_rank_${event.driverId}`,
+        tag: `driver_rank_${event.driverId}`,
+        data: {
+          kind: 'driver_rank_updated',
+          type: 'DRIVER_RANK_UPDATED',
+          driverId: event.driverId,
+          previousTier: event.previousTier,
+          newTier: event.newTier,
+          performancePercentage: event.performancePercentage,
+          periodKey: event.periodKey,
+          changeReason: event.changeReason,
         },
-      });
-    } catch (error: unknown) {
-      this.logger.error(
-        `Failed to enqueue driver rank notification: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
+      },
+      'driver rank notification',
+    );
   }
 
   @OnEvent(EVENTS.DRIVER_RANK_EVALUATION_FAILED, { async: true })
@@ -371,8 +399,11 @@ export class DriverListener {
         bodyAr: `فشل تشغيل تقييم الأسبوع ${event.periodKey}: ${event.errorMessage}. افتح تصنيف السائقين لإعادة المحاولة.`,
         type: NotificationType.SYSTEM,
         dedupeKey: `driver_rank_failed:${event.runId}:${admin.id}`,
+        collapseKey: `driver_rank_failed_${event.runId}`,
+        tag: `driver_rank_failed_${event.runId}`,
         data: {
           kind: 'driver_rank_evaluation_failed',
+          type: 'DRIVER_RANK_EVALUATION_FAILED',
           runId: event.runId,
           periodKey: event.periodKey,
         },
