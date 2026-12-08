@@ -50,7 +50,7 @@ final class SharedChatProvider
   }
 }
 
-String _$sharedChatHash() => r'd0768c2b75142a7f2cc52b1c6c1d65db76e3f5c6';
+String _$sharedChatHash() => r'458c3782b3e0075dfa9da912f479a8ed79dfe9fd';
 
 final class SharedChatFamily extends $Family
     with

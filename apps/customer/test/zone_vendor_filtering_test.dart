@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:data/data.dart' hide InboxCountsState, inboxCountsProvider;
+import 'package:data/data.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -11,7 +11,6 @@ import 'package:otlob_customer/core/providers/app_settings_provider.dart';
 import 'package:otlob_customer/core/providers/platform_settings_provider.dart';
 import 'package:otlob_customer/features/auth/presentation/providers/auth_controller.dart';
 import 'package:otlob_customer/features/cart/presentation/providers/cart_controller.dart';
-import 'package:otlob_customer/features/chat/presentation/providers/inbox_counts_provider.dart';
 import 'package:otlob_customer/features/home/presentation/pages/home_screen.dart';
 import 'package:otlob_customer/features/home/presentation/providers/customer_location_provider.dart';
 import 'package:otlob_customer/features/home/presentation/providers/favorites_provider.dart';
@@ -127,9 +126,12 @@ class _FakeCoinHistory extends CoinHistory {
   CoinHistoryState build() => CoinHistoryState(currentBalance: 10);
 }
 
-class _FakeInboxCounts extends InboxCounts {
+class _FakeInboxCounts extends SharedInboxCountsNotifier {
   @override
-  InboxCountsState build() => InboxCountsState();
+  InboxCountsState build() => const InboxCountsState();
+
+  @override
+  Future<void> fetchCounts() async {}
 
   @override
   Future<void> refresh() async {}

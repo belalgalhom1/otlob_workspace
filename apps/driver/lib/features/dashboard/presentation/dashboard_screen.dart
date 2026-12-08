@@ -22,7 +22,6 @@ import 'package:driver/features/inbox/presentation/pages/inbox_screen.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:driver/features/auth/presentation/auth_provider.dart';
-import 'package:driver/features/profile/presentation/settings_provider.dart';
 import 'package:driver/core/providers/configuration_provider.dart';
 import 'package:driver/l10n/app_localizations.dart';
 import 'package:driver/core/utils/error_utils.dart';
@@ -898,7 +897,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   }
 
   Widget _buildSettingsSection(AppLocalizations l10n) {
-    final settingsState = ref.watch(settingsProvider);
+    final settingsState = ref.watch(sharedNotificationSettingsProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -916,9 +915,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
           loading: () => const CircularProgressIndicator(),
           error: (err, _) => Text(ErrorUtils.translate(context, err)),
           data: (data) {
-            final s = data is Map && data.containsKey('data')
-                ? data['data']
-                : (data ?? {});
+            final dto = SharedNotificationSettings.asDto(data);
+            final pushEnabled = dto?.pushEnabled ?? true;
             Future<void> handleToggle(Future<void> Function() action) async {
               try {
                 await action();
@@ -938,30 +936,68 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
               children: [
                 SwitchListTile(
                   title: Text(l10n.pushNotifications),
-                  value: s['pushEnabled'] ?? true,
+                  subtitle: Text(l10n.pushMasterSubtitle),
+                  value: pushEnabled,
                   onChanged: (val) => handleToggle(
                     () => ref
-                        .read(settingsProvider.notifier)
+                        .read(sharedNotificationSettingsProvider.notifier)
                         .updateNotificationSetting(pushEnabled: val),
                   ),
                 ),
                 SwitchListTile(
                   title: Text(l10n.orderUpdates),
-                  value: s['orderUpdates'] ?? true,
-                  onChanged: (val) => handleToggle(
-                    () => ref
-                        .read(settingsProvider.notifier)
-                        .updateNotificationSetting(orderUpdates: val),
-                  ),
+                  value: dto?.orderUpdates ?? true,
+                  onChanged: pushEnabled
+                      ? (val) => handleToggle(
+                            () => ref
+                                .read(sharedNotificationSettingsProvider.notifier)
+                                .updateNotificationSetting(orderUpdates: val),
+                          )
+                      : null,
                 ),
                 SwitchListTile(
                   title: Text(l10n.chatMessages),
-                  value: s['chatMessages'] ?? true,
-                  onChanged: (val) => handleToggle(
-                    () => ref
-                        .read(settingsProvider.notifier)
-                        .updateNotificationSetting(chatMessages: val),
-                  ),
+                  value: dto?.chatMessages ?? true,
+                  onChanged: pushEnabled
+                      ? (val) => handleToggle(
+                            () => ref
+                                .read(sharedNotificationSettingsProvider.notifier)
+                                .updateNotificationSetting(chatMessages: val),
+                          )
+                      : null,
+                ),
+                SwitchListTile(
+                  title: Text(l10n.ticketUpdates),
+                  value: dto?.ticketUpdates ?? true,
+                  onChanged: pushEnabled
+                      ? (val) => handleToggle(
+                            () => ref
+                                .read(sharedNotificationSettingsProvider.notifier)
+                                .updateNotificationSetting(ticketUpdates: val),
+                          )
+                      : null,
+                ),
+                SwitchListTile(
+                  title: Text(l10n.promotionsAndOffers),
+                  value: dto?.promotions ?? true,
+                  onChanged: pushEnabled
+                      ? (val) => handleToggle(
+                            () => ref
+                                .read(sharedNotificationSettingsProvider.notifier)
+                                .updateNotificationSetting(promotions: val),
+                          )
+                      : null,
+                ),
+                SwitchListTile(
+                  title: Text(l10n.systemAnnouncements),
+                  value: dto?.system ?? true,
+                  onChanged: pushEnabled
+                      ? (val) => handleToggle(
+                            () => ref
+                                .read(sharedNotificationSettingsProvider.notifier)
+                                .updateNotificationSetting(system: val),
+                          )
+                      : null,
                 ),
               ],
             );

@@ -92,7 +92,7 @@ class _FakeCoreSocketService extends Fake implements CoreSocketService {
 class _HangingPushService extends Fake implements PushNotificationService {
   final Completer<void> initCompleter = Completer<void>();
   int initCalls = 0;
-  int unsubscribeCalls = 0;
+  int clearSessionCalls = 0;
   int unregisterCalls = 0;
 
   @override
@@ -105,11 +105,8 @@ class _HangingPushService extends Fake implements PushNotificationService {
   Future<String?> getToken({bool waitForApns = true}) async => 'fcm-driver-1';
 
   @override
-  Future<void> subscribeToRoleTopics(String role) async {}
-
-  @override
-  Future<void> unsubscribeFromRoleTopics(String? role) async {
-    unsubscribeCalls++;
+  void clearSessionState() {
+    clearSessionCalls++;
   }
 
   @override
@@ -359,7 +356,7 @@ void main() {
       expect(container.read(authProvider).value, isFalse);
       expect(fakeLocation.stopTrackingCalls, 1);
       expect(fakeSocket.disconnectCalls, 1);
-      expect(hangingPush.unsubscribeCalls, 1);
+      expect(hangingPush.clearSessionCalls, 1);
       expect(hangingPush.unregisterCalls, 0);
       expect(fakeAuthRepo.loggedOutFcmTokens, ['fcm-driver-1']);
 

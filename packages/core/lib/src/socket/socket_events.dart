@@ -2,6 +2,7 @@
 enum SocketEvent {
   /// Notifications
   notificationNew('notification.new'),
+  notificationRead('notification.read'),
   
   /// Chat
   chatMessage('chat.message'),

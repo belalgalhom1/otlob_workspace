@@ -13,6 +13,7 @@ Name | Type | Description | Notes
 **chatMessages** | **bool** |  | [optional] 
 **promotions** | **bool** |  | [optional] 
 **system** | **bool** |  | [optional] 
+**ticketUpdates** | **bool** |  | [optional] 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

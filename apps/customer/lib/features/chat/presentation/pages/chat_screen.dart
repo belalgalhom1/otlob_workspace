@@ -17,7 +17,14 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../../../../core/utils/image_utils.dart';
 import '../../../../core/l10n/app_strings.dart';
 import 'package:otlob_customer/core/utils/error_utils.dart';
-import 'package:core/core.dart' show OrderTypeHelper, VehicleTypeHelper;
+import 'package:core/core.dart'
+    show
+        OrderTypeHelper,
+        ParsedNotificationPayload,
+        PushNotificationService,
+        RemoteMessage,
+        VehicleTypeHelper,
+        pushNotificationServiceProvider;
 import 'package:data/data.dart';
 import 'package:ui_kit/ui_kit.dart';
 import '../widgets/order_offer_bottom_sheet.dart';
@@ -61,6 +68,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Map<String, dynamic>? _orderData;
   Message? _replyingTo;
   final FocusNode _focusNode = FocusNode();
+  PushNotificationService? _pushService;
+  late String _suppressedConversationId;
+
+  bool _suppressPredicate(RemoteMessage message) =>
+      ParsedNotificationPayload.fromMap(message.data).conversationId ==
+      _suppressedConversationId;
 
   void _onFocusChange() {
     if (_focusNode.hasFocus && _scrollController.hasClients) {
@@ -117,6 +130,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    _suppressedConversationId = widget.conversationId;
+    try {
+      _pushService = ref.read(pushNotificationServiceProvider);
+      _pushService?.shouldSuppressForeground = _suppressPredicate;
+    } catch (_) {}
     _loadOrderDetails();
     _focusNode.addListener(_onFocusChange);
   }
@@ -127,6 +145,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (oldWidget.conversationId != widget.conversationId ||
         oldWidget.type != widget.type ||
         oldWidget.orderId != widget.orderId) {
+      _suppressedConversationId = widget.conversationId;
       _hasPoppedForClosed = false;
       _replyingTo = null;
       _orderData = null;
@@ -387,6 +406,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   @override
   void dispose() {
+    if (_pushService != null &&
+        identical(_pushService!.shouldSuppressForeground, _suppressPredicate)) {
+      _pushService!.shouldSuppressForeground = null;
+    }
     _recordingSubscription?.cancel();
     _recorder?.closeRecorder();
     _recorder = null;

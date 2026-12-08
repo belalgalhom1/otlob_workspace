@@ -16,6 +16,9 @@ const DispatchAnnouncementDtoAudienceEnum
 _$dispatchAnnouncementDtoAudienceEnum_VENDORS =
     const DispatchAnnouncementDtoAudienceEnum._('VENDORS');
 const DispatchAnnouncementDtoAudienceEnum
+_$dispatchAnnouncementDtoAudienceEnum_ADMINS =
+    const DispatchAnnouncementDtoAudienceEnum._('ADMINS');
+const DispatchAnnouncementDtoAudienceEnum
 _$dispatchAnnouncementDtoAudienceEnum_ALL =
     const DispatchAnnouncementDtoAudienceEnum._('ALL');
 
@@ -28,6 +31,8 @@ _$dispatchAnnouncementDtoAudienceEnumValueOf(String name) {
       return _$dispatchAnnouncementDtoAudienceEnum_DRIVERS;
     case 'VENDORS':
       return _$dispatchAnnouncementDtoAudienceEnum_VENDORS;
+    case 'ADMINS':
+      return _$dispatchAnnouncementDtoAudienceEnum_ADMINS;
     case 'ALL':
       return _$dispatchAnnouncementDtoAudienceEnum_ALL;
     default:
@@ -42,6 +47,7 @@ _$dispatchAnnouncementDtoAudienceEnumValues =
         _$dispatchAnnouncementDtoAudienceEnum_CUSTOMERS,
         _$dispatchAnnouncementDtoAudienceEnum_DRIVERS,
         _$dispatchAnnouncementDtoAudienceEnum_VENDORS,
+        _$dispatchAnnouncementDtoAudienceEnum_ADMINS,
         _$dispatchAnnouncementDtoAudienceEnum_ALL,
       ],
     );
@@ -87,12 +93,14 @@ class _$DispatchAnnouncementDtoAudienceEnumSerializer
     'CUSTOMERS': 'CUSTOMERS',
     'DRIVERS': 'DRIVERS',
     'VENDORS': 'VENDORS',
+    'ADMINS': 'ADMINS',
     'ALL': 'ALL',
   };
   static const Map<Object, String> _fromWire = const <Object, String>{
     'CUSTOMERS': 'CUSTOMERS',
     'DRIVERS': 'DRIVERS',
     'VENDORS': 'VENDORS',
+    'ADMINS': 'ADMINS',
     'ALL': 'ALL',
   };
 
@@ -165,7 +173,7 @@ class _$DispatchAnnouncementDto extends DispatchAnnouncementDto {
   @override
   final String? bodyAr;
   @override
-  final JsonObject? data;
+  final BuiltMap<String, String>? data;
   @override
   final DispatchAnnouncementDtoTypeEnum? type;
 
@@ -258,9 +266,10 @@ class DispatchAnnouncementDtoBuilder
   String? get bodyAr => _$this._bodyAr;
   set bodyAr(String? bodyAr) => _$this._bodyAr = bodyAr;
 
-  JsonObject? _data;
-  JsonObject? get data => _$this._data;
-  set data(JsonObject? data) => _$this._data = data;
+  MapBuilder<String, String>? _data;
+  MapBuilder<String, String> get data =>
+      _$this._data ??= MapBuilder<String, String>();
+  set data(MapBuilder<String, String>? data) => _$this._data = data;
 
   DispatchAnnouncementDtoTypeEnum? _type;
   DispatchAnnouncementDtoTypeEnum? get type => _$this._type;
@@ -278,7 +287,7 @@ class DispatchAnnouncementDtoBuilder
       _titleAr = $v.titleAr;
       _body = $v.body;
       _bodyAr = $v.bodyAr;
-      _data = $v.data;
+      _data = $v.data?.toBuilder();
       _type = $v.type;
       _$v = null;
     }
@@ -299,29 +308,45 @@ class DispatchAnnouncementDtoBuilder
   DispatchAnnouncementDto build() => _build();
 
   _$DispatchAnnouncementDto _build() {
-    final _$result =
-        _$v ??
-        _$DispatchAnnouncementDto._(
-          audience: BuiltValueNullFieldError.checkNotNull(
-            audience,
-            r'DispatchAnnouncementDto',
-            'audience',
-          ),
-          title: BuiltValueNullFieldError.checkNotNull(
-            title,
-            r'DispatchAnnouncementDto',
-            'title',
-          ),
-          titleAr: titleAr,
-          body: BuiltValueNullFieldError.checkNotNull(
-            body,
-            r'DispatchAnnouncementDto',
-            'body',
-          ),
-          bodyAr: bodyAr,
-          data: data,
-          type: type,
+    _$DispatchAnnouncementDto _$result;
+    try {
+      _$result =
+          _$v ??
+          _$DispatchAnnouncementDto._(
+            audience: BuiltValueNullFieldError.checkNotNull(
+              audience,
+              r'DispatchAnnouncementDto',
+              'audience',
+            ),
+            title: BuiltValueNullFieldError.checkNotNull(
+              title,
+              r'DispatchAnnouncementDto',
+              'title',
+            ),
+            titleAr: titleAr,
+            body: BuiltValueNullFieldError.checkNotNull(
+              body,
+              r'DispatchAnnouncementDto',
+              'body',
+            ),
+            bodyAr: bodyAr,
+            data: _data?.build(),
+            type: type,
+          );
+    } catch (_) {
+      late String _$failedField;
+      try {
+        _$failedField = 'data';
+        _data?.build();
+      } catch (e) {
+        throw BuiltValueNestedFieldError(
+          r'DispatchAnnouncementDto',
+          _$failedField,
+          e.toString(),
         );
+      }
+      rethrow;
+    }
     replace(_$result);
     return _$result;
   }

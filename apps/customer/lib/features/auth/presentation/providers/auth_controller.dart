@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:api/api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:data/data.dart' hide inboxCountsProvider;
+import 'package:data/data.dart';
 import 'package:data/providers.dart' as data_providers;
 import 'package:core/core.dart' hide tokenServiceProvider;
 import 'package:ui_kit/ui_kit.dart' show OtlobLoginEntranceCoordinator;
@@ -13,9 +13,7 @@ import '../../../cart/presentation/providers/cart_controller.dart';
 import '../../../profile/presentation/providers/profile_controller.dart';
 import '../../../profile/presentation/providers/delivery_address_provider.dart';
 import '../../../profile/presentation/providers/coin_history_provider.dart';
-import '../../../chat/presentation/providers/inbox_counts_provider.dart';
 import '../../../chat/presentation/providers/support_ticket_provider.dart';
-import '../../../notifications/presentation/providers/notifications_provider.dart';
 
 part 'auth_controller.g.dart';
 
@@ -169,8 +167,8 @@ class AuthController extends _$AuthController {
     ref.invalidate(profileProvider);
     ref.invalidate(activeDeliveryAddressProvider);
     ref.invalidate(manualSelectedAddressIdProvider);
-    ref.invalidate(inboxCountsProvider);
-    ref.invalidate(notificationsProvider);
+    ref.invalidate(data_providers.sharedNotificationsProvider);
+    ref.invalidate(data_providers.sharedNotificationSettingsProvider);
     // favoritesProvider and favoriteVendorsProvider clear themselves reactively
     // when authControllerProvider flips to AuthStatus.unauthenticated; calling
     // ref.invalidate(favoritesProvider) here causes a Riverpod 3 circular dependency.
@@ -201,7 +199,8 @@ class AuthController extends _$AuthController {
         final push = ref.read(pushNotificationServiceProvider);
         await push.initialize();
         if (!ref.mounted) return;
-        await push.subscribeToRoleTopics('CUSTOMER');
+        ref.invalidate(data_providers.sharedNotificationsProvider);
+        ref.invalidate(data_providers.sharedInboxCountsProvider);
       } catch (_) {}
     }
 
@@ -409,9 +408,9 @@ class AuthController extends _$AuthController {
               .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
         } catch (_) {}
 
-        // Fire-and-forget topic unsubscribe (internally 2s-bounded) so slow or
-        // unconfigured FCM on simulators/offline devices never stalls logout.
-        unawaited(push.unsubscribeFromRoleTopics('CUSTOMER'));
+        // Clear push session registration state synchronously so background
+        // connectivity recovery / token refresh cannot re-register after sign-out.
+        push.clearSessionState();
 
         try {
           // `/auth/logout` revokes the session and deletes the supplied
@@ -423,11 +422,7 @@ class AuthController extends _$AuthController {
         } catch (_) {}
       } else {
         try {
-          unawaited(
-            ref
-                .read(pushNotificationServiceProvider)
-                .unsubscribeFromRoleTopics('CUSTOMER'),
-          );
+          ref.read(pushNotificationServiceProvider).clearSessionState();
         } catch (_) {}
       }
     } finally {

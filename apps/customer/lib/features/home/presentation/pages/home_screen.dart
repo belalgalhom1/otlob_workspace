@@ -17,7 +17,7 @@ import '../../../../core/utils/image_utils.dart';
 import '../../../../core/widgets/auth_prompt_dialog.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
 import '../../../cart/presentation/providers/cart_controller.dart';
-import '../../../chat/presentation/providers/inbox_counts_provider.dart';
+import 'package:data/providers.dart' show inboxCountsProvider;
 import '../../../profile/presentation/providers/coin_history_provider.dart';
 import '../../../profile/presentation/providers/delivery_address_provider.dart';
 import '../../../profile/presentation/providers/profile_controller.dart';

@@ -2,6 +2,8 @@ library;
 
 export 'src/network/dio_client.dart';
 export 'src/network/auth_interceptor.dart';
+export 'src/network/notification_payload.dart';
+export 'src/network/push_action_executor.dart';
 export 'src/network/push_notification_service.dart';
 export 'src/network/connectivity_service.dart';
 export 'src/auth/token_service.dart';
@@ -30,5 +32,6 @@ export 'src/utils/android_scroll_capture_bridge.dart';
 
 // Third-party infrastructure exports for unified versions across apps
 export 'package:firebase_core/firebase_core.dart';
+export 'package:firebase_messaging/firebase_messaging.dart' show RemoteMessage;
 export 'package:internet_connection_checker_plus/internet_connection_checker_plus.dart' show InternetStatus;
 export 'package:dio/dio.dart' show CancelToken, Dio, DioException, DioExceptionType, FormData, MultipartFile;

@@ -91,14 +91,18 @@ final coreLocationServiceProvider = Provider<CoreLocationService>((ref) {
 // Provides the PushNotificationService
 final pushNotificationServiceProvider = Provider<PushNotificationService>((ref) {
   final api = ref.watch(apiClientProvider);
+  final baseUrl = ref.watch(baseUrlProvider);
   final connectivity = ref.watch(connectivityServiceProvider);
   final tokenService = ref.watch(tokenServiceProvider);
-  return PushNotificationService(
+  final service = PushNotificationService(
     api.getDevicesPushNotificationsApi(),
     usersApi: api.getUsersApi(),
     connectivityChanges: connectivity.onConnectivityChanged,
     hasActiveSession: tokenService.hasSession,
+    apiBaseUrl: baseUrl,
   );
+  ref.onDispose(service.dispose);
+  return service;
 });
 
 final mediaConfigServiceProvider = Provider<MediaConfigService>((ref) {

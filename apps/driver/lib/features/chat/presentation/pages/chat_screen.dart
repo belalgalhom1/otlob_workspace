@@ -53,6 +53,20 @@ class _OrderChatScreenState extends ConsumerState<OrderChatScreen> {
   Map<String, dynamic>? _orderData;
   Message? _replyingTo;
   final FocusNode _focusNode = FocusNode();
+  PushNotificationService? _pushService;
+  late String _suppressedThreadId;
+  String? _resolvedConversationId;
+
+  bool _suppressPredicate(RemoteMessage message) {
+    final parsed = ParsedNotificationPayload.fromMap(message.data);
+    if (parsed.conversationId == _suppressedThreadId) return true;
+    if (_resolvedConversationId != null &&
+        parsed.conversationId == _resolvedConversationId) {
+      return true;
+    }
+    if (parsed.isChat && parsed.orderId == _suppressedThreadId) return true;
+    return false;
+  }
 
   void _onFocusChange() {
     if (_focusNode.hasFocus && _scrollController.hasClients) {
@@ -109,6 +123,11 @@ class _OrderChatScreenState extends ConsumerState<OrderChatScreen> {
   @override
   void initState() {
     super.initState();
+    _suppressedThreadId = widget.orderId;
+    try {
+      _pushService = ref.read(pushNotificationServiceProvider);
+      _pushService?.shouldSuppressForeground = _suppressPredicate;
+    } catch (_) {}
     if (_isOrderChat) {
       _loadOrderDetails();
     }
@@ -123,6 +142,8 @@ class _OrderChatScreenState extends ConsumerState<OrderChatScreen> {
   void didUpdateWidget(covariant OrderChatScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.orderId != widget.orderId || oldWidget.chatType != widget.chatType) {
+      _suppressedThreadId = widget.orderId;
+      _resolvedConversationId = null;
       _hasPoppedForClosed = false;
       _replyingTo = null;
       _orderData = null;
@@ -149,6 +170,9 @@ class _OrderChatScreenState extends ConsumerState<OrderChatScreen> {
       final convData = (conv is Map && conv.containsKey('data'))
           ? conv['data']
           : conv;
+      if (convData is Map && convData['id'] != null) {
+        _resolvedConversationId = convData['id'].toString().trim();
+      }
       final actualOrderId = (convData is Map
               ? (convData['orderId'] ?? convData['order']?['id'])
               : null)
@@ -500,6 +524,10 @@ class _OrderChatScreenState extends ConsumerState<OrderChatScreen> {
 
   @override
   void dispose() {
+    if (_pushService != null &&
+        identical(_pushService!.shouldSuppressForeground, _suppressPredicate)) {
+      _pushService!.shouldSuppressForeground = null;
+    }
     _recordingSubscription?.cancel();
     _recorder?.closeRecorder();
     _recorder = null;

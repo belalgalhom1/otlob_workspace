@@ -19,6 +19,7 @@ import 'package:api/src/model/request_email_change_dto.dart';
 import 'package:api/src/model/set_password_dto.dart';
 import 'package:api/src/model/update_notification_settings_dto.dart';
 import 'package:api/src/model/update_user_dto.dart';
+import 'package:api/src/model/users_controller_get_notification_settings200_response.dart';
 import 'package:api/src/model/verify_email_change_dto.dart';
 
 class UsersApi {
@@ -1213,9 +1214,9 @@ class UsersApi {
   /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
   /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
   ///
-  /// Returns a [Future] containing a [Response] with a [ApiControllerRoot200Response] as data
+  /// Returns a [Future] containing a [Response] with a [UsersControllerGetNotificationSettings200Response] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ApiControllerRoot200Response>> usersControllerGetNotificationSettings({ 
+  Future<Response<UsersControllerGetNotificationSettings200Response>> usersControllerGetNotificationSettings({ 
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -1250,14 +1251,14 @@ class UsersApi {
       onReceiveProgress: onReceiveProgress,
     );
 
-    ApiControllerRoot200Response? _responseData;
+    UsersControllerGetNotificationSettings200Response? _responseData;
 
     try {
       final rawResponse = _response.data;
       _responseData = rawResponse == null ? null : _serializers.deserialize(
         rawResponse,
-        specifiedType: const FullType(ApiControllerRoot200Response),
-      ) as ApiControllerRoot200Response;
+        specifiedType: const FullType(UsersControllerGetNotificationSettings200Response),
+      ) as UsersControllerGetNotificationSettings200Response;
 
     } catch (error, stackTrace) {
       throw DioException(
@@ -1269,7 +1270,7 @@ class UsersApi {
       );
     }
 
-    return Response<ApiControllerRoot200Response>(
+    return Response<UsersControllerGetNotificationSettings200Response>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,
@@ -1574,9 +1575,9 @@ class UsersApi {
   /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
   /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
   ///
-  /// Returns a [Future] containing a [Response] with a [ApiControllerRoot200Response] as data
+  /// Returns a [Future] containing a [Response] with a [UsersControllerGetNotificationSettings200Response] as data
   /// Throws [DioException] if API call or serialization fails
-  Future<Response<ApiControllerRoot200Response>> usersControllerUpdateNotificationSettings({ 
+  Future<Response<UsersControllerGetNotificationSettings200Response>> usersControllerUpdateNotificationSettings({ 
     required UpdateNotificationSettingsDto updateNotificationSettingsDto,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
@@ -1632,14 +1633,14 @@ class UsersApi {
       onReceiveProgress: onReceiveProgress,
     );
 
-    ApiControllerRoot200Response? _responseData;
+    UsersControllerGetNotificationSettings200Response? _responseData;
 
     try {
       final rawResponse = _response.data;
       _responseData = rawResponse == null ? null : _serializers.deserialize(
         rawResponse,
-        specifiedType: const FullType(ApiControllerRoot200Response),
-      ) as ApiControllerRoot200Response;
+        specifiedType: const FullType(UsersControllerGetNotificationSettings200Response),
+      ) as UsersControllerGetNotificationSettings200Response;
 
     } catch (error, stackTrace) {
       throw DioException(
@@ -1651,7 +1652,7 @@ class UsersApi {
       );
     }
 
-    return Response<ApiControllerRoot200Response>(
+    return Response<UsersControllerGetNotificationSettings200Response>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,

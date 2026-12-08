@@ -172,6 +172,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         _walletTabSelectionNonce++;
         _selectedIndex = 11;
       });
+    } else if (pending.kind == 'ticket') {
+      _dismissOverlaysToDashboardRoot();
+      setState(() {
+        _selectedIndex = 5;
+      });
     }
   }
 
@@ -186,7 +191,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           // Initialize push notifications in the background to prevent
           // hanging the UI if Firebase services are unavailable (e.g. SERVICE_NOT_AVAILABLE)
           await pushService.initialize();
-          await pushService.subscribeToRoleTopics(_userRole!);
         } catch (e) {
           debugPrint('FCM init error: $e');
         }

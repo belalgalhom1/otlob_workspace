@@ -9,9 +9,10 @@ All URIs are relative to *http://localhost*
 
 Method | HTTP request | Description
 ------------- | ------------- | -------------
+[**notificationsControllerDeleteAll**](NotificationsApi.md#notificationscontrollerdeleteall) | **DELETE** /notifications | Clear all notifications for current user
 [**notificationsControllerDeleteAllRead**](NotificationsApi.md#notificationscontrollerdeleteallread) | **DELETE** /notifications/read | Delete all read notifications
 [**notificationsControllerDeleteOne**](NotificationsApi.md#notificationscontrollerdeleteone) | **DELETE** /notifications/{id} | Delete a specific notification
-[**notificationsControllerDispatchAnnouncement**](NotificationsApi.md#notificationscontrollerdispatchannouncement) | **POST** /notifications/admin/announcements | Dispatch an announcement to a topic
+[**notificationsControllerDispatchAnnouncement**](NotificationsApi.md#notificationscontrollerdispatchannouncement) | **POST** /notifications/admin/announcements | Dispatch an announcement to a target audience
 [**notificationsControllerGetOne**](NotificationsApi.md#notificationscontrollergetone) | **GET** /notifications/{id} | Get a specific notification by ID
 [**notificationsControllerList**](NotificationsApi.md#notificationscontrollerlist) | **GET** /notifications | List my notifications
 [**notificationsControllerMarkOneRead**](NotificationsApi.md#notificationscontrollermarkoneread) | **PATCH** /notifications/{id}/read | Mark a specific notification as read
@@ -19,8 +20,45 @@ Method | HTTP request | Description
 [**notificationsControllerUnreadCount**](NotificationsApi.md#notificationscontrollerunreadcount) | **GET** /notifications/unread-count | Get unread notifications count
 
 
+# **notificationsControllerDeleteAll**
+> NotificationsControllerDeleteAll200Response notificationsControllerDeleteAll()
+
+Clear all notifications for current user
+
+### Example
+```dart
+import 'package:api/api.dart';
+
+final api = Api().getNotificationsApi();
+
+try {
+    final response = api.notificationsControllerDeleteAll();
+    print(response);
+} on DioException catch (e) {
+    print('Exception when calling NotificationsApi->notificationsControllerDeleteAll: $e\n');
+}
+```
+
+### Parameters
+This endpoint does not need any parameter.
+
+### Return type
+
+[**NotificationsControllerDeleteAll200Response**](NotificationsControllerDeleteAll200Response.md)
+
+### Authorization
+
+[bearer](../README.md#bearer)
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
 # **notificationsControllerDeleteAllRead**
-> ApiControllerRoot200Response notificationsControllerDeleteAllRead()
+> NotificationsControllerDeleteAllRead200Response notificationsControllerDeleteAllRead()
 
 Delete all read notifications
 
@@ -43,7 +81,7 @@ This endpoint does not need any parameter.
 
 ### Return type
 
-[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+[**NotificationsControllerDeleteAllRead200Response**](NotificationsControllerDeleteAllRead200Response.md)
 
 ### Authorization
 
@@ -57,7 +95,7 @@ This endpoint does not need any parameter.
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **notificationsControllerDeleteOne**
-> ApiControllerRoot200Response notificationsControllerDeleteOne(id)
+> NotificationsControllerDeleteOne200Response notificationsControllerDeleteOne(id)
 
 Delete a specific notification
 
@@ -84,7 +122,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+[**NotificationsControllerDeleteOne200Response**](NotificationsControllerDeleteOne200Response.md)
 
 ### Authorization
 
@@ -98,9 +136,9 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **notificationsControllerDispatchAnnouncement**
-> ApiControllerRoot200Response notificationsControllerDispatchAnnouncement(dispatchAnnouncementDto)
+> NotificationsControllerDispatchAnnouncement200Response notificationsControllerDispatchAnnouncement(dispatchAnnouncementDto)
 
-Dispatch an announcement to a topic
+Dispatch an announcement to a target audience
 
 ### Example
 ```dart
@@ -125,7 +163,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+[**NotificationsControllerDispatchAnnouncement200Response**](NotificationsControllerDispatchAnnouncement200Response.md)
 
 ### Authorization
 
@@ -139,7 +177,7 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **notificationsControllerGetOne**
-> ApiControllerRoot200Response notificationsControllerGetOne(id)
+> NotificationsControllerGetOne200Response notificationsControllerGetOne(id)
 
 Get a specific notification by ID
 
@@ -166,7 +204,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+[**NotificationsControllerGetOne200Response**](NotificationsControllerGetOne200Response.md)
 
 ### Authorization
 
@@ -180,7 +218,7 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **notificationsControllerList**
-> ApiControllerRoot200Response notificationsControllerList(unreadOnly, type, page, limit)
+> NotificationsControllerList200Response notificationsControllerList(unreadOnly, type, page, limit)
 
 List my notifications
 
@@ -213,7 +251,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+[**NotificationsControllerList200Response**](NotificationsControllerList200Response.md)
 
 ### Authorization
 
@@ -227,7 +265,7 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **notificationsControllerMarkOneRead**
-> ApiControllerRoot200Response notificationsControllerMarkOneRead(id)
+> NotificationsControllerGetOne200Response notificationsControllerMarkOneRead(id)
 
 Mark a specific notification as read
 
@@ -254,7 +292,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+[**NotificationsControllerGetOne200Response**](NotificationsControllerGetOne200Response.md)
 
 ### Authorization
 
@@ -268,7 +306,7 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **notificationsControllerMarkRead**
-> ApiControllerRoot200Response notificationsControllerMarkRead(markNotificationsReadDto)
+> NotificationsControllerMarkRead200Response notificationsControllerMarkRead(markNotificationsReadDto)
 
 Mark multiple notifications as read
 
@@ -295,7 +333,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+[**NotificationsControllerMarkRead200Response**](NotificationsControllerMarkRead200Response.md)
 
 ### Authorization
 

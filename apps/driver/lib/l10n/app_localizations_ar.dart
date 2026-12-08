@@ -2552,4 +2552,147 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get topUpUpper => 'شحن الرصيد';
+
+  @override
+  String get allNotificationsFilter => 'الكل';
+
+  @override
+  String get unreadNotificationsFilter => 'غير مقروء';
+
+  @override
+  String get deleteReadNotifications => 'حذف المقروءة';
+
+  @override
+  String get clearAllNotifications => 'مسح الكل';
+
+  @override
+  String get clearAllNotificationsConfirmTitle => 'مسح جميع الإشعارات؟';
+
+  @override
+  String get clearAllNotificationsConfirmBody =>
+      'سيتم حذف جميع الإشعارات نهائياً من صندوق الوارد الخاص بك.';
+
+  @override
+  String get markAsRead => 'تحديد كمقروء';
+
+  @override
+  String get noUnreadNotifications => 'لا توجد إشعارات غير مقروءة';
+
+  @override
+  String get allCaughtUpSubtitle => 'لقد اطلعت على جميع التنبيهات الحديثة.';
+
+  @override
+  String get notificationsEmptySubtitle =>
+      'ستظهر هنا عروض التوصيل وتحديثات الطلبات والمحادثات والأرباح.';
+
+  @override
+  String get notificationPreferencesSubtitle =>
+      'تحكم في التنبيهات التي ترغب في استلامها';
+
+  @override
+  String get notificationCategories => 'الفئات';
+
+  @override
+  String get pushPausedBanner =>
+      'تم إيقاف الإشعارات الفورية. قم بتفعيل المفتاح الرئيسي لاستقبال التنبيهات.';
+
+  @override
+  String get ticketUpdates => 'تذاكر الدعم';
+
+  @override
+  String get ticketUpdatesSubtitle => 'الردود وتحديثات الحالة على تذاكرك';
+
+  @override
+  String get promotionsAndOffers => 'العروض والمكافآت';
+
+  @override
+  String get promotionsSubtitle => 'حملات المكافآت والعروض الترويجية للمندوبين';
+
+  @override
+  String get systemAnnouncements => 'تنبيهات النظام والورديات';
+
+  @override
+  String get systemSubtitle =>
+      'تغييرات الورديات والاستراحات وتنبيهات الحساب والإعلانات';
+
+  @override
+  String get pushMasterSubtitle => 'تشغيل أو إيقاف جميع تنبيهات الجهاز';
+
+  @override
+  String get orderUpdatesSubtitle => 'عروض التوصيل وإسناد الطلبات وحالاتها';
+
+  @override
+  String get chatMessagesSubtitle => 'رسائل العملاء وفريق الدعم الفني';
+
+  @override
+  String get quickReplyAction => 'رد سريع';
+
+  @override
+  String get openChatAction => 'فتح المحادثة';
+
+  @override
+  String get writeQuickReplyHint => 'اكتب رداً سريعاً...';
+
+  @override
+  String get replySentMessage => 'تم إرسال الرد';
+
+  @override
+  String get dispatchAcceptedMessage => 'تم قبول التوصيلة!';
+
+  @override
+  String get dispatchDeclinedMessage => 'تم رفض عرض التوصيل';
+
+  @override
+  String get assistAcceptedMessage => 'تم قبول طلب المساعدة!';
+
+  @override
+  String get assistDeclinedMessage => 'تم رفض عرض المساعدة';
+
+  @override
+  String get viewOrderAction => 'عرض الطلب';
+
+  @override
+  String get openWalletAction => 'فتح المحفظة';
+
+  @override
+  String get viewShiftsAction => 'عرض الورديات';
+
+  @override
+  String get viewBreaksAction => 'عرض الاستراحات';
+
+  @override
+  String get viewRankingAction => 'عرض الترتيب';
+
+  @override
+  String get viewTicketAction => 'عرض التذكرة';
+
+  @override
+  String get acceptAction => 'قبول';
+
+  @override
+  String get notifCategoryChat => 'محادثة';
+
+  @override
+  String get notifCategoryDispatch => 'عرض توصيل';
+
+  @override
+  String get notifCategoryAssist => 'طلب مساعدة';
+
+  @override
+  String get notifCategoryOrder => 'طلب';
+
+  @override
+  String get notifCategoryWallet => 'محفظة';
+
+  @override
+  String get notifCategoryShift => 'وردية';
+
+  @override
+  String get notifCategoryBreak => 'استراحة';
+
+  @override
+  String get notifCategoryTicket => 'الدعم';
+
+  @override
+  String get notifCategorySystem => 'النظام';
 }

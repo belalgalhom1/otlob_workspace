@@ -2680,4 +2680,137 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get callDriver => 'Call Driver';
+
+  @override
+  String get adminsOnly => 'Admins Only';
+
+  @override
+  String get allNotificationsFilter => 'All';
+
+  @override
+  String get unreadNotificationsFilter => 'Unread';
+
+  @override
+  String get deleteReadNotifications => 'Delete read';
+
+  @override
+  String get clearAllNotifications => 'Clear all';
+
+  @override
+  String get clearAllNotificationsConfirmTitle => 'Clear all notifications?';
+
+  @override
+  String get clearAllNotificationsConfirmBody =>
+      'This will permanently remove all notifications from your inbox.';
+
+  @override
+  String get markAsRead => 'Mark as read';
+
+  @override
+  String get noUnreadNotifications => 'No unread notifications';
+
+  @override
+  String get allCaughtUpSubtitle => 'You are all caught up on your alerts.';
+
+  @override
+  String get notificationsEmptySubtitle =>
+      'Order updates, chat messages, tickets, and payout alerts will appear here.';
+
+  @override
+  String get notificationSettings => 'Notification Settings';
+
+  @override
+  String get notificationPreferencesSubtitle =>
+      'Choose which alerts you want to receive';
+
+  @override
+  String get notificationCategories => 'Categories';
+
+  @override
+  String get pushNotifications => 'Push Notifications';
+
+  @override
+  String get pushMasterSubtitle => 'Master toggle for device push alerts';
+
+  @override
+  String get pushPausedBanner =>
+      'Push notifications are paused. Enable the master switch to receive alerts.';
+
+  @override
+  String get orderUpdates => 'Order Updates';
+
+  @override
+  String get orderUpdatesSubtitle =>
+      'New orders, stale order alerts, and fulfillment changes';
+
+  @override
+  String get chatMessages => 'Chat Messages';
+
+  @override
+  String get chatMessagesSubtitle =>
+      'Messages from customers, drivers, and support';
+
+  @override
+  String get ticketUpdates => 'Support Tickets';
+
+  @override
+  String get ticketUpdatesSubtitle => 'New tickets and status updates';
+
+  @override
+  String get promotionsAndOffers => 'Promotions & Campaigns';
+
+  @override
+  String get promotionsSubtitle => 'Featured campaigns and promotional updates';
+
+  @override
+  String get systemAnnouncements => 'System & Announcements';
+
+  @override
+  String get systemSubtitle =>
+      'Announcements, top-ups, payouts, and system notices';
+
+  @override
+  String get quickReplyAction => 'Reply';
+
+  @override
+  String get openChatAction => 'Open Chat';
+
+  @override
+  String get writeQuickReplyHint => 'Write a quick reply...';
+
+  @override
+  String get sendAction => 'Send';
+
+  @override
+  String get replySentMessage => 'Reply sent';
+
+  @override
+  String get viewOrderAction => 'View Order';
+
+  @override
+  String get reviewTopUpAction => 'Review Request';
+
+  @override
+  String get openWalletAction => 'Open Wallet';
+
+  @override
+  String get viewTicketAction => 'View Ticket';
+
+  @override
+  String get notifCategoryChat => 'Chat';
+
+  @override
+  String get notifCategoryOrder => 'Order';
+
+  @override
+  String get notifCategoryWallet => 'Wallet';
+
+  @override
+  String get notifCategoryTicket => 'Ticket';
+
+  @override
+  String get notifCategoryPromo => 'Promo';
+
+  @override
+  String get notifCategorySystem => 'System';
 }

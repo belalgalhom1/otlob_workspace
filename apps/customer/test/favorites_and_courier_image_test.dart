@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:data/data.dart';
 import 'package:data/providers.dart' as data_providers;
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
@@ -13,7 +14,6 @@ import 'package:otlob_customer/core/providers/platform_settings_provider.dart';
 import 'package:otlob_customer/core/router/route_paths.dart';
 import 'package:otlob_customer/features/auth/presentation/providers/auth_controller.dart';
 import 'package:otlob_customer/features/cart/presentation/providers/cart_controller.dart';
-import 'package:otlob_customer/features/chat/presentation/providers/inbox_counts_provider.dart';
 import 'package:otlob_customer/features/home/presentation/pages/home_screen.dart';
 import 'package:otlob_customer/features/home/presentation/providers/customer_location_provider.dart';
 import 'package:otlob_customer/features/home/presentation/providers/favorites_provider.dart';
@@ -96,9 +96,12 @@ class _FakeCart extends Cart {
   CartState build() => const CartState(vendorBaskets: {});
 }
 
-class _FakeInboxCounts extends InboxCounts {
+class _FakeInboxCounts extends SharedInboxCountsNotifier {
   @override
-  InboxCountsState build() => InboxCountsState();
+  InboxCountsState build() => const InboxCountsState();
+
+  @override
+  Future<void> fetchCounts() async {}
 
   @override
   Future<void> refresh() async {}

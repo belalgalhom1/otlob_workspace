@@ -41,7 +41,7 @@ final class SharedInboxProvider
   }
 }
 
-String _$sharedInboxHash() => r'7ac4c60490a8a221ab3274995a32a0dc3dff0b8b';
+String _$sharedInboxHash() => r'c46ed70c29fdb00554f7b091d54a30723585e8cb';
 
 abstract class _$SharedInbox extends $Notifier<InboxState> {
   InboxState build();

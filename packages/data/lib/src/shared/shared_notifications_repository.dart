@@ -12,44 +12,96 @@ class SharedNotificationsRepository {
     return ResponseParser.parse(response);
   }
 
-  Future<dynamic> list({int? page, int? limit, bool? unreadOnly}) async {
+  Future<PaginatedNotificationsResponseDto> listPage({
+    int page = 1,
+    int limit = 20,
+    bool? unreadOnly,
+    NotificationType? type,
+  }) async {
     final response = await _api.notificationsControllerList(
       page: page,
       limit: limit,
       unreadOnly: unreadOnly,
+      type: type?.name,
     );
-    return ResponseParser.parseList(response);
+    return ResponseParser.parseTyped(
+      response,
+      PaginatedNotificationsResponseDto.serializer,
+    );
   }
 
-  Future<dynamic> getOne(String id) async {
+  Future<dynamic> list({
+    int? page,
+    int? limit,
+    bool? unreadOnly,
+    NotificationType? type,
+  }) async {
+    final response = await _api.notificationsControllerList(
+      page: page,
+      limit: limit,
+      unreadOnly: unreadOnly,
+      type: type?.name,
+    );
+    return ResponseParser.parse(response);
+  }
+
+  Future<NotificationItemDto> getOne(String id) async {
     final response = await _api.notificationsControllerGetOne(id: id);
-    return ResponseParser.parse(response);
-  }
-
-  Future<dynamic> markRead() async {
-    final response = await _api.notificationsControllerMarkRead(
-      markNotificationsReadDto: MarkNotificationsReadDto(),
+    return ResponseParser.parseTyped(
+      response,
+      NotificationItemDto.serializer,
     );
-    return ResponseParser.parse(response);
   }
 
-  Future<dynamic> markOneRead(String id) async {
+  Future<MarkNotificationsReadResponseDto> markRead({List<String>? ids}) async {
+    final response = await _api.notificationsControllerMarkRead(
+      markNotificationsReadDto: MarkNotificationsReadDto((b) {
+        if (ids != null && ids.isNotEmpty) {
+          b.ids.replace(ids);
+        }
+      }),
+    );
+    return ResponseParser.parseTyped(
+      response,
+      MarkNotificationsReadResponseDto.serializer,
+    );
+  }
+
+  Future<NotificationItemDto> markOneRead(String id) async {
     final response = await _api.notificationsControllerMarkOneRead(id: id);
-    return ResponseParser.parse(response);
+    return ResponseParser.parseTyped(
+      response,
+      NotificationItemDto.serializer,
+    );
   }
 
-  Future<dynamic> unreadCount() async {
+  Future<int> unreadCount() async {
     final response = await _api.notificationsControllerUnreadCount();
-    return ResponseParser.parse(response);
+    final parsed = ResponseParser.parse(response);
+    return (parsed as num?)?.toInt() ?? 0;
   }
 
-  Future<dynamic> deleteOne(String id) async {
+  Future<DeleteNotificationResponseDto> deleteOne(String id) async {
     final response = await _api.notificationsControllerDeleteOne(id: id);
-    return ResponseParser.parse(response);
+    return ResponseParser.parseTyped(
+      response,
+      DeleteNotificationResponseDto.serializer,
+    );
   }
 
-  Future<dynamic> deleteAllRead() async {
+  Future<DeleteReadNotificationsResponseDto> deleteAllRead() async {
     final response = await _api.notificationsControllerDeleteAllRead();
-    return ResponseParser.parse(response);
+    return ResponseParser.parseTyped(
+      response,
+      DeleteReadNotificationsResponseDto.serializer,
+    );
+  }
+
+  Future<DeleteAllNotificationsResponseDto> deleteAll() async {
+    final response = await _api.notificationsControllerDeleteAll();
+    return ResponseParser.parseTyped(
+      response,
+      DeleteAllNotificationsResponseDto.serializer,
+    );
   }
 }

@@ -33,6 +33,8 @@ class SharedInboxCountsNotifier extends Notifier<InboxCountsState> {
   StreamSubscription? _readSub;
   StreamSubscription? _closedSub;
   StreamSubscription? _notifSub;
+  StreamSubscription? _notifReadSub;
+  StreamSubscription? _connectSub;
   Timer? _debounceTimer;
   bool _isFetching = false;
   bool _pendingRefresh = false;
@@ -59,6 +61,12 @@ class SharedInboxCountsNotifier extends Notifier<InboxCountsState> {
     _notifSub = socket.onEvent(SocketEvent.notificationNew).listen((_) {
       _scheduleFetchCounts();
     });
+    _notifReadSub = socket.onEvent(SocketEvent.notificationRead).listen((_) {
+      _scheduleFetchCounts();
+    });
+    _connectSub = socket.onConnect.listen((_) {
+      _scheduleFetchCounts();
+    });
 
     ref.onDispose(() {
       _debounceTimer?.cancel();
@@ -66,6 +74,8 @@ class SharedInboxCountsNotifier extends Notifier<InboxCountsState> {
       _readSub?.cancel();
       _closedSub?.cancel();
       _notifSub?.cancel();
+      _notifReadSub?.cancel();
+      _connectSub?.cancel();
     });
 
     return const InboxCountsState();
@@ -74,9 +84,11 @@ class SharedInboxCountsNotifier extends Notifier<InboxCountsState> {
   void _scheduleFetchCounts() {
     _debounceTimer?.cancel();
     _debounceTimer = Timer(const Duration(milliseconds: 250), () async {
+      if (!ref.mounted) return;
       final tokenService = ref.read(tokenServiceProvider);
       if (await tokenService.hasSession()) {
-        fetchCounts();
+        if (!ref.mounted) return;
+        await fetchCounts();
       }
     });
   }
@@ -87,7 +99,7 @@ class SharedInboxCountsNotifier extends Notifier<InboxCountsState> {
   }
 
   Future<void> fetchCounts() async {
-    if (_isFetching) {
+    if (_isFetching || !ref.mounted) {
       _pendingRefresh = true;
       return;
     }
@@ -95,11 +107,15 @@ class SharedInboxCountsNotifier extends Notifier<InboxCountsState> {
     try {
       final tokenService = ref.read(tokenServiceProvider);
       if (!await tokenService.hasSession()) {
-        state = const InboxCountsState();
+        if (ref.mounted) {
+          state = const InboxCountsState();
+        }
         return;
       }
+      if (!ref.mounted) return;
       final repo = ref.read(sharedInboxRepositoryProvider);
       final res = await repo.getCounts();
+      if (!ref.mounted) return;
       final data = res is Map && res['data'] != null ? res['data'] : res;
       if (data is Map) {
         state = InboxCountsState(
@@ -112,7 +128,7 @@ class SharedInboxCountsNotifier extends Notifier<InboxCountsState> {
       debugPrint('Failed to fetch inbox counts: $e');
     } finally {
       _isFetching = false;
-      if (_pendingRefresh) {
+      if (_pendingRefresh && ref.mounted) {
         _pendingRefresh = false;
         unawaited(fetchCounts());
       }

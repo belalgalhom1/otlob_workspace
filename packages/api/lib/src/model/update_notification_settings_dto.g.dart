@@ -17,6 +17,8 @@ class _$UpdateNotificationSettingsDto extends UpdateNotificationSettingsDto {
   final bool? promotions;
   @override
   final bool? system;
+  @override
+  final bool? ticketUpdates;
 
   factory _$UpdateNotificationSettingsDto([
     void Function(UpdateNotificationSettingsDtoBuilder)? updates,
@@ -28,6 +30,7 @@ class _$UpdateNotificationSettingsDto extends UpdateNotificationSettingsDto {
     this.chatMessages,
     this.promotions,
     this.system,
+    this.ticketUpdates,
   }) : super._();
   @override
   UpdateNotificationSettingsDto rebuild(
@@ -46,7 +49,8 @@ class _$UpdateNotificationSettingsDto extends UpdateNotificationSettingsDto {
         orderUpdates == other.orderUpdates &&
         chatMessages == other.chatMessages &&
         promotions == other.promotions &&
-        system == other.system;
+        system == other.system &&
+        ticketUpdates == other.ticketUpdates;
   }
 
   @override
@@ -57,6 +61,7 @@ class _$UpdateNotificationSettingsDto extends UpdateNotificationSettingsDto {
     _$hash = $jc(_$hash, chatMessages.hashCode);
     _$hash = $jc(_$hash, promotions.hashCode);
     _$hash = $jc(_$hash, system.hashCode);
+    _$hash = $jc(_$hash, ticketUpdates.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
@@ -68,7 +73,8 @@ class _$UpdateNotificationSettingsDto extends UpdateNotificationSettingsDto {
           ..add('orderUpdates', orderUpdates)
           ..add('chatMessages', chatMessages)
           ..add('promotions', promotions)
-          ..add('system', system))
+          ..add('system', system)
+          ..add('ticketUpdates', ticketUpdates))
         .toString();
   }
 }
@@ -101,6 +107,11 @@ class UpdateNotificationSettingsDtoBuilder
   bool? get system => _$this._system;
   set system(bool? system) => _$this._system = system;
 
+  bool? _ticketUpdates;
+  bool? get ticketUpdates => _$this._ticketUpdates;
+  set ticketUpdates(bool? ticketUpdates) =>
+      _$this._ticketUpdates = ticketUpdates;
+
   UpdateNotificationSettingsDtoBuilder() {
     UpdateNotificationSettingsDto._defaults(this);
   }
@@ -113,6 +124,7 @@ class UpdateNotificationSettingsDtoBuilder
       _chatMessages = $v.chatMessages;
       _promotions = $v.promotions;
       _system = $v.system;
+      _ticketUpdates = $v.ticketUpdates;
       _$v = null;
     }
     return this;
@@ -140,6 +152,7 @@ class UpdateNotificationSettingsDtoBuilder
           chatMessages: chatMessages,
           promotions: promotions,
           system: system,
+          ticketUpdates: ticketUpdates,
         );
     replace(_$result);
     return _$result;

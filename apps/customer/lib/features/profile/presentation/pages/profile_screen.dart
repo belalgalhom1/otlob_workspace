@@ -92,6 +92,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final profileState = ref.watch(profileProvider);
     final settingsState = ref.watch(appSettingsProvider);
     final notificationSettings = ref.watch(sharedNotificationSettingsProvider);
+    final notificationSettingsDto =
+        SharedNotificationSettings.asDto(notificationSettings.value);
+    final pushEnabled = notificationSettingsDto?.pushEnabled ?? false;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -133,30 +136,28 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           },
                         ),
                         _buildToggleTile(
-                            context: context,
-                            icon: Icons.notifications_active_rounded,
-                            title: s.notifications,
-                            subtitle: ((notificationSettings.value is Map && notificationSettings.value.containsKey('data') ? notificationSettings.value['data'] : (notificationSettings.value ?? {}))['pushEnabled'] == true)
-                                ? s.enabled
-                                : s.disabled,
-                            value: (notificationSettings.value is Map && notificationSettings.value.containsKey('data') ? notificationSettings.value['data'] : (notificationSettings.value ?? {}))['pushEnabled'] == true,
-                            onChanged: (val) async {
-                              try {
-                                await ref
-                                    .read(sharedNotificationSettingsProvider.notifier)
-                                    .updateNotificationSetting(pushEnabled: val);
-                              } catch (e) {
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(ErrorUtils.translate(context, e)),
-                                      backgroundColor: AppColors.error,
-                                    ),
-                                  );
-                                }
+                          context: context,
+                          icon: Icons.notifications_active_rounded,
+                          title: s.notifications,
+                          subtitle: pushEnabled ? s.enabled : s.disabled,
+                          value: pushEnabled,
+                          onChanged: (val) async {
+                            try {
+                              await ref
+                                  .read(sharedNotificationSettingsProvider.notifier)
+                                  .updateNotificationSetting(pushEnabled: val);
+                            } catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(ErrorUtils.translate(context, e)),
+                                    backgroundColor: AppColors.error,
+                                  ),
+                                );
                               }
-                            },
-                          ),
+                            }
+                          },
+                        ),
                         _buildToggleTile(
                           context: context,
                           icon: Icons.dark_mode_rounded,

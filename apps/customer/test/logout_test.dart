@@ -95,7 +95,7 @@ class _FakePushNotificationService extends Fake
     implements PushNotificationService {
   int getTokenCalls = 0;
   bool? lastWaitForApns;
-  final List<String?> unsubscribedRoles = [];
+  int clearSessionStateCalls = 0;
 
   @override
   Future<String?> getToken({bool waitForApns = true}) async {
@@ -105,8 +105,8 @@ class _FakePushNotificationService extends Fake
   }
 
   @override
-  Future<void> unsubscribeFromRoleTopics(String? role) async {
-    unsubscribedRoles.add(role);
+  void clearSessionState() {
+    clearSessionStateCalls++;
   }
 }
 
@@ -222,7 +222,7 @@ void main() {
         expect(fakeCoreSocket.disconnectCalls, 1);
         expect(fakePush.getTokenCalls, 1);
         expect(fakePush.lastWaitForApns, isFalse);
-        expect(fakePush.unsubscribedRoles, ['CUSTOMER']);
+        expect(fakePush.clearSessionStateCalls, 1);
         expect(fakeRepo.logoutCalls, 1);
         expect(fakeRepo.lastFcmToken, 'fcm-test-token');
         expect(fakeRepo.lastTimeout, const Duration(seconds: 3));

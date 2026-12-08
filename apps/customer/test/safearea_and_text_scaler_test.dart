@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:data/data.dart' hide InboxCountsState, inboxCountsProvider;
+import 'package:data/data.dart';
 import 'package:data/providers.dart' as data_providers;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -18,7 +18,6 @@ import 'package:otlob_customer/features/auth/presentation/providers/auth_control
 import 'package:otlob_customer/features/cart/presentation/providers/cart_controller.dart';
 import 'package:otlob_customer/features/chat/presentation/pages/inbox_screen.dart';
 import 'package:otlob_customer/features/chat/presentation/pages/support_menu_screen.dart';
-import 'package:otlob_customer/features/chat/presentation/providers/inbox_counts_provider.dart';
 import 'package:otlob_customer/features/chat/presentation/providers/support_ticket_provider.dart';
 import 'package:otlob_customer/features/legal/presentation/pages/terms_acceptance_gate_screen.dart';
 import 'package:otlob_customer/features/onboarding/presentation/pages/onboarding_screen.dart';
@@ -76,9 +75,12 @@ class _FakePopulatedSharedInbox extends data_providers.SharedInbox {
   Future<void> loadMore() async {}
 }
 
-class _FakeInboxCounts extends InboxCounts {
+class _FakeInboxCounts extends SharedInboxCountsNotifier {
   @override
-  InboxCountsState build() => InboxCountsState();
+  InboxCountsState build() => const InboxCountsState();
+
+  @override
+  Future<void> fetchCounts() async {}
 
   @override
   Future<void> refresh() async {}

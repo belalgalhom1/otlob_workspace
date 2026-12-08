@@ -5,9 +5,8 @@ import 'package:intl/intl.dart';
 import 'package:core/core.dart'
     show ApiErrorMapper, OrderTypeHelper, VehicleTypeHelper;
 import 'package:ui_kit/ui_kit.dart';
-import 'package:data/providers.dart' hide inboxCountsProvider;
+import 'package:data/providers.dart';
 import '../../../../core/utils/image_utils.dart';
-import '../providers/inbox_counts_provider.dart';
 
 class InboxScreen extends ConsumerStatefulWidget {
   const InboxScreen({super.key});

@@ -2671,4 +2671,136 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get callDriver => 'الاتصال بالسائق';
+
+  @override
+  String get adminsOnly => 'المشرفون فقط';
+
+  @override
+  String get allNotificationsFilter => 'الكل';
+
+  @override
+  String get unreadNotificationsFilter => 'غير مقروء';
+
+  @override
+  String get deleteReadNotifications => 'حذف المقروءة';
+
+  @override
+  String get clearAllNotifications => 'مسح الكل';
+
+  @override
+  String get clearAllNotificationsConfirmTitle => 'مسح جميع الإشعارات؟';
+
+  @override
+  String get clearAllNotificationsConfirmBody =>
+      'سيتم حذف جميع الإشعارات نهائياً من صندوق الوارد الخاص بك.';
+
+  @override
+  String get markAsRead => 'تحديد كمقروء';
+
+  @override
+  String get noUnreadNotifications => 'لا توجد إشعارات غير مقروءة';
+
+  @override
+  String get allCaughtUpSubtitle => 'لقد اطلعت على جميع التنبيهات الحديثة.';
+
+  @override
+  String get notificationsEmptySubtitle =>
+      'ستظهر هنا تحديثات الطلبات والرسائل والتذاكر وتنبيهات المحفظة.';
+
+  @override
+  String get notificationSettings => 'إعدادات الإشعارات';
+
+  @override
+  String get notificationPreferencesSubtitle =>
+      'تحكم في التنبيهات التي ترغب في استلامها';
+
+  @override
+  String get notificationCategories => 'الفئات';
+
+  @override
+  String get pushNotifications => 'الإشعارات الفورية';
+
+  @override
+  String get pushMasterSubtitle => 'تشغيل أو إيقاف جميع تنبيهات الجهاز';
+
+  @override
+  String get pushPausedBanner =>
+      'تم إيقاف الإشعارات الفورية. قم بتفعيل المفتاح الرئيسي لاستقبال التنبيهات.';
+
+  @override
+  String get orderUpdates => 'تحديثات الطلبات';
+
+  @override
+  String get orderUpdatesSubtitle =>
+      'الطلبات الجديدة وتنبيهات التأخير وتحديثات التجهيز';
+
+  @override
+  String get chatMessages => 'رسائل المحادثات';
+
+  @override
+  String get chatMessagesSubtitle => 'رسائل العملاء والسائقين وفريق الدعم';
+
+  @override
+  String get ticketUpdates => 'تذاكر الدعم';
+
+  @override
+  String get ticketUpdatesSubtitle => 'التذاكر الجديدة وتحديثات الحالة';
+
+  @override
+  String get promotionsAndOffers => 'العروض والحملات';
+
+  @override
+  String get promotionsSubtitle => 'الحملات المميزة والتحديثات الترويجية';
+
+  @override
+  String get systemAnnouncements => 'تنبيهات النظام والإعلانات';
+
+  @override
+  String get systemSubtitle =>
+      'الإعلانات وطلبات الشحن والمدفوعات وتنبيهات النظام';
+
+  @override
+  String get quickReplyAction => 'رد سريع';
+
+  @override
+  String get openChatAction => 'فتح المحادثة';
+
+  @override
+  String get writeQuickReplyHint => 'اكتب رداً سريعاً...';
+
+  @override
+  String get sendAction => 'إرسال';
+
+  @override
+  String get replySentMessage => 'تم إرسال الرد';
+
+  @override
+  String get viewOrderAction => 'عرض الطلب';
+
+  @override
+  String get reviewTopUpAction => 'مراجعة الطلب';
+
+  @override
+  String get openWalletAction => 'فتح المحفظة';
+
+  @override
+  String get viewTicketAction => 'عرض التذكرة';
+
+  @override
+  String get notifCategoryChat => 'محادثة';
+
+  @override
+  String get notifCategoryOrder => 'طلب';
+
+  @override
+  String get notifCategoryWallet => 'محفظة';
+
+  @override
+  String get notifCategoryTicket => 'تذكرة';
+
+  @override
+  String get notifCategoryPromo => 'عرض';
+
+  @override
+  String get notifCategorySystem => 'النظام';
 }

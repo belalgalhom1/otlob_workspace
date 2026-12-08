@@ -1,16 +1,21 @@
-import 'dart:convert';
+import 'dart:async';
 
+import 'package:api/api.dart';
 import 'package:core/core.dart'
-    show BilingualHelper, OrderTypeHelper, VehicleTypeHelper;
+    show
+        BilingualHelper,
+        OrderTypeHelper,
+        ParsedNotificationPayload,
+        VehicleTypeHelper;
+import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui_kit/ui_kit.dart';
-import 'package:vendor/generated/l10n/app_localizations.dart';
 import 'package:vendor/core/providers/notification_router.dart';
 import 'package:vendor/core/utils/error_utils.dart';
-import 'notifications_provider.dart';
-import '../../chat/presentation/inbox_counts_provider.dart';
+import 'package:vendor/generated/l10n/app_localizations.dart';
+
 import '../../chat/presentation/pages/admin_chat_screen.dart';
 import '../../wallet/presentation/topup_details_screen.dart';
 
@@ -18,7 +23,8 @@ class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
 
   @override
-  ConsumerState<NotificationsScreen> createState() => _NotificationsScreenState();
+  ConsumerState<NotificationsScreen> createState() =>
+      _NotificationsScreenState();
 }
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
@@ -27,12 +33,18 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   @override
   void initState() {
     super.initState();
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(sharedNotificationsProvider.notifier).refresh();
+      }
+    });
     _scrollController.addListener(_onScroll);
   }
 
   void _onScroll() {
-    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 200) {
-      ref.read(notificationsProvider.notifier).loadMore();
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 200) {
+      ref.read(sharedNotificationsProvider.notifier).loadMore();
     }
   }
 
@@ -42,11 +54,467 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     super.dispose();
   }
 
+  Future<void> _showPreferencesSheet(AppLocalizations l10n) async {
+    await showOtlobNotificationSettingsSheet(
+      context: context,
+      builder: (_) => Consumer(
+        builder: (sheetContext, sheetRef, _) {
+          final sheetL10n = AppLocalizations.of(sheetContext) ?? l10n;
+          final settingsAsync =
+              sheetRef.watch(sharedNotificationSettingsProvider);
+          final dto = SharedNotificationSettings.asDto(settingsAsync.value);
+          final pushEnabled = dto?.pushEnabled ?? true;
+
+          Future<void> updateFlag({
+            bool? push,
+            bool? orders,
+            bool? chat,
+            bool? tickets,
+            bool? promotions,
+            bool? system,
+          }) async {
+            try {
+              await sheetRef
+                  .read(sharedNotificationSettingsProvider.notifier)
+                  .updateNotificationSetting(
+                    pushEnabled: push,
+                    orderUpdates: orders,
+                    chatMessages: chat,
+                    ticketUpdates: tickets,
+                    promotions: promotions,
+                    system: system,
+                  );
+            } catch (e) {
+              if (sheetContext.mounted) {
+                ScaffoldMessenger.of(sheetContext).showSnackBar(
+                  SnackBar(
+                    content: Text(ErrorUtils.translate(sheetContext, e)),
+                    backgroundColor: AppColors.error,
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              }
+            }
+          }
+
+          return OtlobNotificationSettingsSheet(
+            title: sheetL10n.notificationSettings,
+            subtitle: sheetL10n.notificationPreferencesSubtitle,
+            categoriesHeading: sheetL10n.notificationCategories,
+            isLoading: settingsAsync.isLoading && dto == null,
+            errorMessage: settingsAsync.hasError && dto == null
+                ? ErrorUtils.translate(sheetContext, settingsAsync.error)
+                : null,
+            retryLabel: sheetL10n.retry,
+            onRetry: () => sheetRef
+                .read(sharedNotificationSettingsProvider.notifier)
+                .fetchSettings(),
+            disabledBannerText: !pushEnabled && dto != null
+                ? sheetL10n.pushPausedBanner
+                : null,
+            masterItem: OtlobNotificationSettingItem(
+              id: 'push',
+              icon: LucideIcons.bellRing,
+              iconColor: AppColors.primary,
+              title: sheetL10n.pushNotifications,
+              subtitle: sheetL10n.pushMasterSubtitle,
+              value: pushEnabled,
+              onChanged: (v) => updateFlag(push: v),
+            ),
+            items: [
+              OtlobNotificationSettingItem(
+                id: 'orders',
+                icon: LucideIcons.shoppingBag,
+                iconColor: Colors.orange,
+                title: sheetL10n.orderUpdates,
+                subtitle: sheetL10n.orderUpdatesSubtitle,
+                value: dto?.orderUpdates ?? true,
+                enabled: pushEnabled,
+                onChanged: (v) => updateFlag(orders: v),
+              ),
+              OtlobNotificationSettingItem(
+                id: 'chat',
+                icon: LucideIcons.messageSquare,
+                iconColor: Colors.blue,
+                title: sheetL10n.chatMessages,
+                subtitle: sheetL10n.chatMessagesSubtitle,
+                value: dto?.chatMessages ?? true,
+                enabled: pushEnabled,
+                onChanged: (v) => updateFlag(chat: v),
+              ),
+              OtlobNotificationSettingItem(
+                id: 'tickets',
+                icon: LucideIcons.lifeBuoy,
+                iconColor: Colors.teal,
+                title: sheetL10n.ticketUpdates,
+                subtitle: sheetL10n.ticketUpdatesSubtitle,
+                value: dto?.ticketUpdates ?? true,
+                enabled: pushEnabled,
+                onChanged: (v) => updateFlag(tickets: v),
+              ),
+              OtlobNotificationSettingItem(
+                id: 'promotions',
+                icon: LucideIcons.sparkles,
+                iconColor: AppColors.success,
+                title: sheetL10n.promotionsAndOffers,
+                subtitle: sheetL10n.promotionsSubtitle,
+                value: dto?.promotions ?? true,
+                enabled: pushEnabled,
+                onChanged: (v) => updateFlag(promotions: v),
+              ),
+              OtlobNotificationSettingItem(
+                id: 'system',
+                icon: LucideIcons.megaphone,
+                iconColor: Colors.purple,
+                title: sheetL10n.systemAnnouncements,
+                subtitle: sheetL10n.systemSubtitle,
+                value: dto?.system ?? true,
+                enabled: pushEnabled,
+                onChanged: (v) => updateFlag(system: v),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _confirmAndClearAll(AppLocalizations l10n) async {
+    final confirmed = await AppConfirmDialog.show(
+      context,
+      title: l10n.clearAllNotificationsConfirmTitle,
+      message: l10n.clearAllNotificationsConfirmBody,
+      confirmLabel: l10n.clearAllNotifications,
+      cancelLabel: l10n.cancelAction,
+      isDestructive: true,
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref.read(sharedNotificationsProvider.notifier).clearAll();
+      if (!mounted) return;
+      _showFeedback(l10n.clearAllNotifications);
+    } catch (e) {
+      if (mounted) _showError(ErrorUtils.translate(context, e));
+    }
+  }
+
+  Future<void> _deleteRead(AppLocalizations l10n) async {
+    try {
+      await ref.read(sharedNotificationsProvider.notifier).deleteAllRead();
+      if (!mounted) return;
+      _showFeedback(l10n.deleteReadNotifications);
+    } catch (e) {
+      if (mounted) _showError(ErrorUtils.translate(context, e));
+    }
+  }
+
+  Future<void> _markOneRead(String id) async {
+    try {
+      await ref.read(sharedNotificationsProvider.notifier).markAsRead(id);
+    } catch (e) {
+      if (mounted) _showError(ErrorUtils.translate(context, e));
+    }
+  }
+
+  Future<void> _markAllRead(AppLocalizations l10n) async {
+    try {
+      await ref.read(sharedNotificationsProvider.notifier).markAllAsRead();
+      if (!mounted) return;
+      _showFeedback(l10n.markAllRead);
+    } catch (e) {
+      if (mounted) _showError(ErrorUtils.translate(context, e));
+    }
+  }
+
+  Future<void> _deleteOne(String id) async {
+    try {
+      await ref
+          .read(sharedNotificationsProvider.notifier)
+          .deleteNotification(id);
+    } catch (e) {
+      if (mounted) _showError(ErrorUtils.translate(context, e));
+    }
+  }
+
+  void _openChat(
+    NotificationItemDto item,
+    ParsedNotificationPayload parsed,
+  ) {
+    final convoId = parsed.conversationId;
+    if (convoId == null || convoId.isEmpty) return;
+    if (!item.isRead) {
+      unawaited(_markOneRead(item.id));
+    }
+    final title = BilingualHelper.getTitle(
+      context,
+      title: parsed.senderName ?? item.title,
+      titleAr: item.titleAr,
+    );
+    final chatType = (parsed.chatType ??
+            (parsed.orderId != null ? 'ORDER' : 'SUPPORT'))
+        .toUpperCase();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AdminChatScreen(
+          conversationId: convoId,
+          title: title,
+          type: chatType,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openQuickReply(
+    NotificationItemDto item,
+    ParsedNotificationPayload parsed,
+    AppLocalizations l10n,
+    bool isAr,
+  ) async {
+    final convoId = parsed.conversationId;
+    if (convoId == null || convoId.isEmpty) return;
+
+    final title = BilingualHelper.getTitle(
+      context,
+      title: parsed.senderName ?? item.title,
+      titleAr: item.titleAr,
+    );
+    final preview = BilingualHelper.getBody(
+      context,
+      body: item.body,
+      bodyAr: item.bodyAr,
+    );
+    final orderNum = parsed.orderNumber;
+    final suggestions = isAr
+        ? const [
+            QuickReplyChipItem(
+              text: 'تم استلام رسالتك وجاري المتابعة',
+              icon: LucideIcons.checkCheck,
+            ),
+            QuickReplyChipItem(
+              text: 'الطلب قيد التجهيز الآن',
+              icon: LucideIcons.clock,
+            ),
+            QuickReplyChipItem(
+              text: 'نعتذر عن التأخير',
+              icon: LucideIcons.messageSquare,
+            ),
+          ]
+        : const [
+            QuickReplyChipItem(
+              text: 'Received, checking on this now',
+              icon: LucideIcons.checkCheck,
+            ),
+            QuickReplyChipItem(
+              text: 'Order is being prepared',
+              icon: LucideIcons.clock,
+            ),
+            QuickReplyChipItem(
+              text: 'Thanks for your patience',
+              icon: LucideIcons.messageSquare,
+            ),
+          ];
+
+    final sent = await showOtlobQuickReplySheet(
+      context: context,
+      title: title,
+      subtitle: orderNum != null ? '#$orderNum' : null,
+      incomingMessagePreview: preview.isNotEmpty ? preview : null,
+      composerHint: l10n.writeQuickReplyHint,
+      sendLabel: l10n.sendAction,
+      openChatLabel: l10n.openChatAction,
+      onOpenChat: () => _openChat(item, parsed),
+      quickSuggestions: suggestions,
+      onSend: (text) async {
+        try {
+          final repo = ref.read(sharedChatRepositoryProvider);
+          await repo.sendMessage(convoId, text);
+          try {
+            await repo.markAsRead(convoId);
+          } catch (_) {}
+          if (!item.isRead) {
+            try {
+              await ref
+                  .read(sharedNotificationsProvider.notifier)
+                  .markAsRead(item.id);
+            } catch (_) {}
+          }
+          ref.read(sharedInboxProvider.notifier).refresh();
+          return null;
+        } catch (e) {
+          if (!mounted) return 'Failed';
+          return ErrorUtils.translate(context, e);
+        }
+      },
+    );
+
+    if (sent == true && mounted) {
+      _showFeedback(l10n.replySentMessage);
+    }
+  }
+
+  void _handleTap(
+    NotificationItemDto item,
+    ParsedNotificationPayload parsed,
+  ) {
+    if (!item.isRead) {
+      unawaited(_markOneRead(item.id));
+    }
+
+    final kind = parsed.kind?.toLowerCase() ?? '';
+    final route = parsed.route?.toLowerCase() ?? '';
+    final topUpId = (parsed.topUpId ?? parsed.requestId ?? '').trim();
+    final orderId = (parsed.orderId ?? '').trim();
+
+    if (kind == 'driver_manager_payout' || route == 'driver_manager_wallet') {
+      ref.read(notificationRouterProvider.notifier).handleTap({
+        'kind': 'driver_manager_payout',
+        'route': 'driver_manager_wallet',
+        'transactionId': parsed.transactionId ?? '',
+      });
+      return;
+    }
+
+    if ((kind == 'wallet_topup' ||
+            route == 'wallet_topup_details' ||
+            (item.type == NotificationType.PAYMENT && topUpId.isNotEmpty)) &&
+        topUpId.isNotEmpty) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => DriverAdjustmentDetailsScreen(requestId: topUpId),
+        ),
+      );
+      return;
+    }
+
+    if (parsed.conversationId != null && parsed.conversationId!.isNotEmpty) {
+      _openChat(item, parsed);
+      return;
+    }
+
+    if ((item.type == NotificationType.TICKET_UPDATE ||
+        parsed.ticketId != null)) {
+      ref.read(notificationRouterProvider.notifier).handleTap({
+        'type': 'TICKET_UPDATE',
+        'ticketId': parsed.ticketId ?? '',
+      });
+      return;
+    }
+
+    if (orderId.isNotEmpty &&
+        (item.type == NotificationType.ORDER_UPDATE ||
+            kind == 'stale_order_alert' ||
+            route.contains('order'))) {
+      ref.read(notificationRouterProvider.notifier).handleTap({
+        'type': item.type.name,
+        if (kind.isNotEmpty) 'kind': kind,
+        'orderId': orderId,
+      });
+    }
+  }
+
+  void _showFeedback(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.success,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.error,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  ({IconData icon, Color color, String? label}) _styleFor(
+    NotificationItemDto item,
+    ParsedNotificationPayload parsed,
+    AppLocalizations l10n,
+  ) {
+    if (parsed.isChat || item.type == NotificationType.CHAT_MESSAGE) {
+      return (
+        icon: LucideIcons.messageSquare,
+        color: Colors.blue,
+        label: l10n.notifCategoryChat,
+      );
+    }
+    if (item.type == NotificationType.TICKET_UPDATE ||
+        parsed.ticketId != null) {
+      return (
+        icon: LucideIcons.lifeBuoy,
+        color: Colors.teal,
+        label: l10n.notifCategoryTicket,
+      );
+    }
+    if (item.type == NotificationType.PAYMENT ||
+        parsed.kind == 'wallet_topup' ||
+        parsed.kind == 'driver_manager_payout') {
+      return (
+        icon: LucideIcons.wallet,
+        color: AppColors.success,
+        label: l10n.notifCategoryWallet,
+      );
+    }
+    if (item.type == NotificationType.ORDER_UPDATE || parsed.orderId != null) {
+      final notifOrderType = OrderTypeHelper.resolve(
+        parsed.orderType != null ? {'type': parsed.orderType} : null,
+      );
+      if (notifOrderType.isRide) {
+        return (
+          icon: VehicleTypeHelper.icon('CAR'),
+          color: AppColors.primary,
+          label: l10n.notifCategoryOrder,
+        );
+      }
+      if (notifOrderType.isCustomDelivery) {
+        return (
+          icon: VehicleTypeHelper.icon('MOTORCYCLE'),
+          color: AppColors.primary,
+          label: l10n.notifCategoryOrder,
+        );
+      }
+      return (
+        icon: parsed.kind == 'stale_order_alert'
+            ? LucideIcons.alertTriangle
+            : LucideIcons.shoppingBag,
+        color: parsed.isCancelledOrder ? AppColors.error : Colors.orange,
+        label: l10n.notifCategoryOrder,
+      );
+    }
+    if (item.type == NotificationType.PROMOTION) {
+      return (
+        icon: LucideIcons.sparkles,
+        color: Colors.pink,
+        label: l10n.notifCategoryPromo,
+      );
+    }
+    if (item.type == NotificationType.ANNOUNCEMENT ||
+        item.type == NotificationType.SYSTEM) {
+      return (
+        icon: LucideIcons.megaphone,
+        color: Colors.purple,
+        label: l10n.notifCategorySystem,
+      );
+    }
+    return (
+      icon: LucideIcons.bell,
+      color: AppColors.primary,
+      label: l10n.notifCategorySystem,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(notificationsProvider);
+    final state = ref.watch(sharedNotificationsProvider);
     final l10n = AppLocalizations.of(context)!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final hasReadItems = state.notifications.any((n) => n.isRead);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -56,358 +524,251 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         elevation: 0,
         backgroundColor: Colors.transparent,
         actions: [
-          if (state.notifications.isNotEmpty)
-            IconButton(
-              icon: const Icon(LucideIcons.checkCheck),
-              tooltip: l10n.markAllRead,
-              onPressed: () async {
-                await ref.read(notificationsProvider.notifier).markAllAsRead();
-                ref.read(inboxCountsProvider.notifier).refresh();
-              },
-            ),
+          IconButton(
+            icon: const Icon(LucideIcons.slidersHorizontal),
+            tooltip: l10n.notificationSettings,
+            onPressed: () => _showPreferencesSheet(l10n),
+          ),
         ],
       ),
-      body: AppRefreshIndicator(
-        onRefresh: () => ref.read(notificationsProvider.notifier).refresh(),
-        child: state.isLoading && state.notifications.isEmpty
-            ? const PullToRefreshStateBox(
-                child: Center(child: CircularProgressIndicator()),
-              )
-            : state.error != null && state.notifications.isEmpty
-            ? PullToRefreshStateBox(
-                child: Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(LucideIcons.alertCircle, size: 48, color: AppColors.error),
-                      const SizedBox(height: 16),
-                      Text(
-                        ErrorUtils.translate(context, state.error),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(),
-                      ),
-                      const SizedBox(height: 16),
-                      ElevatedButton(
-                        onPressed: () => ref.read(notificationsProvider.notifier).refresh(),
-                        child: Text(l10n.retry),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            : state.notifications.isEmpty
-            ? PullToRefreshStateBox(
-                child: Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(28),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.08),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          LucideIcons.bellRing,
-                          size: 48,
-                          color: AppColors.primary.withValues(alpha: 0.7),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Text(
-                        l10n.noNotificationsYet,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            : ListView.builder(
-                controller: _scrollController,
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  8,
-                  16,
-                  16 + MediaQuery.paddingOf(context).bottom,
-                ),
-                        itemCount: state.notifications.length + (state.hasMore ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (index == state.notifications.length) {
-                            return const Center(
-                              child: Padding(
-                                padding: EdgeInsets.all(16.0),
-                                child: CircularProgressIndicator(),
-                              ),
-                            );
-                          }
-
-                          final n = state.notifications[index];
-                          final id = n['id'] as String;
-                          final title = BilingualHelper.getTitle(
-                            context,
-                            title: n['title']?.toString(),
-                            titleAr: n['titleAr']?.toString(),
-                          );
-                          final body = BilingualHelper.getBody(
-                            context,
-                            body: n['body']?.toString(),
-                            bodyAr: n['bodyAr']?.toString(),
-                          );
-                          final isRead = n['isRead'] == true;
-                          final type = n['type'] as String?;
-                          final createdAt = n['createdAt'] as String?;
-
-                          IconData iconData = LucideIcons.bell;
-                          Color iconColor = AppColors.primary;
-
-                          if (type == 'ORDER_UPDATE') {
-                            final notifData = n['data'] is Map ? n['data'] as Map : null;
-                            final notifOrderType = OrderTypeHelper.resolve(
-                              notifData != null
-                                  ? {'type': notifData['orderType']}
-                                  : null,
-                            );
-                            if (notifOrderType.isRide) {
-                              iconData = VehicleTypeHelper.icon('CAR');
-                              iconColor = AppColors.primary;
-                            } else if (notifOrderType.isCustomDelivery) {
-                              iconData = VehicleTypeHelper.icon('MOTORCYCLE');
-                              iconColor = AppColors.primary;
-                            } else {
-                              iconData = LucideIcons.shoppingBag;
-                              iconColor = Colors.orange;
-                            }
-                          } else if (type == 'CHAT_MESSAGE') {
-                            iconData = LucideIcons.messageSquare;
-                            iconColor = Colors.blue;
-                          } else if (type == 'PROMOTION') {
-                            iconData = LucideIcons.megaphone;
-                            iconColor = Colors.red;
-                          } else if (type == 'SYSTEM') {
-                            iconData = LucideIcons.settings;
-                            iconColor = Colors.grey;
-                          } else if (type == 'PAYMENT') {
-                            iconData = LucideIcons.wallet;
-                            iconColor = Colors.green;
-                          }
-
-                          String timeStr = '';
-                          if (createdAt != null) {
-                            try {
-                              timeStr = TimeFormatter.formatTimeAgo(
-                                context,
-                                DateTime.parse(createdAt).toLocal(),
-                              );
-                            } catch (_) {}
-                          }
-
-                          final bgColor = isRead
-                              ? (isDark ? const Color(0xFF252525) : Colors.white)
-                              : (isDark ? AppColors.primary.withValues(alpha: 0.1) : AppColors.primary.withValues(alpha: 0.05));
-                              
-                          final borderColor = isRead
-                              ? (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.05))
-                              : AppColors.primary.withValues(alpha: 0.3);
-
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 12),
-                            decoration: BoxDecoration(
-                              color: bgColor,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: borderColor),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.03),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(16),
-                                onTap: () {
-                                  if (!isRead) {
-                                    ref.read(notificationsProvider.notifier).markAsRead(id).then((_) {
-                                      ref.read(inboxCountsProvider.notifier).refresh();
-                                    });
-                                  }
-                                  
-                                  // Handle deep links
-                                  Map<String, dynamic> rawData = const <String, dynamic>{};
-                                  final rawPayload = n['data'];
-                                  if (rawPayload is Map) {
-                                    rawData = Map<String, dynamic>.from(rawPayload);
-                                  } else if (rawPayload is String &&
-                                      rawPayload.trim().startsWith('{')) {
-                                    try {
-                                      final decoded = jsonDecode(rawPayload);
-                                      if (decoded is Map) {
-                                        rawData = Map<String, dynamic>.from(decoded);
-                                      }
-                                    } catch (_) {}
-                                  }
-                                  final kind = (rawData['kind'] ?? '').toString().trim().toLowerCase();
-                                  final route = (rawData['route'] ?? '').toString().trim().toLowerCase();
-                                  final topUpId = (rawData['topUpId'] ?? rawData['requestId'] ?? '').toString().trim();
-                                  final orderId = (rawData['orderId'] ?? rawData['order_id'] ?? '').toString().trim();
-
-                                  if (kind == 'driver_manager_payout' ||
-                                      route == 'driver_manager_wallet') {
-                                    ref
-                                        .read(
-                                          notificationRouterProvider.notifier,
-                                        )
-                                        .handleTap({
-                                          'kind': 'driver_manager_payout',
-                                          'route': 'driver_manager_wallet',
-                                          'transactionId':
-                                              (rawData['transactionId'] ?? '')
-                                                  .toString(),
-                                        });
-                                  } else if ((kind == 'wallet_topup' ||
-                                          route == 'wallet_topup_details' ||
-                                          (type == 'PAYMENT' && topUpId.isNotEmpty)) &&
-                                      topUpId.isNotEmpty) {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => DriverAdjustmentDetailsScreen(
-                                          requestId: topUpId,
-                                        ),
-                                      ),
-                                    );
-                                  } else if (type == 'CHAT_MESSAGE' && rawData.isNotEmpty) {
-                                    final convoId = rawData['conversationId'] ?? rawData['conversation_id'];
-                                    if (convoId != null) {
-                                      final chatType = rawData['chatType'] ?? rawData['chat_type'] ?? 'SUPPORT';
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (context) => AdminChatScreen(
-                                            conversationId: convoId.toString(),
-                                            title: title,
-                                            type: chatType.toString().toUpperCase(),
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                  } else if (orderId.isNotEmpty &&
-                                      (type == 'ORDER_UPDATE' ||
-                                          kind == 'stale_order_alert' ||
-                                          route.contains('order'))) {
-                                    ref
-                                        .read(
-                                          notificationRouterProvider.notifier,
-                                        )
-                                        .handleTap({
-                                          'type': type ?? 'ORDER_UPDATE',
-                                          if (kind.isNotEmpty) 'kind': kind,
-                                          'orderId': orderId,
-                                        });
-                                  }
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.all(12),
-                                        decoration: BoxDecoration(
-                                          gradient: LinearGradient(
-                                            colors: [
-                                              iconColor.withValues(alpha: 0.22),
-                                              iconColor.withValues(alpha: 0.06),
-                                            ],
-                                            begin: Alignment.topLeft,
-                                            end: Alignment.bottomRight,
-                                          ),
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
-                                            color: iconColor.withValues(alpha: 0.3),
-                                            width: 1,
-                                          ),
-                                        ),
-                                        child: Icon(iconData, color: iconColor, size: 24),
-                                      ),
-                                      const SizedBox(width: 16),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Expanded(
-                                                  child: Text(
-                                                    title,
-                                                    style: TextStyle(
-                                                      fontWeight: isRead ? FontWeight.w600 : FontWeight.bold,
-                                                      fontSize: 16,
-                                                      color: Theme.of(context).colorScheme.onSurface,
-                                                    ),
-                                                  ),
-                                                ),
-                                                if (!isRead)
-                                                  Container(
-                                                    margin: const EdgeInsets.only(left: 8, top: 4),
-                                                    width: 8,
-                                                    height: 8,
-                                                    decoration: const BoxDecoration(
-                                                      color: AppColors.primary,
-                                                      shape: BoxShape.circle,
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 6),
-                                            Text(
-                                              body,
-                                              maxLines: 4,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.85),
-                                                fontSize: 14,
-                                                height: 1.45,
-                                              ),
-                                            ),
-                                            if (timeStr.isNotEmpty) ...[
-                                              const SizedBox(height: 8),
-                                              Row(
-                                                children: [
-                                                  Icon(
-                                                    LucideIcons.clock,
-                                                    size: 12,
-                                                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.45),
-                                                  ),
-                                                  const SizedBox(width: 4),
-                                                  Text(
-                                                    timeStr,
-                                                    style: TextStyle(
-                                                      fontSize: 12,
-                                                      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ],
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+      body: Column(
+        children: [
+          OtlobInboxFilterTabs(
+            unreadOnly: state.unreadOnly,
+            unreadCount: state.unreadCount,
+            allLabel: l10n.allNotificationsFilter,
+            unreadLabel: l10n.unreadNotificationsFilter,
+            markAllReadLabel: l10n.markAllRead,
+            deleteReadLabel: l10n.deleteReadNotifications,
+            clearAllLabel: l10n.clearAllNotifications,
+            hasItems: state.notifications.isNotEmpty,
+            hasReadItems: hasReadItems,
+            accentColor: AppColors.primary,
+            onSelectUnreadOnly: (unread) => ref
+                .read(sharedNotificationsProvider.notifier)
+                .setUnreadOnly(unread),
+            onMarkAllRead: state.unreadCount > 0
+                ? () => _markAllRead(l10n)
+                : null,
+            onDeleteRead: hasReadItems ? () => _deleteRead(l10n) : null,
+            onClearAll: state.notifications.isNotEmpty
+                ? () => _confirmAndClearAll(l10n)
+                : null,
+          ),
+          Expanded(
+            child: AppRefreshIndicator(
+              onRefresh: () =>
+                  ref.read(sharedNotificationsProvider.notifier).refresh(),
+              child: _buildBody(context, state, l10n, isAr),
+            ),
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    SharedNotificationsState state,
+    AppLocalizations l10n,
+    bool isAr,
+  ) {
+    if (state.isLoading && state.notifications.isEmpty) {
+      return const PullToRefreshStateBox(
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (state.error != null && state.notifications.isEmpty) {
+      return PullToRefreshStateBox(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  LucideIcons.alertCircle,
+                  size: 48,
+                  color: AppColors.error,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  ErrorUtils.translate(context, state.error),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: () =>
+                      ref.read(sharedNotificationsProvider.notifier).refresh(),
+                  child: Text(l10n.retry),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (state.notifications.isEmpty) {
+      return PullToRefreshStateBox(
+        child: Center(
+          child: EmptyStateWidget(
+            icon: state.unreadOnly
+                ? LucideIcons.mailCheck
+                : LucideIcons.bellRing,
+            title: state.unreadOnly
+                ? l10n.noUnreadNotifications
+                : l10n.noNotificationsYet,
+            subtitle: state.unreadOnly
+                ? l10n.allCaughtUpSubtitle
+                : l10n.notificationsEmptySubtitle,
+          ),
+        ),
+      );
+    }
+
+    return ListView.builder(
+      controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        12,
+        16,
+        16 + MediaQuery.paddingOf(context).bottom,
+      ),
+      itemCount:
+          state.notifications.length + (state.isLoadingMore || state.hasMore ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == state.notifications.length) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(16.0),
+              child: CircularProgressIndicator(),
+            ),
+          );
+        }
+
+        final item = state.notifications[index];
+        final parsed = ParsedNotificationPayload.fromNotificationItem(item);
+        final visual = _styleFor(item, parsed, l10n);
+        final title = BilingualHelper.getTitle(
+          context,
+          title: item.title,
+          titleAr: item.titleAr,
+        );
+        final body = BilingualHelper.getBody(
+          context,
+          body: item.body,
+          bodyAr: item.bodyAr,
+        );
+        final timeStr = TimeFormatter.formatTimeAgo(
+          context,
+          item.createdAt.toLocal(),
+        );
+
+        final chips = <OtlobNotificationMetaChip>[
+          if (parsed.orderNumber != null)
+            OtlobNotificationMetaChip(
+              label: '#${parsed.orderNumber}',
+              icon: LucideIcons.receiptText,
+              color: parsed.isCancelledOrder ? AppColors.error : visual.color,
+            ),
+          if (parsed.ticketNumber != null)
+            OtlobNotificationMetaChip(
+              label: '#${parsed.ticketNumber}',
+              icon: LucideIcons.ticket,
+              color: Colors.teal,
+            ),
+        ];
+
+        final kind = parsed.kind?.toLowerCase() ?? '';
+        final route = parsed.route?.toLowerCase() ?? '';
+        final topUpId = (parsed.topUpId ?? parsed.requestId ?? '').trim();
+
+        final actions = <OtlobNotificationActionItem>[];
+        if (parsed.conversationId != null && parsed.conversationId!.isNotEmpty) {
+          actions.add(
+            OtlobNotificationActionItem(
+              label: l10n.quickReplyAction,
+              icon: Icons.reply_rounded,
+              isPrimary: true,
+              onPressed: () => _openQuickReply(item, parsed, l10n, isAr),
+            ),
+          );
+          actions.add(
+            OtlobNotificationActionItem(
+              label: l10n.openChatAction,
+              icon: Icons.open_in_new_rounded,
+              onPressed: () => _openChat(item, parsed),
+            ),
+          );
+        } else if (kind == 'driver_manager_payout' ||
+            route == 'driver_manager_wallet') {
+          actions.add(
+            OtlobNotificationActionItem(
+              label: l10n.openWalletAction,
+              icon: LucideIcons.wallet,
+              isPrimary: true,
+              onPressed: () => _handleTap(item, parsed),
+            ),
+          );
+        } else if ((kind == 'wallet_topup' ||
+                route == 'wallet_topup_details' ||
+                (item.type == NotificationType.PAYMENT &&
+                    topUpId.isNotEmpty)) &&
+            topUpId.isNotEmpty) {
+          actions.add(
+            OtlobNotificationActionItem(
+              label: l10n.reviewTopUpAction,
+              icon: LucideIcons.fileCheck,
+              isPrimary: true,
+              onPressed: () => _handleTap(item, parsed),
+            ),
+          );
+        } else if (item.type == NotificationType.TICKET_UPDATE ||
+            parsed.ticketId != null) {
+          actions.add(
+            OtlobNotificationActionItem(
+              label: l10n.viewTicketAction,
+              icon: LucideIcons.lifeBuoy,
+              isPrimary: true,
+              onPressed: () => _handleTap(item, parsed),
+            ),
+          );
+        } else if (parsed.orderId != null &&
+            parsed.orderId!.isNotEmpty &&
+            (item.type == NotificationType.ORDER_UPDATE ||
+                kind == 'stale_order_alert' ||
+                route.contains('order'))) {
+          actions.add(
+            OtlobNotificationActionItem(
+              label: l10n.viewOrderAction,
+              icon: LucideIcons.shoppingBag,
+              isPrimary: true,
+              onPressed: () => _handleTap(item, parsed),
+            ),
+          );
+        }
+
+        return OtlobNotificationCard(
+          itemId: item.id,
+          title: title,
+          body: body,
+          timeLabel: timeStr,
+          icon: visual.icon,
+          iconColor: visual.color,
+          categoryLabel: visual.label,
+          isRead: item.isRead,
+          markReadTooltip: l10n.markAsRead,
+          deleteTooltip: l10n.delete,
+          onTap: () => _handleTap(item, parsed),
+          onMarkRead: item.isRead ? null : () => _markOneRead(item.id),
+          onDelete: () => _deleteOne(item.id),
+          metaChips: chips,
+          actions: actions,
+        );
+      },
     );
   }
 }

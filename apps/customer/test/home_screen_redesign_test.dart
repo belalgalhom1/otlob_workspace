@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:data/data.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,7 +11,6 @@ import 'package:go_router/go_router.dart';
 import 'package:otlob_customer/core/providers/platform_settings_provider.dart';
 import 'package:otlob_customer/features/auth/presentation/providers/auth_controller.dart';
 import 'package:otlob_customer/features/cart/presentation/providers/cart_controller.dart';
-import 'package:otlob_customer/features/chat/presentation/providers/inbox_counts_provider.dart';
 import 'package:otlob_customer/features/home/presentation/pages/home_screen.dart';
 import 'package:otlob_customer/features/home/presentation/providers/customer_location_provider.dart';
 import 'package:otlob_customer/features/home/presentation/providers/discovery_search_controller.dart';
@@ -78,7 +78,7 @@ class _TestCoinHistory extends CoinHistory {
   CoinHistoryState build() => CoinHistoryState(currentBalance: balance);
 }
 
-class _TestInboxCounts extends InboxCounts {
+class _TestInboxCounts extends SharedInboxCountsNotifier {
   final int chatUnread;
   final int notificationsUnread;
   _TestInboxCounts({this.chatUnread = 0, this.notificationsUnread = 0});
@@ -88,6 +88,9 @@ class _TestInboxCounts extends InboxCounts {
     chatUnread: chatUnread,
     notificationsUnread: notificationsUnread,
   );
+
+  @override
+  Future<void> fetchCounts() async {}
 
   @override
   Future<void> refresh() async {}

@@ -3,11 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:core/core.dart';
+import 'package:ui_kit/ui_kit.dart' show AppColors;
 import 'package:vendor/core/providers.dart';
-import 'package:vendor/features/chat/presentation/inbox_counts_provider.dart';
-import 'package:vendor/features/notifications/presentation/notifications_provider.dart';
+import 'package:vendor/core/utils/error_utils.dart';
 import 'package:vendor/features/orders/presentation/orders_provider.dart';
 import 'package:vendor/features/wallet/data/wallet_providers.dart';
+import 'package:vendor/generated/l10n/app_localizations.dart';
 import 'package:vendor/main.dart' show rootScaffoldMessengerKey;
 
 class _OrdersLifecycleObserver with WidgetsBindingObserver {
@@ -187,7 +188,7 @@ final globalOrderListenerProvider = Provider<void>((ref) {
     final route = (message.data['route'] ?? '').toString().trim().toLowerCase();
     if (kind == 'wallet_topup' || route == 'wallet_topup_details') {
       refreshTopUpIfNeeded(message.data);
-      ref.invalidate(notificationsProvider);
+      ref.invalidate(sharedNotificationsProvider);
       return;
     }
 
@@ -195,11 +196,15 @@ final globalOrderListenerProvider = Provider<void>((ref) {
         (message.data['conversationId']?.toString().trim() ?? '').isNotEmpty;
     if (hasConvo) return;
     if (message.data['orderId'] != null) {
+      final orderId = message.data['orderId'].toString();
+      final tracker = ref.read(orderRevisionTrackerProvider);
+      final alreadyObservedBySocket = tracker.latest(orderId) != null;
       final eventType =
           (message.data['eventType'] ?? message.data['type'])
               ?.toString()
               .toUpperCase();
-      if (eventType == 'NEW_ORDER' || eventType == 'ORDER_NEW') {
+      if (!alreadyObservedBySocket &&
+          (eventType == 'NEW_ORDER' || eventType == 'ORDER_NEW')) {
         IosAlertHelper.playAlert();
         showOrderToast(
           isNew: true,
@@ -207,6 +212,50 @@ final globalOrderListenerProvider = Provider<void>((ref) {
         );
       }
       handleOrderEvent(message.data);
+    }
+  });
+
+  final actionOutcomeSub =
+      pushService.onActionOutcome.listen((PushActionOutcome outcome) {
+    if (!ref.mounted) return;
+    ref.read(sharedNotificationsProvider.notifier).refresh();
+    ref.read(sharedInboxCountsProvider.notifier).refresh();
+    if (outcome.success &&
+        outcome.payload.conversationId != null &&
+        outcome.payload.conversationId!.isNotEmpty) {
+      ref.read(sharedInboxProvider.notifier).refresh();
+    }
+
+    final messenger = rootScaffoldMessengerKey.currentState;
+    if (messenger == null || !messenger.mounted) return;
+    final ctx = messenger.context;
+    final l10n = AppLocalizations.of(ctx);
+    final errorMsg = outcome.success
+        ? null
+        : ErrorUtils.translate(
+            ctx,
+            outcome.errorKey ?? 'common_error_unknown',
+          );
+
+    if (!outcome.success) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(errorMsg!),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    if (outcome.kind == PushActionKind.chatReply) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(l10n?.replySentMessage ?? 'Reply sent'),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   });
 
@@ -243,6 +292,7 @@ final globalOrderListenerProvider = Provider<void>((ref) {
     orderAssistTimedOutSub.cancel();
     notifNewSub.cancel();
     pushSub.cancel();
+    actionOutcomeSub.cancel();
     socketConnectSub.cancel();
     connectivitySub.cancel();
     lifecycleObserver.dispose();

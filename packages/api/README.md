@@ -227,9 +227,10 @@ Class | Method | HTTP request | Description
 [*LogisticsZonesApi*](doc/LogisticsZonesApi.md) | [**zonesControllerRemove**](doc/LogisticsZonesApi.md#zonescontrollerremove) | **DELETE** /zones/{id} | Delete a delivery zone
 [*LogisticsZonesApi*](doc/LogisticsZonesApi.md) | [**zonesControllerSearchCustomers**](doc/LogisticsZonesApi.md#zonescontrollersearchcustomers) | **POST** /zones/customers/search | Search for customers within a polygon
 [*LogisticsZonesApi*](doc/LogisticsZonesApi.md) | [**zonesControllerUpdate**](doc/LogisticsZonesApi.md#zonescontrollerupdate) | **PATCH** /zones/{id} | Update a delivery zone
+[*NotificationsApi*](doc/NotificationsApi.md) | [**notificationsControllerDeleteAll**](doc/NotificationsApi.md#notificationscontrollerdeleteall) | **DELETE** /notifications | Clear all notifications for current user
 [*NotificationsApi*](doc/NotificationsApi.md) | [**notificationsControllerDeleteAllRead**](doc/NotificationsApi.md#notificationscontrollerdeleteallread) | **DELETE** /notifications/read | Delete all read notifications
 [*NotificationsApi*](doc/NotificationsApi.md) | [**notificationsControllerDeleteOne**](doc/NotificationsApi.md#notificationscontrollerdeleteone) | **DELETE** /notifications/{id} | Delete a specific notification
-[*NotificationsApi*](doc/NotificationsApi.md) | [**notificationsControllerDispatchAnnouncement**](doc/NotificationsApi.md#notificationscontrollerdispatchannouncement) | **POST** /notifications/admin/announcements | Dispatch an announcement to a topic
+[*NotificationsApi*](doc/NotificationsApi.md) | [**notificationsControllerDispatchAnnouncement**](doc/NotificationsApi.md#notificationscontrollerdispatchannouncement) | **POST** /notifications/admin/announcements | Dispatch an announcement to a target audience
 [*NotificationsApi*](doc/NotificationsApi.md) | [**notificationsControllerGetOne**](doc/NotificationsApi.md#notificationscontrollergetone) | **GET** /notifications/{id} | Get a specific notification by ID
 [*NotificationsApi*](doc/NotificationsApi.md) | [**notificationsControllerList**](doc/NotificationsApi.md#notificationscontrollerlist) | **GET** /notifications | List my notifications
 [*NotificationsApi*](doc/NotificationsApi.md) | [**notificationsControllerMarkOneRead**](doc/NotificationsApi.md#notificationscontrollermarkoneread) | **PATCH** /notifications/{id}/read | Mark a specific notification as read
@@ -481,11 +482,15 @@ Class | Method | HTTP request | Description
  - [CustomerDecideAssistDto](doc/CustomerDecideAssistDto.md)
  - [CustomerUserSummaryDto](doc/CustomerUserSummaryDto.md)
  - [DecideAssistRequestDto](doc/DecideAssistRequestDto.md)
+ - [DeleteAllNotificationsResponseDto](doc/DeleteAllNotificationsResponseDto.md)
+ - [DeleteNotificationResponseDto](doc/DeleteNotificationResponseDto.md)
+ - [DeleteReadNotificationsResponseDto](doc/DeleteReadNotificationsResponseDto.md)
  - [DeliveryGroupRatingInputDto](doc/DeliveryGroupRatingInputDto.md)
  - [DeliveryGroupStatus](doc/DeliveryGroupStatus.md)
  - [DeliveryIncidentResponsibility](doc/DeliveryIncidentResponsibility.md)
  - [DeliveryIncidentType](doc/DeliveryIncidentType.md)
  - [DispatchAnnouncementDto](doc/DispatchAnnouncementDto.md)
+ - [DispatchAnnouncementResponseDto](doc/DispatchAnnouncementResponseDto.md)
  - [DispatchStatus](doc/DispatchStatus.md)
  - [Driver](doc/Driver.md)
  - [DriverBreak](doc/DriverBreak.md)
@@ -543,12 +548,22 @@ Class | Method | HTTP request | Description
  - [LoginDto](doc/LoginDto.md)
  - [LogoutDto](doc/LogoutDto.md)
  - [MarkNotificationsReadDto](doc/MarkNotificationsReadDto.md)
+ - [MarkNotificationsReadResponseDto](doc/MarkNotificationsReadResponseDto.md)
  - [MarkReadDto](doc/MarkReadDto.md)
  - [MenuCategory](doc/MenuCategory.md)
  - [MobileWallet](doc/MobileWallet.md)
  - [MobileWalletResponseDto](doc/MobileWalletResponseDto.md)
  - [NearbyDriverPreviewDto](doc/NearbyDriverPreviewDto.md)
  - [NearbyDriversResponseDto](doc/NearbyDriversResponseDto.md)
+ - [NotificationItemDto](doc/NotificationItemDto.md)
+ - [NotificationType](doc/NotificationType.md)
+ - [NotificationsControllerDeleteAll200Response](doc/NotificationsControllerDeleteAll200Response.md)
+ - [NotificationsControllerDeleteAllRead200Response](doc/NotificationsControllerDeleteAllRead200Response.md)
+ - [NotificationsControllerDeleteOne200Response](doc/NotificationsControllerDeleteOne200Response.md)
+ - [NotificationsControllerDispatchAnnouncement200Response](doc/NotificationsControllerDispatchAnnouncement200Response.md)
+ - [NotificationsControllerGetOne200Response](doc/NotificationsControllerGetOne200Response.md)
+ - [NotificationsControllerList200Response](doc/NotificationsControllerList200Response.md)
+ - [NotificationsControllerMarkRead200Response](doc/NotificationsControllerMarkRead200Response.md)
  - [Offer](doc/Offer.md)
  - [Order](doc/Order.md)
  - [OrderActorSummaryDto](doc/OrderActorSummaryDto.md)
@@ -578,6 +593,7 @@ Class | Method | HTTP request | Description
  - [OverrideDriverRankDto](doc/OverrideDriverRankDto.md)
  - [PaginatedDeliveryIncidentsResponseDto](doc/PaginatedDeliveryIncidentsResponseDto.md)
  - [PaginatedDriverRankHistoryResponseDto](doc/PaginatedDriverRankHistoryResponseDto.md)
+ - [PaginatedNotificationsResponseDto](doc/PaginatedNotificationsResponseDto.md)
  - [PaginatedRankingRunsResponseDto](doc/PaginatedRankingRunsResponseDto.md)
  - [PaginatedReviewsResponseDto](doc/PaginatedReviewsResponseDto.md)
  - [PaginationMetaDto](doc/PaginationMetaDto.md)
@@ -672,6 +688,8 @@ Class | Method | HTTP request | Description
  - [UpdateVendorVerticalDto](doc/UpdateVendorVerticalDto.md)
  - [UpdateZoneDto](doc/UpdateZoneDto.md)
  - [User](doc/User.md)
+ - [UserNotificationSettingsResponseDto](doc/UserNotificationSettingsResponseDto.md)
+ - [UsersControllerGetNotificationSettings200Response](doc/UsersControllerGetNotificationSettings200Response.md)
  - [VehicleType](doc/VehicleType.md)
  - [Vendor](doc/Vendor.md)
  - [VendorBranch](doc/VendorBranch.md)

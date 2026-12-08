@@ -34,6 +34,7 @@ class SharedNotificationSettings extends _$SharedNotificationSettings {
     bool? chatMessages,
     bool? promotions,
     bool? system,
+    bool? ticketUpdates,
   }) async {
     final prev = state;
     try {
@@ -44,14 +45,35 @@ class SharedNotificationSettings extends _$SharedNotificationSettings {
         if (chatMessages != null) b.chatMessages = chatMessages;
         if (promotions != null) b.promotions = promotions;
         if (system != null) b.system = system;
+        if (ticketUpdates != null) b.ticketUpdates = ticketUpdates;
       });
-      await repository.updateNotificationSettings(dto);
-      await fetchSettings();
+      final updated = await repository.updateNotificationSettings(dto);
+      state = AsyncValue.data(updated);
     } catch (e) {
       if (prev.hasValue) {
         state = prev;
       }
       throw ApiErrorMapper.fromError(e);
     }
+  }
+
+  /// Normalizes both generated [UserNotificationSettingsResponseDto] values and
+  /// test/legacy map fixtures into a unified flag reader.
+  static UserNotificationSettingsResponseDto? asDto(dynamic raw) {
+    if (raw is UserNotificationSettingsResponseDto) return raw;
+    dynamic inner = raw;
+    if (inner is Map && inner.containsKey('data') && inner['data'] is Map) {
+      inner = inner['data'];
+    }
+    if (inner is Map) {
+      return UserNotificationSettingsResponseDto((b) => b
+        ..pushEnabled = inner['pushEnabled'] != false
+        ..orderUpdates = inner['orderUpdates'] != false
+        ..chatMessages = inner['chatMessages'] != false
+        ..promotions = inner['promotions'] != false
+        ..system = inner['system'] != false
+        ..ticketUpdates = inner['ticketUpdates'] != false);
+    }
+    return null;
   }
 }

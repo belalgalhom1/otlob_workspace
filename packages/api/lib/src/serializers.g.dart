@@ -83,6 +83,9 @@ Serializers _$serializers =
           ..add(CustomerUserSummaryDto.serializer)
           ..add(DecideAssistRequestDto.serializer)
           ..add(DecideAssistRequestDtoStatusEnum.serializer)
+          ..add(DeleteAllNotificationsResponseDto.serializer)
+          ..add(DeleteNotificationResponseDto.serializer)
+          ..add(DeleteReadNotificationsResponseDto.serializer)
           ..add(DeliveryGroupRatingInputDto.serializer)
           ..add(DeliveryGroupStatus.serializer)
           ..add(DeliveryIncidentResponsibility.serializer)
@@ -90,6 +93,8 @@ Serializers _$serializers =
           ..add(DispatchAnnouncementDto.serializer)
           ..add(DispatchAnnouncementDtoAudienceEnum.serializer)
           ..add(DispatchAnnouncementDtoTypeEnum.serializer)
+          ..add(DispatchAnnouncementResponseDto.serializer)
+          ..add(DispatchAnnouncementResponseDtoAudienceEnum.serializer)
           ..add(DispatchStatus.serializer)
           ..add(Driver.serializer)
           ..add(DriverBreak.serializer)
@@ -147,6 +152,7 @@ Serializers _$serializers =
           ..add(LoginDto.serializer)
           ..add(LogoutDto.serializer)
           ..add(MarkNotificationsReadDto.serializer)
+          ..add(MarkNotificationsReadResponseDto.serializer)
           ..add(MarkReadDto.serializer)
           ..add(MenuCategory.serializer)
           ..add(MenuCategoryBranchAvailabilityModeEnum.serializer)
@@ -154,6 +160,17 @@ Serializers _$serializers =
           ..add(MobileWalletResponseDto.serializer)
           ..add(NearbyDriverPreviewDto.serializer)
           ..add(NearbyDriversResponseDto.serializer)
+          ..add(NotificationItemDto.serializer)
+          ..add(NotificationType.serializer)
+          ..add(NotificationsControllerDeleteAll200Response.serializer)
+          ..add(NotificationsControllerDeleteAllRead200Response.serializer)
+          ..add(NotificationsControllerDeleteOne200Response.serializer)
+          ..add(
+            NotificationsControllerDispatchAnnouncement200Response.serializer,
+          )
+          ..add(NotificationsControllerGetOne200Response.serializer)
+          ..add(NotificationsControllerList200Response.serializer)
+          ..add(NotificationsControllerMarkRead200Response.serializer)
           ..add(Offer.serializer)
           ..add(Order.serializer)
           ..add(OrderActorSummaryDto.serializer)
@@ -184,6 +201,7 @@ Serializers _$serializers =
           ..add(OverrideDriverRankDto.serializer)
           ..add(PaginatedDeliveryIncidentsResponseDto.serializer)
           ..add(PaginatedDriverRankHistoryResponseDto.serializer)
+          ..add(PaginatedNotificationsResponseDto.serializer)
           ..add(PaginatedRankingRunsResponseDto.serializer)
           ..add(PaginatedReviewsResponseDto.serializer)
           ..add(PaginationMetaDto.serializer)
@@ -313,6 +331,8 @@ Serializers _$serializers =
           ..add(UpdateVendorVerticalDto.serializer)
           ..add(UpdateZoneDto.serializer)
           ..add(User.serializer)
+          ..add(UserNotificationSettingsResponseDto.serializer)
+          ..add(UsersControllerGetNotificationSettings200Response.serializer)
           ..add(VehicleType.serializer)
           ..add(Vendor.serializer)
           ..add(VendorBranch.serializer)
@@ -544,6 +564,12 @@ Serializers _$serializers =
               const FullType(NearbyDriverPreviewDto),
             ]),
             () => ListBuilder<NearbyDriverPreviewDto>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [
+              const FullType(NotificationItemDto),
+            ]),
+            () => ListBuilder<NotificationItemDto>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltList, const [
@@ -994,6 +1020,69 @@ Serializers _$serializers =
               const FullType(BuiltList, const [const FullType(String)]),
             ]),
             () => MapBuilder<String, BuiltList<String>>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltMap, const [
+              const FullType(String),
+              const FullType(BuiltList, const [const FullType(String)]),
+            ]),
+            () => MapBuilder<String, BuiltList<String>>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltMap, const [
+              const FullType(String),
+              const FullType(BuiltList, const [const FullType(String)]),
+            ]),
+            () => MapBuilder<String, BuiltList<String>>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltMap, const [
+              const FullType(String),
+              const FullType(BuiltList, const [const FullType(String)]),
+            ]),
+            () => MapBuilder<String, BuiltList<String>>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltMap, const [
+              const FullType(String),
+              const FullType(BuiltList, const [const FullType(String)]),
+            ]),
+            () => MapBuilder<String, BuiltList<String>>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltMap, const [
+              const FullType(String),
+              const FullType(BuiltList, const [const FullType(String)]),
+            ]),
+            () => MapBuilder<String, BuiltList<String>>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltMap, const [
+              const FullType(String),
+              const FullType(BuiltList, const [const FullType(String)]),
+            ]),
+            () => MapBuilder<String, BuiltList<String>>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltMap, const [
+              const FullType(String),
+              const FullType(BuiltList, const [const FullType(String)]),
+            ]),
+            () => MapBuilder<String, BuiltList<String>>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltMap, const [
+              const FullType(String),
+              const FullType(BuiltList, const [const FullType(String)]),
+            ]),
+            () => MapBuilder<String, BuiltList<String>>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltMap, const [
+              const FullType(String),
+              const FullType(String),
+            ]),
+            () => MapBuilder<String, String>(),
           ))
         .build();
 

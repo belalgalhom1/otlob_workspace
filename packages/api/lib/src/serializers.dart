@@ -71,11 +71,15 @@ import 'package:api/src/model/customer.dart';
 import 'package:api/src/model/customer_decide_assist_dto.dart';
 import 'package:api/src/model/customer_user_summary_dto.dart';
 import 'package:api/src/model/decide_assist_request_dto.dart';
+import 'package:api/src/model/delete_all_notifications_response_dto.dart';
+import 'package:api/src/model/delete_notification_response_dto.dart';
+import 'package:api/src/model/delete_read_notifications_response_dto.dart';
 import 'package:api/src/model/delivery_group_rating_input_dto.dart';
 import 'package:api/src/model/delivery_group_status.dart';
 import 'package:api/src/model/delivery_incident_responsibility.dart';
 import 'package:api/src/model/delivery_incident_type.dart';
 import 'package:api/src/model/dispatch_announcement_dto.dart';
+import 'package:api/src/model/dispatch_announcement_response_dto.dart';
 import 'package:api/src/model/dispatch_status.dart';
 import 'package:api/src/model/driver.dart';
 import 'package:api/src/model/driver_break.dart';
@@ -133,12 +137,22 @@ import 'package:api/src/model/language.dart';
 import 'package:api/src/model/login_dto.dart';
 import 'package:api/src/model/logout_dto.dart';
 import 'package:api/src/model/mark_notifications_read_dto.dart';
+import 'package:api/src/model/mark_notifications_read_response_dto.dart';
 import 'package:api/src/model/mark_read_dto.dart';
 import 'package:api/src/model/menu_category.dart';
 import 'package:api/src/model/mobile_wallet.dart';
 import 'package:api/src/model/mobile_wallet_response_dto.dart';
 import 'package:api/src/model/nearby_driver_preview_dto.dart';
 import 'package:api/src/model/nearby_drivers_response_dto.dart';
+import 'package:api/src/model/notification_item_dto.dart';
+import 'package:api/src/model/notification_type.dart';
+import 'package:api/src/model/notifications_controller_delete_all200_response.dart';
+import 'package:api/src/model/notifications_controller_delete_all_read200_response.dart';
+import 'package:api/src/model/notifications_controller_delete_one200_response.dart';
+import 'package:api/src/model/notifications_controller_dispatch_announcement200_response.dart';
+import 'package:api/src/model/notifications_controller_get_one200_response.dart';
+import 'package:api/src/model/notifications_controller_list200_response.dart';
+import 'package:api/src/model/notifications_controller_mark_read200_response.dart';
 import 'package:api/src/model/offer.dart';
 import 'package:api/src/model/order.dart';
 import 'package:api/src/model/order_actor_summary_dto.dart';
@@ -168,6 +182,7 @@ import 'package:api/src/model/orders_controller_retry_custom_search200_response.
 import 'package:api/src/model/override_driver_rank_dto.dart';
 import 'package:api/src/model/paginated_delivery_incidents_response_dto.dart';
 import 'package:api/src/model/paginated_driver_rank_history_response_dto.dart';
+import 'package:api/src/model/paginated_notifications_response_dto.dart';
 import 'package:api/src/model/paginated_ranking_runs_response_dto.dart';
 import 'package:api/src/model/paginated_reviews_response_dto.dart';
 import 'package:api/src/model/pagination_meta_dto.dart';
@@ -262,6 +277,8 @@ import 'package:api/src/model/update_vendor_status_dto.dart';
 import 'package:api/src/model/update_vendor_vertical_dto.dart';
 import 'package:api/src/model/update_zone_dto.dart';
 import 'package:api/src/model/user.dart';
+import 'package:api/src/model/user_notification_settings_response_dto.dart';
+import 'package:api/src/model/users_controller_get_notification_settings200_response.dart';
 import 'package:api/src/model/vehicle_type.dart';
 import 'package:api/src/model/vendor.dart';
 import 'package:api/src/model/vendor_branch.dart';
@@ -342,11 +359,15 @@ part 'serializers.g.dart';
   CustomerDecideAssistDto,
   CustomerUserSummaryDto,
   DecideAssistRequestDto,
+  DeleteAllNotificationsResponseDto,
+  DeleteNotificationResponseDto,
+  DeleteReadNotificationsResponseDto,
   DeliveryGroupRatingInputDto,
   DeliveryGroupStatus,
   DeliveryIncidentResponsibility,
   DeliveryIncidentType,
   DispatchAnnouncementDto,
+  DispatchAnnouncementResponseDto,
   DispatchStatus,
   Driver,
   DriverBreak,
@@ -404,12 +425,22 @@ part 'serializers.g.dart';
   LoginDto,
   LogoutDto,
   MarkNotificationsReadDto,
+  MarkNotificationsReadResponseDto,
   MarkReadDto,
   MenuCategory,
   MobileWallet,
   MobileWalletResponseDto,
   NearbyDriverPreviewDto,
   NearbyDriversResponseDto,
+  NotificationItemDto,
+  NotificationType,
+  NotificationsControllerDeleteAll200Response,
+  NotificationsControllerDeleteAllRead200Response,
+  NotificationsControllerDeleteOne200Response,
+  NotificationsControllerDispatchAnnouncement200Response,
+  NotificationsControllerGetOne200Response,
+  NotificationsControllerList200Response,
+  NotificationsControllerMarkRead200Response,
   Offer,
   Order,
   OrderActorSummaryDto,
@@ -439,6 +470,7 @@ part 'serializers.g.dart';
   OverrideDriverRankDto,
   PaginatedDeliveryIncidentsResponseDto,
   PaginatedDriverRankHistoryResponseDto,
+  PaginatedNotificationsResponseDto,
   PaginatedRankingRunsResponseDto,
   PaginatedReviewsResponseDto,
   PaginationMetaDto,
@@ -533,6 +565,8 @@ part 'serializers.g.dart';
   UpdateVendorVerticalDto,
   UpdateZoneDto,
   User,
+  UserNotificationSettingsResponseDto,
+  UsersControllerGetNotificationSettings200Response,
   VehicleType,
   Vendor,
   VendorBranch,

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui_kit/ui_kit.dart';
-import '../data/notification_providers.dart';
 import 'package:vendor/generated/l10n/app_localizations.dart';
 import 'package:data/data.dart';
 import 'package:api/api.dart';
@@ -44,6 +43,7 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
           'CUSTOMERS': l10n.customersOnly,
           'DRIVERS': l10n.driversOnly,
           'VENDORS': l10n.vendorsOnly,
+          'ADMINS': l10n.adminsOnly,
         }[_audience] ??
         _audience;
 
@@ -287,6 +287,10 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
                           DropdownMenuItem(
                             value: 'VENDORS',
                             child: Text(l10n.vendorsOnly),
+                          ),
+                          DropdownMenuItem(
+                            value: 'ADMINS',
+                            child: Text(l10n.adminsOnly),
                           ),
                         ],
                         onChanged: (val) => setState(() => _audience = val!),

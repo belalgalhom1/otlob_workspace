@@ -142,8 +142,6 @@ class Splash extends _$Splash {
             if (!ref.mounted) return;
             final pushService = ref.read(pushNotificationServiceProvider);
             await pushService.initialize();
-            if (!ref.mounted) return;
-            await pushService.subscribeToRoleTopics('DRIVER');
           } catch (_) {
             // Gracefully ignore on platforms/environments without FCM
           }

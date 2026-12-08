@@ -2,9 +2,18 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:core/core.dart' hide tokenServiceProvider;
+import 'package:data/data.dart'
+    show
+        SharedChatArgs,
+        sharedChatProvider,
+        sharedInboxCountsProvider,
+        sharedInboxProvider,
+        sharedNotificationsProvider;
 import '../services/socket_service.dart';
 import '../services/navigation_service.dart';
 import '../services/token_service.dart';
+import '../theme/app_colors.dart';
+import '../utils/error_utils.dart';
 import 'platform_settings_provider.dart';
 import '../../features/auth/presentation/providers/auth_controller.dart';
 import '../../features/orders/presentation/providers/orders_provider.dart';
@@ -35,6 +44,7 @@ class _OrdersLifecycleObserver with WidgetsBindingObserver {
 class GlobalOrderListener extends _$GlobalOrderListener {
   StreamSubscription<dynamic>? _pushSub;
   StreamSubscription<dynamic>? _openedAppSub;
+  StreamSubscription<PushActionOutcome>? _actionOutcomeSub;
   StreamSubscription<dynamic>? _statusSub;
   StreamSubscription<dynamic>? _fulfillmentSub;
   StreamSubscription<dynamic>? _assistProposedSub;
@@ -48,6 +58,7 @@ class GlobalOrderListener extends _$GlobalOrderListener {
     ref.onDispose(() {
       _pushSub?.cancel();
       _openedAppSub?.cancel();
+      _actionOutcomeSub?.cancel();
       _statusSub?.cancel();
       _fulfillmentSub?.cancel();
       _assistProposedSub?.cancel();
@@ -72,6 +83,8 @@ class GlobalOrderListener extends _$GlobalOrderListener {
     _pushSub = null;
     _openedAppSub?.cancel();
     _openedAppSub = null;
+    _actionOutcomeSub?.cancel();
+    _actionOutcomeSub = null;
     _statusSub?.cancel();
     _statusSub = null;
     _fulfillmentSub?.cancel();
@@ -145,6 +158,10 @@ class GlobalOrderListener extends _$GlobalOrderListener {
       if (message != null) _handlePushOpened(message);
     });
 
+    // --- OS notification inline button actions (Reply / Mark read) ---
+    _actionOutcomeSub?.cancel();
+    _actionOutcomeSub = push.onActionOutcome.listen(_handlePushActionOutcome);
+
     // --- Hardware Internet Reconnection Listener ---
     _connectivitySub?.cancel();
     _connectivitySub = ref.read(connectivityServiceProvider).onConnectivityChanged.listen((isOnline) {
@@ -171,17 +188,68 @@ class GlobalOrderListener extends _$GlobalOrderListener {
     await orders.refresh();
   }
 
+  void _handlePushActionOutcome(PushActionOutcome outcome) {
+    if (!ref.mounted) return;
+    ref.read(sharedNotificationsProvider.notifier).refresh();
+    ref.read(sharedInboxCountsProvider.notifier).refresh();
+
+    final convoId = outcome.payload.conversationId;
+    if (outcome.success && convoId != null && convoId.isNotEmpty) {
+      ref.read(sharedInboxProvider.notifier).refresh();
+      final rawChatType = (outcome.payload.chatType ?? 'support').toLowerCase();
+      final chatType = (rawChatType == 'order' ||
+              rawChatType == 'direct' ||
+              rawChatType == 'support')
+          ? rawChatType
+          : (outcome.payload.orderId != null ? 'order' : 'support');
+      ref.invalidate(sharedChatProvider(SharedChatArgs(id: convoId, type: chatType)));
+    }
+
+    final navContext = ref.read(navigationServiceProvider).context;
+    if (navContext == null) return;
+    final messenger = ScaffoldMessenger.maybeOf(navContext);
+    if (messenger == null) return;
+
+    final isAr = Localizations.maybeLocaleOf(navContext)?.languageCode == 'ar';
+    if (!outcome.success) {
+      final msg = ErrorUtils.translate(
+        navContext,
+        outcome.errorKey ?? 'common_error_unknown',
+      );
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    if (outcome.kind == PushActionKind.chatReply) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(isAr ? 'تم إرسال الرد' : 'Reply sent'),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   void _handlePushOpened(dynamic message) {
-    final data = message is Map ? message : (message?.data as Map?);
-    if (data == null) return;
+    final raw = message is Map ? message : (message?.data as Map?);
+    if (raw == null) return;
+    final data = raw.map((k, v) => MapEntry(k.toString(), v));
+    final parsed = ParsedNotificationPayload.fromMap(data);
 
     // Chat pushes for order conversations include BOTH `conversationId` and
     // `orderId` (see ChatListener.handleMessageSent), so check `conversationId`
     // first so tapping a chat message opens the conversation instead of order tracking.
-    final conversationId = data['conversationId']?.toString().trim();
-    final orderId = data['orderId']?.toString().trim();
+    final conversationId = parsed.conversationId;
+    final orderId = parsed.orderId;
     if (conversationId != null && conversationId.isNotEmpty) {
-      final rawChatType = (data['chatType'] ?? data['type'] ?? 'support')
+      final rawChatType = (parsed.chatType ?? parsed.type ?? 'support')
           .toString()
           .toLowerCase();
       final chatType = (rawChatType == 'order' ||
@@ -191,8 +259,8 @@ class GlobalOrderListener extends _$GlobalOrderListener {
           : ((orderId != null && orderId.isNotEmpty) ? 'order' : 'support');
       final localizedTitle = BilingualHelper.getLocalizedTextStatic(
         isArabic: ref.read(pushNotificationServiceProvider).localeCode == 'ar',
-        enText: data['title']?.toString(),
-        arText: data['titleAr']?.toString(),
+        enText: parsed.title,
+        arText: parsed.titleAr,
       );
       ref.read(navigationServiceProvider).push(
         '/chat/$chatType/$conversationId',
@@ -201,6 +269,11 @@ class GlobalOrderListener extends _$GlobalOrderListener {
           if (orderId != null && orderId.isNotEmpty) 'orderId': orderId,
         },
       );
+      return;
+    }
+
+    if (parsed.ticketId != null && parsed.ticketId!.isNotEmpty) {
+      ref.read(navigationServiceProvider).push('/support-menu');
       return;
     }
 
@@ -216,7 +289,7 @@ class GlobalOrderListener extends _$GlobalOrderListener {
         }
       }
       final rawType =
-          (data['orderType'] ?? matchedOrder?['type'])?.toString().trim();
+          (parsed.orderType ?? matchedOrder?['type'])?.toString().trim();
       final isNonStandard =
           OrderTypeHelper.resolve(rawType).isNonStandard;
       if (isNonStandard) {
@@ -228,6 +301,16 @@ class GlobalOrderListener extends _$GlobalOrderListener {
         ref.read(navigationServiceProvider).go('/order-tracking/$orderId');
       }
       return;
+    }
+
+    final route = parsed.route;
+    if (route != null && route.startsWith('/')) {
+      if (route == '/coin-history' ||
+          route == '/support-menu' ||
+          route == '/orders' ||
+          route == '/notifications') {
+        ref.read(navigationServiceProvider).push(route);
+      }
     }
   }
 

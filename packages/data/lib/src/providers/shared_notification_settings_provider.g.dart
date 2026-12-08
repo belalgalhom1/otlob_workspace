@@ -43,7 +43,7 @@ final class SharedNotificationSettingsProvider
 }
 
 String _$sharedNotificationSettingsHash() =>
-    r'634e80d50c108763998c921ce615b087b20cf6ac';
+    r'd1ddc611be38083e48a70162556d7b8ed7e613fe';
 
 abstract class _$SharedNotificationSettings
     extends $Notifier<AsyncValue<dynamic>> {

@@ -81,13 +81,23 @@ class SharedUserRepository {
     return ResponseParser.parse(response);
   }
 
-  Future<dynamic> updateNotificationSettings(UpdateNotificationSettingsDto dto) async {
-    final response = await _api.usersControllerUpdateNotificationSettings(updateNotificationSettingsDto: dto);
-    return ResponseParser.parse(response);
+  Future<UserNotificationSettingsResponseDto> updateNotificationSettings(
+    UpdateNotificationSettingsDto dto,
+  ) async {
+    final response = await _api.usersControllerUpdateNotificationSettings(
+      updateNotificationSettingsDto: dto,
+    );
+    return ResponseParser.parseTyped(
+      response,
+      UserNotificationSettingsResponseDto.serializer,
+    );
   }
 
-  Future<dynamic> getNotificationSettings() async {
+  Future<UserNotificationSettingsResponseDto> getNotificationSettings() async {
     final response = await _api.usersControllerGetNotificationSettings();
-    return ResponseParser.parse(response);
+    return ResponseParser.parseTyped(
+      response,
+      UserNotificationSettingsResponseDto.serializer,
+    );
   }
 }

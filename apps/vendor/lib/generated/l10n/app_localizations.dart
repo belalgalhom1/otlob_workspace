@@ -5191,6 +5191,258 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Call Driver'**
   String get callDriver;
+
+  /// No description provided for @adminsOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Admins Only'**
+  String get adminsOnly;
+
+  /// No description provided for @allNotificationsFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get allNotificationsFilter;
+
+  /// No description provided for @unreadNotificationsFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Unread'**
+  String get unreadNotificationsFilter;
+
+  /// No description provided for @deleteReadNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete read'**
+  String get deleteReadNotifications;
+
+  /// No description provided for @clearAllNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get clearAllNotifications;
+
+  /// No description provided for @clearAllNotificationsConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all notifications?'**
+  String get clearAllNotificationsConfirmTitle;
+
+  /// No description provided for @clearAllNotificationsConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This will permanently remove all notifications from your inbox.'**
+  String get clearAllNotificationsConfirmBody;
+
+  /// No description provided for @markAsRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as read'**
+  String get markAsRead;
+
+  /// No description provided for @noUnreadNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'No unread notifications'**
+  String get noUnreadNotifications;
+
+  /// No description provided for @allCaughtUpSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'You are all caught up on your alerts.'**
+  String get allCaughtUpSubtitle;
+
+  /// No description provided for @notificationsEmptySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Order updates, chat messages, tickets, and payout alerts will appear here.'**
+  String get notificationsEmptySubtitle;
+
+  /// No description provided for @notificationSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification Settings'**
+  String get notificationSettings;
+
+  /// No description provided for @notificationPreferencesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose which alerts you want to receive'**
+  String get notificationPreferencesSubtitle;
+
+  /// No description provided for @notificationCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Categories'**
+  String get notificationCategories;
+
+  /// No description provided for @pushNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Push Notifications'**
+  String get pushNotifications;
+
+  /// No description provided for @pushMasterSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Master toggle for device push alerts'**
+  String get pushMasterSubtitle;
+
+  /// No description provided for @pushPausedBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Push notifications are paused. Enable the master switch to receive alerts.'**
+  String get pushPausedBanner;
+
+  /// No description provided for @orderUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Order Updates'**
+  String get orderUpdates;
+
+  /// No description provided for @orderUpdatesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New orders, stale order alerts, and fulfillment changes'**
+  String get orderUpdatesSubtitle;
+
+  /// No description provided for @chatMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat Messages'**
+  String get chatMessages;
+
+  /// No description provided for @chatMessagesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages from customers, drivers, and support'**
+  String get chatMessagesSubtitle;
+
+  /// No description provided for @ticketUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Support Tickets'**
+  String get ticketUpdates;
+
+  /// No description provided for @ticketUpdatesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New tickets and status updates'**
+  String get ticketUpdatesSubtitle;
+
+  /// No description provided for @promotionsAndOffers.
+  ///
+  /// In en, this message translates to:
+  /// **'Promotions & Campaigns'**
+  String get promotionsAndOffers;
+
+  /// No description provided for @promotionsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Featured campaigns and promotional updates'**
+  String get promotionsSubtitle;
+
+  /// No description provided for @systemAnnouncements.
+  ///
+  /// In en, this message translates to:
+  /// **'System & Announcements'**
+  String get systemAnnouncements;
+
+  /// No description provided for @systemSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Announcements, top-ups, payouts, and system notices'**
+  String get systemSubtitle;
+
+  /// No description provided for @quickReplyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply'**
+  String get quickReplyAction;
+
+  /// No description provided for @openChatAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Chat'**
+  String get openChatAction;
+
+  /// No description provided for @writeQuickReplyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Write a quick reply...'**
+  String get writeQuickReplyHint;
+
+  /// No description provided for @sendAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get sendAction;
+
+  /// No description provided for @replySentMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply sent'**
+  String get replySentMessage;
+
+  /// No description provided for @viewOrderAction.
+  ///
+  /// In en, this message translates to:
+  /// **'View Order'**
+  String get viewOrderAction;
+
+  /// No description provided for @reviewTopUpAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Review Request'**
+  String get reviewTopUpAction;
+
+  /// No description provided for @openWalletAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Wallet'**
+  String get openWalletAction;
+
+  /// No description provided for @viewTicketAction.
+  ///
+  /// In en, this message translates to:
+  /// **'View Ticket'**
+  String get viewTicketAction;
+
+  /// No description provided for @notifCategoryChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat'**
+  String get notifCategoryChat;
+
+  /// No description provided for @notifCategoryOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'Order'**
+  String get notifCategoryOrder;
+
+  /// No description provided for @notifCategoryWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallet'**
+  String get notifCategoryWallet;
+
+  /// No description provided for @notifCategoryTicket.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticket'**
+  String get notifCategoryTicket;
+
+  /// No description provided for @notifCategoryPromo.
+  ///
+  /// In en, this message translates to:
+  /// **'Promo'**
+  String get notifCategoryPromo;
+
+  /// No description provided for @notifCategorySystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get notifCategorySystem;
 }
 
 class _AppLocalizationsDelegate

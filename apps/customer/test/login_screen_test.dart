@@ -96,9 +96,6 @@ class _HangingPushService extends Fake implements PushNotificationService {
     initCalls++;
     return initCompleter.future;
   }
-
-  @override
-  Future<void> subscribeToRoleTopics(String role) async {}
 }
 
 class _FakeTokenService extends Fake implements TokenService {

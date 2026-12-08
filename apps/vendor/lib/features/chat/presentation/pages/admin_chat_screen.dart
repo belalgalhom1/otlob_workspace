@@ -70,6 +70,12 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
   bool _isLoadingMore = false;
   dynamic _replyingTo;
   final FocusNode _focusNode = FocusNode();
+  PushNotificationService? _pushService;
+  late String _suppressedConversationId;
+
+  bool _suppressPredicate(RemoteMessage message) =>
+      ParsedNotificationPayload.fromMap(message.data).conversationId ==
+      _suppressedConversationId;
 
   void _onFocusChange() {
     if (_focusNode.hasFocus && _scrollController.hasClients) {
@@ -101,6 +107,11 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
   @override
   void initState() {
     super.initState();
+    _suppressedConversationId = widget.conversationId;
+    try {
+      _pushService = ref.read(pushNotificationServiceProvider);
+      _pushService?.shouldSuppressForeground = _suppressPredicate;
+    } catch (_) {}
     _loadUserInfo();
     _setupSocket();
     _loadMessages();
@@ -112,6 +123,7 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
   void didUpdateWidget(covariant AdminChatScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.conversationId != widget.conversationId) {
+      _suppressedConversationId = widget.conversationId;
       setState(() {
         _messages.clear();
         _isLoading = true;
@@ -283,6 +295,10 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
 
   @override
   void dispose() {
+    if (_pushService != null &&
+        identical(_pushService!.shouldSuppressForeground, _suppressPredicate)) {
+      _pushService!.shouldSuppressForeground = null;
+    }
     _recordingSubscription?.cancel();
     _recorder?.closeRecorder();
     _recorder = null;

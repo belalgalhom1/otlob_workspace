@@ -136,10 +136,7 @@ class _FakePushService extends Fake implements PushNotificationService {
   Future<void> initialize() async {}
 
   @override
-  Future<void> subscribeToRoleTopics(String role) async {}
-
-  @override
-  Future<void> unsubscribeFromRoleTopics(String? role) async {}
+  void clearSessionState() {}
 
   @override
   Future<String?> getToken({bool waitForApns = true}) async => 'fcm-1';

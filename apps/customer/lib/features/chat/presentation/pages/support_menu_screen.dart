@@ -4,11 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:data/providers.dart' hide inboxCountsProvider;
+import 'package:data/providers.dart';
 import 'package:ui_kit/ui_kit.dart' show AppAdaptiveChevron, AppDialog, AppNetworkAvatar;
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/image_utils.dart';
-import '../providers/inbox_counts_provider.dart';
 import '../providers/support_ticket_provider.dart';
 import 'package:otlob_customer/core/utils/error_utils.dart';
 

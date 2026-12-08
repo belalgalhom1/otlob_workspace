@@ -195,6 +195,7 @@ class _FakeLocalNotificationsPlugin implements FlutterLocalNotificationsPlugin {
   void Function(NotificationResponse)? onTap;
   NotificationAppLaunchDetails? launchDetails;
   final List<Map<String, dynamic>> shown = [];
+  final List<Map<String, dynamic>> cancelled = [];
   int initializeCalls = 0;
 
   @override
@@ -218,12 +219,184 @@ class _FakeLocalNotificationsPlugin implements FlutterLocalNotificationsPlugin {
         'id': invocation.namedArguments[#id],
         'title': invocation.namedArguments[#title],
         'body': invocation.namedArguments[#body],
+        'notificationDetails': invocation.namedArguments[#notificationDetails],
         'payload': invocation.namedArguments[#payload],
+      });
+      return Future<void>.value();
+    }
+    if (invocation.memberName == #cancel) {
+      cancelled.add({
+        'id': invocation.namedArguments[#id],
+        'tag': invocation.namedArguments[#tag],
       });
       return Future<void>.value();
     }
     return Future<void>.value();
   }
+}
+
+class _FakeChatMessagesApi implements ChatMessagesApi {
+  final List<({String conversationId, SendMessageDto dto})> sent = [];
+  final List<String> markedRead = [];
+  Object? sendError;
+
+  @override
+  Future<Response<ApiControllerRoot200Response>> messagesControllerSend({
+    required String conversationId,
+    required SendMessageDto sendMessageDto,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    if (sendError != null) throw sendError!;
+    sent.add((conversationId: conversationId, dto: sendMessageDto));
+    return Response<ApiControllerRoot200Response>(
+      requestOptions: RequestOptions(
+        path: '/chat/conversations/$conversationId/messages',
+      ),
+      statusCode: 201,
+    );
+  }
+
+  @override
+  Future<Response<ApiControllerRoot200Response>> messagesControllerMarkRead({
+    required String conversationId,
+    required MarkReadDto markReadDto,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    markedRead.add(conversationId);
+    return Response<ApiControllerRoot200Response>(
+      requestOptions: RequestOptions(
+        path: '/chat/conversations/$conversationId/messages/read',
+      ),
+      statusCode: 200,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeOrdersApi implements OrdersApi {
+  final List<({String dispatchId, RespondToDispatchDtoResponseEnum response})>
+      dispatchResponses = [];
+  Object? respondError;
+
+  @override
+  Future<Response<ApiControllerRoot200Response>>
+      ordersControllerRespondToDispatch({
+    required String dispatchId,
+    required RespondToDispatchDto respondToDispatchDto,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    if (respondError != null) throw respondError!;
+    dispatchResponses.add((
+      dispatchId: dispatchId,
+      response: respondToDispatchDto.response,
+    ));
+    return Response<ApiControllerRoot200Response>(
+      requestOptions: RequestOptions(
+        path: '/orders/driver/dispatches/$dispatchId/respond',
+      ),
+      statusCode: 200,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeDriversApi implements DriversApi {
+  final List<({String requestId, bool accept})> assistResponses = [];
+  Object? respondError;
+
+  @override
+  Future<Response<ApiControllerRoot200Response>>
+      driversControllerRespondToAssistOffer({
+    required String requestId,
+    required RespondAssistOfferDto respondAssistOfferDto,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    if (respondError != null) throw respondError!;
+    assistResponses.add((
+      requestId: requestId,
+      accept: respondAssistOfferDto.accept,
+    ));
+    return Response<ApiControllerRoot200Response>(
+      requestOptions: RequestOptions(
+        path: '/drivers/assist/$requestId/offer/respond',
+      ),
+      statusCode: 200,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeNotificationsApi implements NotificationsApi {
+  final List<String> markedOneReadIds = [];
+
+  @override
+  Future<Response<NotificationsControllerGetOne200Response>>
+      notificationsControllerMarkOneRead({
+    required String id,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    markedOneReadIds.add(id);
+    return Response<NotificationsControllerGetOne200Response>(
+      requestOptions: RequestOptions(path: '/notifications/$id/read'),
+      statusCode: 200,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeActionApi implements Api {
+  final _FakeChatMessagesApi chatMessagesApi = _FakeChatMessagesApi();
+  final _FakeOrdersApi ordersApi = _FakeOrdersApi();
+  final _FakeDriversApi driversApi = _FakeDriversApi();
+  final _FakeNotificationsApi notificationsApi = _FakeNotificationsApi();
+
+  @override
+  ChatMessagesApi getChatMessagesApi() => chatMessagesApi;
+
+  @override
+  OrdersApi getOrdersApi() => ordersApi;
+
+  @override
+  DriversApi getDriversApi() => driversApi;
+
+  @override
+  NotificationsApi getNotificationsApi() => notificationsApi;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -300,25 +473,21 @@ void main() {
     );
 
     test(
-      'initialize attaches tokenRefresh listener and re-registers/re-subscribes pending role on refresh',
+      'initialize attaches tokenRefresh listener and registers delayed token on refresh',
       () async {
-        // Delayed token scenario: role registered before token exists.
+        // Delayed token scenario: initialized before token exists.
         messaging.currentToken = null;
-        await service.subscribeToRoleTopics('DRIVER');
         await service.initialize();
         expect(messaging.permissionRequests, 1);
         expect(api.registeredDevices, isEmpty);
 
-        messaging.subscribedTopics.clear();
-
-        // Later token refresh (e.g., delayed APNs / FCM rotation) registers and re-subscribes.
+        // Later token refresh (e.g., delayed APNs / FCM rotation) registers it.
         messaging.currentToken = 'fcm-token-delayed-123';
         messaging.tokenRefreshController.add('fcm-token-delayed-123');
         await Future<void>.delayed(Duration.zero);
 
         expect(api.registeredDevices, hasLength(1));
         expect(api.registeredDevices.first.token, 'fcm-token-delayed-123');
-        expect(messaging.subscribedTopics, containsAll(['topic_all', 'topic_drivers']));
       },
     );
 
@@ -329,29 +498,24 @@ void main() {
         api.failRegister = true;
 
         await service.initialize();
-        await service.subscribeToRoleTopics('SUPER_ADMIN');
-        await service.ensureTokenRegistered(role: 'SUPER_ADMIN');
+        await service.ensureTokenRegistered();
 
         // Registration failed while offline, so no registered device yet.
         expect(api.registeredDevices, isEmpty);
 
         // Connectivity recovery resets failure and retries registration.
         api.failRegister = false;
-        messaging.subscribedTopics.clear();
         connectivityController.add(true);
         await Future<void>.delayed(const Duration(milliseconds: 20));
 
         expect(api.registeredDevices, hasLength(1));
         expect(api.registeredDevices.first.token, 'fcm-token-retry');
-        // Since subscribeToRoleTopics succeeded initially on non-iOS, topic stays subscribed.
-        expect(messaging.subscribedTopics, isEmpty);
 
-        // When topic state was cleared, ensureTokenRegistered re-subscribes too.
+        // When token rotates, ensureTokenRegistered registers the new token.
         messaging.currentToken = 'fcm-token-retry-2';
-        await service.unsubscribeFromRoleTopics('SUPER_ADMIN');
-        await service.ensureTokenRegistered(role: 'SUPER_ADMIN');
+        await service.ensureTokenRegistered();
         expect(api.registeredDevices, hasLength(2));
-        expect(messaging.subscribedTopics, containsAll(['topic_all', 'topic_admin']));
+        expect(api.registeredDevices.last.token, 'fcm-token-retry-2');
       },
     );
 
@@ -387,22 +551,18 @@ void main() {
     );
 
     test(
-      'unsubscribeFromRoleTopics clears pending topic state and stops background device registration until re-initialized',
+      'clearSessionState stops background device registration until re-initialized',
       () async {
         messaging.currentToken = 'token-1';
         await service.initialize();
-        await service.subscribeToRoleTopics('DRIVER');
-        messaging.subscribedTopics.clear();
         api.registeredDevices.clear();
 
-        await service.unsubscribeFromRoleTopics('DRIVER');
-        expect(messaging.unsubscribedTopics, containsAll(['topic_all', 'topic_drivers']));
+        service.clearSessionState();
 
         messaging.tokenRefreshController.add('token-2');
         connectivityController.add(true);
         await Future<void>.delayed(const Duration(milliseconds: 20));
 
-        expect(messaging.subscribedTopics, isEmpty);
         expect(api.registeredDevices, isEmpty);
       },
     );
@@ -424,11 +584,11 @@ void main() {
 
         messaging.currentToken = 'token-guarded';
         await guardedService.initialize();
-        await guardedService.ensureTokenRegistered(role: 'DRIVER');
+        await guardedService.ensureTokenRegistered();
         expect(api.registeredDevices, isEmpty);
 
         loggedIn = true;
-        await guardedService.ensureTokenRegistered(role: 'DRIVER');
+        await guardedService.ensureTokenRegistered();
         expect(api.registeredDevices, hasLength(1));
         expect(api.registeredDevices.first.token, 'token-guarded');
       },
@@ -485,7 +645,7 @@ void main() {
         // must NEVER push 'AR' to PATCH /users/me and overwrite saved 'EN'.
         localeService.setLocalLocale('ar');
         await localeService.initialize();
-        await localeService.ensureTokenRegistered(role: 'CUSTOMER');
+        await localeService.ensureTokenRegistered();
         expect(usersApi.updates, isEmpty);
         expect(usersApi.storedLanguage, 'EN');
 
@@ -653,6 +813,357 @@ void main() {
         ),
         'تم تعيين طلب',
       );
+    });
+
+    test(
+      'renders data-only chat message with Reply/Mark-as-read actions and respects shouldSuppressForeground',
+      () async {
+        await service.initialize();
+        await service.syncLocale('en');
+        service.shouldSuppressForeground = (msg) =>
+            msg.data['conversationId'] == 'conv-open';
+
+        // Suppressed when viewing conv-open.
+        onMessageController.add(
+          const RemoteMessage(
+            messageId: 'chat-suppressed',
+            data: {
+              'category': 'OTLOB_CHAT',
+              'type': 'CHAT_MESSAGE',
+              'conversationId': 'conv-open',
+              'title': 'New message',
+              'body': 'Hello there',
+            },
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(localNotifications.shown, isEmpty);
+
+        // Shown for a different conversation, data-only (notification == null).
+        onMessageController.add(
+          const RemoteMessage(
+            messageId: 'chat-data-only',
+            data: {
+              'category': 'OTLOB_CHAT',
+              'type': 'CHAT_MESSAGE',
+              'conversationId': 'conv-2',
+              'notificationId': 'notif-chat-2',
+              'title': 'Driver Ahmed',
+              'titleAr': 'السائق أحمد',
+              'body': 'I arrived outside',
+              'bodyAr': 'وصلت بالخارج',
+            },
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(localNotifications.shown, hasLength(1));
+        final entry = localNotifications.shown.single;
+        expect(entry['title'], 'Driver Ahmed');
+        expect(entry['body'], 'I arrived outside');
+        final details = entry['notificationDetails'] as NotificationDetails;
+        expect(details.android!.channelId, PushNotificationService.chatAndroidChannelId);
+        expect(details.android!.tag, 'chat_conv-2');
+        expect(details.android!.actions, hasLength(2));
+        expect(details.android!.actions![0].id, PushActionIds.chatReply);
+        expect(details.android!.actions![0].inputs, hasLength(1));
+        expect(details.android!.actions![1].id, PushActionIds.chatMarkRead);
+        expect(details.iOS!.categoryIdentifier, 'OTLOB_CHAT');
+      },
+    );
+
+    test(
+      'renders dispatch & assist notifications with Accept/Decline actions and TTL timeoutAfter',
+      () async {
+        await service.initialize();
+        await service.syncLocale('ar');
+        final expiresAt = DateTime.now()
+            .toUtc()
+            .add(const Duration(seconds: 40))
+            .toIso8601String();
+
+        onMessageController.add(
+          RemoteMessage(
+            messageId: 'dispatch-1',
+            data: {
+              'category': 'OTLOB_DISPATCH',
+              'type': 'ORDER_UPDATE',
+              'kind': 'dispatch',
+              'dispatchId': 'disp-77',
+              'orderId': 'ord-77',
+              'expiresAt': expiresAt,
+              'title': 'New Delivery Offer',
+              'titleAr': 'عرض توصيل جديد',
+              'body': '25 EGP • 1.8 km',
+              'bodyAr': '25 ج.م • 1.8 كم',
+            },
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(localNotifications.shown, hasLength(1));
+        final dispatchDetails =
+            localNotifications.shown.last['notificationDetails']
+                as NotificationDetails;
+        expect(
+          dispatchDetails.android!.channelId,
+          PushNotificationService.dispatchAndroidChannelId,
+        );
+        expect(dispatchDetails.android!.tag, 'dispatch_disp-77');
+        expect(dispatchDetails.android!.timeoutAfter, isNotNull);
+        expect(dispatchDetails.android!.timeoutAfter!, greaterThan(1000));
+        expect(dispatchDetails.android!.actions, hasLength(2));
+        expect(
+          dispatchDetails.android!.actions!.map((a) => a.id),
+          [PushActionIds.dispatchAccept, PushActionIds.dispatchDecline],
+        );
+
+        onMessageController.add(
+          RemoteMessage(
+            messageId: 'assist-1',
+            data: {
+              'category': 'OTLOB_ASSIST',
+              'action': 'assist_offer',
+              'requestId': 'assist-9',
+              'expiresAt': expiresAt,
+              'title': 'Assist Request',
+              'titleAr': 'طلب مساعدة',
+              'body': 'Special assistance',
+              'bodyAr': 'مساعدة خاصة',
+            },
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        final assistDetails =
+            localNotifications.shown.last['notificationDetails']
+                as NotificationDetails;
+        expect(assistDetails.android!.tag, 'assist_offer_assist-9');
+        expect(
+          assistDetails.android!.actions!.map((a) => a.id),
+          [PushActionIds.assistAccept, PushActionIds.assistDecline],
+        );
+      },
+    );
+
+    test('cancelNotificationByTag forwards id and tag to plugin', () async {
+      await service.cancelNotificationByTag('dispatch_disp-9');
+      expect(localNotifications.cancelled, hasLength(1));
+      expect(localNotifications.cancelled.single['tag'], 'dispatch_disp-9');
+      expect(
+        localNotifications.cancelled.single['id'],
+        'dispatch_disp-9'.hashCode & 0x7fffffff,
+      );
+    });
+
+    test(
+      'inline NotificationResponse action emits PushActionOutcome without opening tap stream',
+      () async {
+        final fakeApi = _FakeActionApi();
+        final actionService = PushNotificationService(
+          api,
+          messaging: messaging,
+          localNotifications: localNotifications,
+          onMessageStream: onMessageController.stream,
+          onMessageOpenedAppStream: onMessageOpenedAppController.stream,
+          connectivityChanges: connectivityController.stream,
+          hasActiveSession: () async => true,
+          actionExecutor: PushActionExecutor(
+            api: fakeApi,
+            localNotifications: localNotifications,
+            hasSession: () async => true,
+          ),
+        );
+        addTearDown(actionService.dispose);
+
+        final opened = <RemoteMessage>[];
+        final outcomes = <PushActionOutcome>[];
+        final subOpened = actionService.onMessageOpenedApp.listen(opened.add);
+        final subOutcome = actionService.onActionOutcome.listen(outcomes.add);
+        addTearDown(subOpened.cancel);
+        addTearDown(subOutcome.cancel);
+
+        await actionService.ensureTapListenersInitialized();
+        localNotifications.onTap!(
+          NotificationResponse(
+            id: 42,
+            actionId: PushActionIds.chatReply,
+            input: 'On my way!',
+            notificationResponseType:
+                NotificationResponseType.selectedNotificationAction,
+            payload: jsonEncode({
+              'category': 'OTLOB_CHAT',
+              'conversationId': 'conv-abc',
+              'notificationId': 'notif-abc',
+            }),
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(opened, isEmpty);
+        expect(outcomes, hasLength(1));
+        expect(outcomes.single.kind, PushActionKind.chatReply);
+        expect(outcomes.single.success, isTrue);
+        expect(outcomes.single.replyText, 'On my way!');
+        expect(fakeApi.chatMessagesApi.sent, hasLength(1));
+        expect(fakeApi.chatMessagesApi.sent.single.conversationId, 'conv-abc');
+        expect(fakeApi.chatMessagesApi.sent.single.dto.text, 'On my way!');
+        expect(fakeApi.chatMessagesApi.markedRead, ['conv-abc']);
+        expect(fakeApi.notificationsApi.markedOneReadIds, ['notif-abc']);
+      },
+    );
+  });
+
+  group('ParsedNotificationPayload', () {
+    test('extracts categories, snake_case fields, and NotificationItemDto data', () {
+      final item = standardSerializers.deserializeWith(
+        NotificationItemDto.serializer,
+        {
+          'id': 'notif-dto-1',
+          'userId': 'user-1',
+          'title': 'Order update',
+          'titleAr': 'تحديث طلب',
+          'body': 'Out for delivery',
+          'bodyAr': 'خرج للتوصيل',
+          'type': 'ORDER_UPDATE',
+          'isRead': false,
+          'createdAt': '2026-12-08T00:00:00.000Z',
+          'data': {
+            'kind': 'order',
+            'order_id': 'ord-99',
+            'order_number': 'ORD-99',
+            'status': 'CANCELLED',
+          },
+        },
+      )!;
+
+      final parsedItem = ParsedNotificationPayload.fromNotificationItem(item);
+      expect(parsedItem.category, OtlobNotificationCategory.order);
+      expect(parsedItem.notificationId, 'notif-dto-1');
+      expect(parsedItem.orderId, 'ord-99');
+      expect(parsedItem.orderNumber, 'ORD-99');
+      expect(parsedItem.isCancelledOrder, isTrue);
+      expect(parsedItem.notificationTag(), 'order_ord-99');
+
+      final ticketParsed = ParsedNotificationPayload.fromMap({
+        'type': 'TICKET_UPDATE',
+        'ticket_id': 'tick-5',
+        'ticket_number': 'TCK-5',
+      });
+      expect(ticketParsed.category, OtlobNotificationCategory.ticket);
+      expect(ticketParsed.ticketId, 'tick-5');
+      expect(ticketParsed.ticketNumber, 'TCK-5');
+      expect(ticketParsed.notificationTag(), 'ticket_tick-5');
+    });
+  });
+
+  group('PushActionExecutor', () {
+    late _FakeActionApi fakeApi;
+    late _FakeLocalNotificationsPlugin localNotifications;
+    late PushActionExecutor executor;
+    var hasSession = true;
+
+    setUp(() {
+      hasSession = true;
+      fakeApi = _FakeActionApi();
+      localNotifications = _FakeLocalNotificationsPlugin();
+      executor = PushActionExecutor(
+        api: fakeApi,
+        localNotifications: localNotifications,
+        hasSession: () async => hasSession,
+      );
+    });
+
+    test('executes dispatch_accept, dispatch_decline, assist_accept, assist_decline, and chat_mark_read', () async {
+      final acceptDispatch = await executor.execute(
+        actionId: PushActionIds.dispatchAccept,
+        rawPayload: {'dispatchId': 'd-1', 'orderId': 'o-1'},
+      );
+      expect(acceptDispatch?.success, isTrue);
+      expect(acceptDispatch?.kind, PushActionKind.dispatchAccept);
+      expect(
+        fakeApi.ordersApi.dispatchResponses.single.response,
+        RespondToDispatchDtoResponseEnum.ACCEPTED,
+      );
+
+      final declineDispatch = await executor.execute(
+        actionId: PushActionIds.dispatchDecline,
+        rawPayload: {'dispatchId': 'd-2'},
+      );
+      expect(declineDispatch?.success, isTrue);
+      expect(declineDispatch?.kind, PushActionKind.dispatchDecline);
+      expect(
+        fakeApi.ordersApi.dispatchResponses.last.response,
+        RespondToDispatchDtoResponseEnum.REJECTED,
+      );
+
+      final acceptAssist = await executor.execute(
+        actionId: PushActionIds.assistAccept,
+        rawPayload: {'action': 'assist_offer', 'requestId': 'req-1'},
+      );
+      expect(acceptAssist?.success, isTrue);
+      expect(acceptAssist?.kind, PushActionKind.assistAccept);
+      expect(fakeApi.driversApi.assistResponses.single.accept, isTrue);
+
+      final declineAssist = await executor.execute(
+        actionId: PushActionIds.assistDecline,
+        rawPayload: {'action': 'assist_offer', 'requestId': 'req-2'},
+      );
+      expect(declineAssist?.success, isTrue);
+      expect(declineAssist?.kind, PushActionKind.assistDecline);
+      expect(fakeApi.driversApi.assistResponses.last.accept, isFalse);
+
+      final markRead = await executor.execute(
+        actionId: PushActionIds.chatMarkRead,
+        rawPayload: {'conversationId': 'conv-9', 'notificationId': 'notif-9'},
+      );
+      expect(markRead?.success, isTrue);
+      expect(markRead?.kind, PushActionKind.chatMarkRead);
+      expect(fakeApi.chatMessagesApi.markedRead, ['conv-9']);
+      expect(fakeApi.notificationsApi.markedOneReadIds, ['notif-9']);
+    });
+
+    test('handles unauthenticated, blank reply, and backend dispatch conflict cleanly', () async {
+      hasSession = false;
+      final unauth = await executor.execute(
+        actionId: PushActionIds.dispatchAccept,
+        rawPayload: {'dispatchId': 'd-unauth'},
+      );
+      expect(unauth?.success, isFalse);
+      expect(unauth?.errorKey, 'auth_error_unauthorized');
+
+      hasSession = true;
+      final blankReply = await executor.execute(
+        actionId: PushActionIds.chatReply,
+        rawPayload: {'conversationId': 'conv-1'},
+        inputText: '   ',
+      );
+      expect(blankReply, isNull);
+
+      fakeApi.ordersApi.respondError = DioException(
+        requestOptions: RequestOptions(
+          path: '/orders/driver/dispatches/d-exp/respond',
+        ),
+        type: DioExceptionType.badResponse,
+        response: Response(
+          requestOptions: RequestOptions(
+            path: '/orders/driver/dispatches/d-exp/respond',
+          ),
+          statusCode: 400,
+          data: {'message': 'order.error.dispatch_expired'},
+        ),
+      );
+      final failed = await executor.execute(
+        actionId: PushActionIds.dispatchAccept,
+        rawPayload: {'dispatchId': 'd-exp'},
+      );
+      expect(failed?.success, isFalse);
+      expect(failed?.errorKey, 'order_error_dispatch_expired');
+      expect(
+        PushActionExecutor.backgroundErrorBody('en', failed!.kind, failed.errorKey),
+        contains('expired'),
+      );
+      expect(localNotifications.cancelled, isNotEmpty);
     });
   });
 }

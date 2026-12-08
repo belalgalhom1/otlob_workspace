@@ -76,7 +76,8 @@ class AuthNotifier extends _$AuthNotifier {
           final pushService = ref.read(pushNotificationServiceProvider);
           await pushService.initialize();
           if (!ref.mounted) return;
-          await pushService.subscribeToRoleTopics(role);
+          ref.invalidate(data_providers.sharedNotificationsProvider);
+          ref.invalidate(data_providers.sharedInboxCountsProvider);
         } catch (_) {}
       }),
     );
@@ -311,6 +312,8 @@ class AuthNotifier extends _$AuthNotifier {
     ref.invalidate(verticalProvider);
     ref.invalidate(zoneProvider);
     ref.invalidate(settingsProvider);
+    ref.invalidate(data_providers.sharedNotificationsProvider);
+    ref.invalidate(data_providers.sharedNotificationSettingsProvider);
     ref.invalidate(vendorWalletDataProvider);
     ref.invalidate(pendingTopUpsProvider);
     ref.invalidate(platformWalletsProvider);
@@ -333,10 +336,6 @@ class AuthNotifier extends _$AuthNotifier {
       final repository = ref.read(sharedAuthRepositoryProvider);
 
       if (await repository.isLoggedIn()) {
-        String? role;
-        try {
-          role = await repository.getUserRole();
-        } catch (_) {}
         String? fcmToken;
         try {
           final push = ref.read(pushNotificationServiceProvider);
@@ -346,7 +345,7 @@ class AuthNotifier extends _$AuthNotifier {
                 .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
           } catch (_) {}
 
-          unawaited(push.unsubscribeFromRoleTopics(role ?? 'VENDOR'));
+          push.clearSessionState();
         } catch (_) {}
 
         try {
@@ -360,11 +359,7 @@ class AuthNotifier extends _$AuthNotifier {
         } catch (_) {}
       } else {
         try {
-          unawaited(
-            ref
-                .read(pushNotificationServiceProvider)
-                .unsubscribeFromRoleTopics('VENDOR'),
-          );
+          ref.read(pushNotificationServiceProvider).clearSessionState();
         } catch (_) {}
       }
 

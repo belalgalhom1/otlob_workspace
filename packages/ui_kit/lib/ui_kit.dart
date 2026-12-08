@@ -44,6 +44,10 @@ export 'src/widgets/chat/order_context_bar.dart';
 export 'src/widgets/chat/chat_media_picker_sheet.dart';
 export 'src/widgets/chat/chat_media_caption_dialog.dart';
 export 'src/widgets/chat/chat_reply_banner.dart';
+export 'src/widgets/notifications/otlob_inbox_filter_tabs.dart';
+export 'src/widgets/notifications/otlob_notification_card.dart';
+export 'src/widgets/notifications/otlob_quick_reply_sheet.dart';
+export 'src/widgets/notifications/otlob_notification_settings_sheet.dart';
 
 export 'src/widgets/profile/change_password_dialog.dart';
 export 'src/widgets/profile/set_password_dialog.dart';

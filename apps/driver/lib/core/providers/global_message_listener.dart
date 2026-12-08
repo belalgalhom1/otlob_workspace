@@ -2,9 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:core/core.dart';
+import 'package:data/data.dart';
+import 'package:ui_kit/ui_kit.dart' show AppColors;
 import 'package:driver/core/services/location_service.dart';
 import 'package:driver/core/providers/driver_dispatch_coordinator.dart';
 import 'package:driver/core/providers/configuration_provider.dart';
+import 'package:driver/core/utils/error_utils.dart';
+import 'package:driver/l10n/app_localizations.dart';
 import 'package:driver/features/dashboard/presentation/driver_profile_provider.dart';
 import 'package:driver/features/dashboard/presentation/dashboard_screen.dart'
     show pendingAssistOffersProvider;
@@ -12,7 +16,6 @@ import 'package:driver/features/order_execution/presentation/order_execution_pro
 import 'package:driver/core/providers/driver_breaks_provider.dart';
 import 'package:driver/features/auth/presentation/auth_provider.dart';
 import 'package:driver/features/ranking/presentation/driver_ranking_provider.dart';
-import 'package:driver/features/notifications/presentation/notifications_provider.dart';
 import 'package:driver/features/wallet/presentation/wallet_provider.dart';
 import 'package:driver/core/providers/notification_router.dart';
 import 'package:driver/core/router/app_router.dart';
@@ -69,6 +72,9 @@ final globalMessageListenerProvider = Provider<void>((ref) {
     debugPrint('Global listener: Received dispatchCancelled -> $eventData');
     final dispatchId = eventData is Map ? (eventData['dispatchId'] ?? eventData['id'])?.toString() : null;
     coordinator.dismissDispatchModal(dispatchId);
+    if (dispatchId != null && dispatchId.isNotEmpty) {
+      unawaited(pushService.cancelNotificationByTag('dispatch_$dispatchId'));
+    }
   }));
 
   // 1b. Platform settings live updates (vendor saved settings -> refresh config)
@@ -113,7 +119,7 @@ final globalMessageListenerProvider = Provider<void>((ref) {
       }
       return;
     }
-    if (kind == 'driver_ranking') {
+    if (kind == 'driver_ranking' || kind == 'driver_rank_updated') {
       ref.invalidate(driverProfileProvider);
       ref.invalidate(driverRankingSummaryProvider);
       return;
@@ -172,7 +178,7 @@ final globalMessageListenerProvider = Provider<void>((ref) {
     if (!ref.mounted || !isAuthenticatedSession()) return;
     debugPrint('Global listener: Socket connected/reconnected -> Checking pending dispatches & active order');
     ref.invalidate(configurationProvider);
-    unawaited(pushService.ensureTokenRegistered(role: 'DRIVER'));
+    unawaited(pushService.ensureTokenRegistered());
     coordinator.checkPendingDispatches(checkOnline: false);
     ref.read(orderExecutionProvider.notifier).refresh();
   }));
@@ -184,7 +190,7 @@ final globalMessageListenerProvider = Provider<void>((ref) {
       ref.invalidate(configurationProvider);
       if (!isAuthenticatedSession()) return;
       debugPrint('📱 Driver App Resumed: Reconnecting + checking pending dispatches & active order');
-      unawaited(pushService.ensureTokenRegistered(role: 'DRIVER'));
+      unawaited(pushService.ensureTokenRegistered());
       // Break and adjustment decisions may have landed while backgrounded.
       ref.invalidate(breaksOverviewProvider);
       ref.invalidate(driverRankingSummaryProvider);
@@ -230,7 +236,7 @@ final globalMessageListenerProvider = Provider<void>((ref) {
       case DriverNotificationDestination.wallet:
         ref.invalidate(driverWalletProvider);
         ref.invalidate(driverProfileProvider);
-        ref.invalidate(driverNotificationsProvider);
+        ref.invalidate(sharedNotificationsProvider);
         if (currentPath == '/wallet') {
           return;
         }
@@ -258,6 +264,26 @@ final globalMessageListenerProvider = Provider<void>((ref) {
           router.go('/order-execution');
         }
         return;
+      case DriverNotificationDestination.shifts:
+        if (currentPath != '/shifts') {
+          router.push('/shifts');
+        }
+        return;
+      case DriverNotificationDestination.breaks:
+        if (currentPath != '/breaks') {
+          router.push('/breaks');
+        }
+        return;
+      case DriverNotificationDestination.ranking:
+        if (currentPath != '/ranking') {
+          router.push('/ranking');
+        }
+        return;
+      case DriverNotificationDestination.notifications:
+        if (currentPath != '/notifications') {
+          router.push('/notifications');
+        }
+        return;
     }
   }
 
@@ -273,7 +299,7 @@ final globalMessageListenerProvider = Provider<void>((ref) {
       if (isAuthenticatedSession()) {
         ref.invalidate(driverWalletProvider);
         ref.invalidate(driverProfileProvider);
-        ref.invalidate(driverNotificationsProvider);
+        ref.invalidate(sharedNotificationsProvider);
       }
       if (navigate) {
         ref.read(driverNotificationRouterProvider.notifier).handleTap(data);
@@ -291,6 +317,16 @@ final globalMessageListenerProvider = Provider<void>((ref) {
       if (isAuthenticatedSession()) {
         ref.invalidate(pendingAssistOffersProvider);
       }
+      if (navigate) {
+        final currentPath = router.routerDelegate.currentConfiguration.uri.path;
+        if (isAuthenticatedSession() &&
+            currentPath != '/' &&
+            currentPath != '/login' &&
+            currentPath != '/dashboard') {
+          ref.read(driverDashboardTabProvider.notifier).setTab(0);
+          router.go('/dashboard');
+        }
+      }
       return;
     }
 
@@ -305,6 +341,134 @@ final globalMessageListenerProvider = Provider<void>((ref) {
       ref.read(orderExecutionProvider.notifier).refresh();
     }
   }
+
+  void handlePushActionOutcome(PushActionOutcome outcome) {
+    if (!ref.mounted) return;
+    if (isAuthenticatedSession()) {
+      ref.read(sharedNotificationsProvider.notifier).refresh();
+      ref.read(sharedInboxCountsProvider.notifier).refresh();
+    }
+
+    if (outcome.success) {
+      switch (outcome.kind) {
+        case PushActionKind.dispatchAccept:
+          coordinator.dismissDispatchModal(outcome.payload.dispatchId);
+          ref.invalidate(driverProfileProvider);
+          unawaited(
+            ref.read(orderExecutionProvider.notifier).refresh().then((_) {
+              if (!ref.mounted || !isAuthenticatedSession()) return;
+              final currentPath =
+                  router.routerDelegate.currentConfiguration.uri.path;
+              const blocked = {'/', '/login', '/terms-acceptance', '/maintenance', '/update-required'};
+              if (!blocked.contains(currentPath) &&
+                  currentPath != '/order-execution') {
+                router.go('/order-execution');
+              }
+            }),
+          );
+          break;
+        case PushActionKind.dispatchDecline:
+          coordinator.dismissDispatchModal(outcome.payload.dispatchId);
+          break;
+        case PushActionKind.assistAccept:
+          ref.invalidate(pendingAssistOffersProvider);
+          ref.invalidate(driverProfileProvider);
+          unawaited(
+            ref.read(orderExecutionProvider.notifier).refresh().then((_) {
+              if (!ref.mounted || !isAuthenticatedSession()) return;
+              final currentPath =
+                  router.routerDelegate.currentConfiguration.uri.path;
+              const blocked = {'/', '/login', '/terms-acceptance', '/maintenance', '/update-required'};
+              if (!blocked.contains(currentPath) &&
+                  currentPath != '/order-execution') {
+                router.go('/order-execution');
+              }
+            }),
+          );
+          break;
+        case PushActionKind.assistDecline:
+          ref.invalidate(pendingAssistOffersProvider);
+          break;
+        case PushActionKind.chatReply:
+          ref.read(sharedInboxProvider.notifier).refresh();
+          final convoId = outcome.payload.conversationId;
+          final orderId = outcome.payload.orderId;
+          final chatType = (outcome.payload.chatType ?? 'order').toLowerCase();
+          if (convoId != null && convoId.isNotEmpty) {
+            ref.invalidate(
+              sharedChatProvider(SharedChatArgs(id: convoId, type: chatType)),
+            );
+          }
+          if (orderId != null && orderId.isNotEmpty && orderId != convoId) {
+            ref.invalidate(
+              sharedChatProvider(SharedChatArgs(id: orderId, type: chatType)),
+            );
+          }
+          break;
+        case PushActionKind.chatMarkRead:
+          break;
+      }
+    }
+
+    final navContext = rootNavigatorKey.currentContext;
+    if (navContext == null || !navContext.mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(navContext);
+    if (messenger == null) return;
+    final l10n = AppLocalizations.of(navContext);
+
+    if (!outcome.success) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            ErrorUtils.translate(
+              navContext,
+              outcome.errorKey ?? 'common_error_unknown',
+            ),
+          ),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    String? feedbackText;
+    switch (outcome.kind) {
+      case PushActionKind.chatReply:
+        feedbackText = l10n?.replySentMessage ?? 'Reply sent';
+        break;
+      case PushActionKind.dispatchAccept:
+        feedbackText = l10n?.dispatchAcceptedMessage ?? 'Delivery accepted!';
+        break;
+      case PushActionKind.dispatchDecline:
+        feedbackText = l10n?.dispatchDeclinedMessage ?? 'Delivery declined';
+        break;
+      case PushActionKind.assistAccept:
+        feedbackText = l10n?.assistAcceptedMessage ?? 'Assist offer accepted!';
+        break;
+      case PushActionKind.assistDecline:
+        feedbackText = l10n?.assistDeclinedMessage ?? 'Assist offer declined';
+        break;
+      case PushActionKind.chatMarkRead:
+        feedbackText = null;
+        break;
+    }
+
+    if (feedbackText != null) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(feedbackText),
+          backgroundColor: outcome.kind == PushActionKind.dispatchDecline ||
+                  outcome.kind == PushActionKind.assistDecline
+              ? AppColors.info
+              : AppColors.success,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  subscriptions.add(pushService.onActionOutcome.listen(handlePushActionOutcome));
 
   // 4. Background Push Notification Clicks & Cold Start Check
   subscriptions.add(pushService.onMessage.listen((message) {

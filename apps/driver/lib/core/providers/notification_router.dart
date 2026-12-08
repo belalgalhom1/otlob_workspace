@@ -1,6 +1,15 @@
+import 'package:core/core.dart' show ParsedNotificationPayload;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum DriverNotificationDestination { wallet, chat, order }
+enum DriverNotificationDestination {
+  wallet,
+  chat,
+  order,
+  shifts,
+  breaks,
+  ranking,
+  notifications,
+}
 
 class DriverPendingNotificationRoute {
   final DriverNotificationDestination destination;
@@ -56,11 +65,13 @@ class DriverNotificationRouter
       );
     }
 
-    final conversationId = (data['conversationId'] ?? '').toString().trim();
-    final orderId = (data['orderId'] ?? '').toString().trim();
+    final normalized = data.map((k, v) => MapEntry(k.toString(), v));
+    final parsed = ParsedNotificationPayload.fromMap(normalized);
+
+    final conversationId = parsed.conversationId ?? '';
+    final orderId = parsed.orderId ?? '';
     if (conversationId.isNotEmpty) {
-      final rawChatType =
-          (data['chatType'] ?? data['type'] ?? '').toString().trim().toLowerCase();
+      final rawChatType = (parsed.chatType ?? parsed.type ?? '').toLowerCase();
       final chatType = (rawChatType == 'order' || rawChatType == 'support')
           ? rawChatType
           : (orderId.isNotEmpty ? 'order' : 'support');
@@ -68,14 +79,44 @@ class DriverNotificationRouter
         destination: DriverNotificationDestination.chat,
         id: conversationId,
         chatType: chatType,
-        title: data['title']?.toString(),
+        title: parsed.title,
       );
     }
 
-    if (orderId.isNotEmpty) {
+    final kind = parsed.kind?.toLowerCase() ?? '';
+    final typeUpper = parsed.type?.toUpperCase() ?? '';
+    if (kind == 'break' || parsed.breakId != null || parsed.route == '/breaks') {
+      return const DriverPendingNotificationRoute(
+        destination: DriverNotificationDestination.breaks,
+      );
+    }
+    if (kind == 'shift' ||
+        typeUpper.contains('SHIFT') ||
+        parsed.shiftId != null ||
+        parsed.shiftPoolId != null ||
+        parsed.route == '/shifts') {
+      return const DriverPendingNotificationRoute(
+        destination: DriverNotificationDestination.shifts,
+      );
+    }
+    if (kind == 'driver_ranking' ||
+        kind == 'driver_rank_updated' ||
+        parsed.route == '/ranking') {
+      return const DriverPendingNotificationRoute(
+        destination: DriverNotificationDestination.ranking,
+      );
+    }
+
+    if (orderId.isNotEmpty && parsed.action != 'assist_offer') {
       return DriverPendingNotificationRoute(
         destination: DriverNotificationDestination.order,
         id: orderId,
+      );
+    }
+
+    if (parsed.ticketId != null && parsed.ticketId!.isNotEmpty) {
+      return const DriverPendingNotificationRoute(
+        destination: DriverNotificationDestination.notifications,
       );
     }
 
@@ -99,9 +140,7 @@ class DriverDashboardTabNotifier extends Notifier<int> {
   @override
   int build() => 0;
 
-  void setTab(int index) {
-    state = index;
-  }
+  void setTab(int index) => state = index;
 }
 
 final driverDashboardTabProvider =

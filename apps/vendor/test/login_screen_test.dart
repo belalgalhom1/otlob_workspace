@@ -56,7 +56,7 @@ class _HangingPushService extends Fake implements PushNotificationService {
   }
 
   @override
-  Future<void> subscribeToRoleTopics(String role) async {}
+  void clearSessionState() {}
 }
 
 class _TestActiveVendor extends ActiveVendorNotifier {

@@ -4,7 +4,6 @@
 
 // ignore_for_file: unused_element
 import 'package:built_collection/built_collection.dart';
-import 'package:built_value/json_object.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
 
@@ -18,14 +17,14 @@ part 'dispatch_announcement_dto.g.dart';
 /// * [titleAr] 
 /// * [body] 
 /// * [bodyAr] 
-/// * [data] - Optional deep link or analytics payload
+/// * [data] - Optional deep link or analytics payload (string map)
 /// * [type] - The type of notification to send. Defaults to ANNOUNCEMENT.
 @BuiltValue()
 abstract class DispatchAnnouncementDto implements Built<DispatchAnnouncementDto, DispatchAnnouncementDtoBuilder> {
   /// Target audience for the broadcast
   @BuiltValueField(wireName: r'audience')
   DispatchAnnouncementDtoAudienceEnum get audience;
-  // enum audienceEnum {  CUSTOMERS,  DRIVERS,  VENDORS,  ALL,  };
+  // enum audienceEnum {  CUSTOMERS,  DRIVERS,  VENDORS,  ADMINS,  ALL,  };
 
   @BuiltValueField(wireName: r'title')
   String get title;
@@ -39,9 +38,9 @@ abstract class DispatchAnnouncementDto implements Built<DispatchAnnouncementDto,
   @BuiltValueField(wireName: r'bodyAr')
   String? get bodyAr;
 
-  /// Optional deep link or analytics payload
+  /// Optional deep link or analytics payload (string map)
   @BuiltValueField(wireName: r'data')
-  JsonObject? get data;
+  BuiltMap<String, String>? get data;
 
   /// The type of notification to send. Defaults to ANNOUNCEMENT.
   @BuiltValueField(wireName: r'type')
@@ -105,7 +104,7 @@ class _$DispatchAnnouncementDtoSerializer implements PrimitiveSerializer<Dispatc
       yield r'data';
       yield serializers.serialize(
         object.data,
-        specifiedType: const FullType(JsonObject),
+        specifiedType: const FullType(BuiltMap, [FullType(String), FullType(String)]),
       );
     }
     if (object.type != null) {
@@ -176,9 +175,9 @@ class _$DispatchAnnouncementDtoSerializer implements PrimitiveSerializer<Dispatc
         case r'data':
           final valueDes = serializers.deserialize(
             value,
-            specifiedType: const FullType(JsonObject),
-          ) as JsonObject;
-          result.data = valueDes;
+            specifiedType: const FullType(BuiltMap, [FullType(String), FullType(String)]),
+          ) as BuiltMap<String, String>;
+          result.data.replace(valueDes);
           break;
         case r'type':
           final valueDes = serializers.deserialize(
@@ -227,6 +226,9 @@ class DispatchAnnouncementDtoAudienceEnum extends EnumClass {
   /// Target audience for the broadcast
   @BuiltValueEnumConst(wireName: r'VENDORS')
   static const DispatchAnnouncementDtoAudienceEnum VENDORS = _$dispatchAnnouncementDtoAudienceEnum_VENDORS;
+  /// Target audience for the broadcast
+  @BuiltValueEnumConst(wireName: r'ADMINS')
+  static const DispatchAnnouncementDtoAudienceEnum ADMINS = _$dispatchAnnouncementDtoAudienceEnum_ADMINS;
   /// Target audience for the broadcast
   @BuiltValueEnumConst(wireName: r'ALL')
   static const DispatchAnnouncementDtoAudienceEnum ALL = _$dispatchAnnouncementDtoAudienceEnum_ALL;

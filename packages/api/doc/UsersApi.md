@@ -572,7 +572,7 @@ This endpoint does not need any parameter.
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **usersControllerGetNotificationSettings**
-> ApiControllerRoot200Response usersControllerGetNotificationSettings()
+> UsersControllerGetNotificationSettings200Response usersControllerGetNotificationSettings()
 
 Get my notification settings
 
@@ -595,7 +595,7 @@ This endpoint does not need any parameter.
 
 ### Return type
 
-[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+[**UsersControllerGetNotificationSettings200Response**](UsersControllerGetNotificationSettings200Response.md)
 
 ### Authorization
 
@@ -728,7 +728,7 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **usersControllerUpdateNotificationSettings**
-> ApiControllerRoot200Response usersControllerUpdateNotificationSettings(updateNotificationSettingsDto)
+> UsersControllerGetNotificationSettings200Response usersControllerUpdateNotificationSettings(updateNotificationSettingsDto)
 
 Update my notification settings
 
@@ -755,7 +755,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+[**UsersControllerGetNotificationSettings200Response**](UsersControllerGetNotificationSettings200Response.md)
 
 ### Authorization
 

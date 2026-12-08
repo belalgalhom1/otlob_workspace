@@ -11,10 +11,8 @@ import 'package:driver/features/splash/presentation/splash_provider.dart';
 import 'package:driver/core/services/location_service.dart';
 import 'package:driver/features/orders/presentation/driver_orders_history_provider.dart';
 import 'package:driver/features/order_execution/presentation/order_execution_provider.dart';
-import 'package:driver/features/notifications/presentation/notifications_provider.dart';
 import 'package:driver/features/shifts/presentation/shifts_provider.dart';
 import 'package:driver/core/providers/driver_breaks_provider.dart';
-import 'package:driver/features/profile/presentation/settings_provider.dart';
 import 'package:driver/features/wallet/presentation/wallet_provider.dart';
 import 'package:driver/features/ranking/presentation/driver_ranking_provider.dart';
 import 'package:driver/features/dashboard/presentation/dashboard_screen.dart'
@@ -85,7 +83,8 @@ class Auth extends _$Auth {
       final pushService = ref.read(pushNotificationServiceProvider);
       await pushService.initialize();
       if (!ref.mounted) return;
-      await pushService.subscribeToRoleTopics('DRIVER');
+      ref.invalidate(data_providers.sharedNotificationsProvider);
+      ref.invalidate(data_providers.sharedInboxCountsProvider);
     } catch (_) {}
   }
 
@@ -305,10 +304,10 @@ class Auth extends _$Auth {
     ref.invalidate(data_providers.sharedChatProvider);
     ref.invalidate(data_providers.sharedInboxCountsProvider);
     ref.invalidate(orderExecutionProvider);
-    ref.invalidate(driverNotificationsProvider);
+    ref.invalidate(data_providers.sharedNotificationsProvider);
+    ref.invalidate(data_providers.sharedNotificationSettingsProvider);
     ref.invalidate(driverShiftsProvider);
     ref.invalidate(breaksOverviewProvider);
-    ref.invalidate(settingsProvider);
     ref.invalidate(driverWalletProvider);
     ref.invalidate(driverRankingSummaryProvider);
     ref.invalidate(pendingAssistOffersProvider);
@@ -347,7 +346,7 @@ class Auth extends _$Auth {
                 .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
           } catch (_) {}
 
-          unawaited(push.unsubscribeFromRoleTopics('DRIVER'));
+          push.clearSessionState();
         } catch (_) {}
 
         try {
@@ -361,11 +360,7 @@ class Auth extends _$Auth {
         } catch (_) {}
       } else {
         try {
-          unawaited(
-            ref
-                .read(pushNotificationServiceProvider)
-                .unsubscribeFromRoleTopics('DRIVER'),
-          );
+          ref.read(pushNotificationServiceProvider).clearSessionState();
         } catch (_) {}
       }
 

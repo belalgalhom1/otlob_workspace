@@ -8,6 +8,8 @@ import flutter_local_notifications
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var audioChannel: FlutterMethodChannel?
+  private var pushActionsChannel: FlutterMethodChannel?
+  private var pendingPushAction: [String: Any]?
 
   override func application(
     _ application: UIApplication,
@@ -63,5 +65,75 @@ import flutter_local_notifications
       }
       audioChannel = channel
     }
+
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "OtlobPushActions") {
+      let actionsChannel = FlutterMethodChannel(
+        name: "com.otlobegy/push_actions",
+        binaryMessenger: registrar.messenger()
+      )
+      actionsChannel.setMethodCallHandler { [weak self] call, result in
+        if call.method == "getPendingPushAction" {
+          let pending = self?.pendingPushAction
+          self?.pendingPushAction = nil
+          result(pending)
+        } else {
+          result(FlutterMethodNotImplemented)
+        }
+      }
+      pushActionsChannel = actionsChannel
+    }
+  }
+
+  @available(iOS 10.0, *)
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    let actionId = response.actionIdentifier
+    let userInfo = response.notification.request.content.userInfo
+    let isLocal = userInfo["payload"] != nil && userInfo["PresentAlert"] != nil
+
+    if !isLocal &&
+        actionId != UNNotificationDefaultActionIdentifier &&
+        actionId != UNNotificationDismissActionIdentifier {
+      var dataPayload: [String: Any] = [:]
+      for (key, value) in userInfo {
+        if let stringKey = key as? String {
+          dataPayload[stringKey] = value
+        }
+      }
+      var args: [String: Any] = [
+        "actionId": actionId,
+        "payload": dataPayload,
+      ]
+      if let textResponse = response as? UNTextInputNotificationResponse {
+        args["input"] = textResponse.userText
+      }
+
+      if let channel = pushActionsChannel {
+        var didComplete = false
+        let finish: () -> Void = {
+          if !didComplete {
+            didComplete = true
+            completionHandler()
+          }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10.0) {
+          finish()
+        }
+        DispatchQueue.main.async {
+          channel.invokeMethod("onPushAction", arguments: args) { _ in
+            finish()
+          }
+        }
+      } else {
+        pendingPushAction = args
+        completionHandler()
+      }
+      return
+    }
+
+    super.userNotificationCenter(center, didReceive: response, withCompletionHandler: completionHandler)
   }
 }

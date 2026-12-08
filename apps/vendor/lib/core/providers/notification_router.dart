@@ -91,6 +91,12 @@ class NotificationRouter extends Notifier<PendingNotificationRoute?> {
       );
       return;
     }
+    final ticketId =
+        (normalized['ticketId'] ?? normalized['ticket_id'] ?? '').trim();
+    if (ticketId.isNotEmpty || type == 'TICKET_UPDATE') {
+      state = PendingNotificationRoute(kind: 'ticket', id: ticketId);
+      return;
+    }
     if (orderId.isNotEmpty) {
       state = PendingNotificationRoute(kind: 'order', id: orderId);
       return;
