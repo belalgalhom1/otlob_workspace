@@ -7,6 +7,8 @@ part 'shared_notification_settings_provider.g.dart';
 
 @riverpod
 class SharedNotificationSettings extends _$SharedNotificationSettings {
+  int _mutationEpoch = 0;
+
   @override
   AsyncValue<dynamic> build() {
     Future.microtask(() => fetchSettings());
@@ -14,14 +16,17 @@ class SharedNotificationSettings extends _$SharedNotificationSettings {
   }
 
   Future<void> fetchSettings() async {
+    final epoch = _mutationEpoch;
     if (!state.hasValue) {
       state = const AsyncValue.loading();
     }
     try {
       final repository = ref.read(sharedUserRepositoryProvider);
       final response = await repository.getNotificationSettings();
+      if (!ref.mounted || epoch != _mutationEpoch) return;
       state = AsyncValue.data(response);
     } catch (e, st) {
+      if (!ref.mounted || epoch != _mutationEpoch) return;
       if (!state.hasValue) {
         state = AsyncValue.error(e, st);
       }
@@ -36,7 +41,21 @@ class SharedNotificationSettings extends _$SharedNotificationSettings {
     bool? system,
     bool? ticketUpdates,
   }) async {
+    final epoch = ++_mutationEpoch;
     final prev = state;
+    final current = asDto(prev.value);
+    if (current != null) {
+      final optimistic = current.rebuild((b) {
+        if (pushEnabled != null) b.pushEnabled = pushEnabled;
+        if (orderUpdates != null) b.orderUpdates = orderUpdates;
+        if (chatMessages != null) b.chatMessages = chatMessages;
+        if (promotions != null) b.promotions = promotions;
+        if (system != null) b.system = system;
+        if (ticketUpdates != null) b.ticketUpdates = ticketUpdates;
+      });
+      state = AsyncValue.data(optimistic);
+    }
+
     try {
       final repository = ref.read(sharedUserRepositoryProvider);
       final dto = UpdateNotificationSettingsDto((b) {
@@ -48,9 +67,10 @@ class SharedNotificationSettings extends _$SharedNotificationSettings {
         if (ticketUpdates != null) b.ticketUpdates = ticketUpdates;
       });
       final updated = await repository.updateNotificationSettings(dto);
+      if (!ref.mounted || epoch != _mutationEpoch) return;
       state = AsyncValue.data(updated);
     } catch (e) {
-      if (prev.hasValue) {
+      if (ref.mounted && epoch == _mutationEpoch && prev.hasValue) {
         state = prev;
       }
       throw ApiErrorMapper.fromError(e);

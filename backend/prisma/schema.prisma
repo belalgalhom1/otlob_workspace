@@ -287,16 +287,17 @@ model Notification {
 }
 
 model NotificationSetting {
-  id            String   @id @default(uuid())
-  userId        String   @unique
-  pushEnabled   Boolean  @default(true)
-  orderUpdates  Boolean  @default(true)
-  chatMessages  Boolean  @default(true)
-  promotions    Boolean  @default(true)
-  system        Boolean  @default(true)
-  ticketUpdates Boolean  @default(true)
-  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  pushEnabled    Boolean  @default(true)
+  orderUpdates   Boolean  @default(true)
+  chatMessages   Boolean  @default(true)
+  promotions     Boolean  @default(true)
+  system         Boolean  @default(true)
+  ticketUpdates  Boolean  @default(true)
+  paymentUpdates Boolean  @default(true)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("notification_settings")
 }

@@ -273,6 +273,7 @@ describe('Notifications Hardening & Enterprise Guarantees', () => {
                 promotions: true,
                 system: true,
                 ticketUpdates: false,
+                paymentUpdates: true,
               },
             })
             .mockResolvedValueOnce({
@@ -334,6 +335,144 @@ describe('Notifications Hardening & Enterprise Guarantees', () => {
       expect(
         Buffer.byteLength(JSON.stringify(sentData), 'utf8'),
       ).toBeLessThanOrEqual(3900);
+    });
+
+    it('enforces paymentUpdates independently from system preference', async () => {
+      const prisma: any = {
+        user: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValueOnce({
+              id: 'u-muted-payment',
+              isBanned: false,
+              deletedAt: null,
+              language: Language.EN,
+              devices: [{ token: 'tok-pay' }],
+              notificationSettings: {
+                pushEnabled: true,
+                orderUpdates: true,
+                chatMessages: true,
+                promotions: true,
+                system: true,
+                ticketUpdates: true,
+                paymentUpdates: false,
+              },
+            })
+            .mockResolvedValueOnce({
+              id: 'u-muted-payment',
+              isBanned: false,
+              deletedAt: null,
+              language: Language.EN,
+              devices: [{ token: 'tok-pay' }],
+              notificationSettings: {
+                pushEnabled: true,
+                orderUpdates: true,
+                chatMessages: true,
+                promotions: true,
+                system: true,
+                ticketUpdates: true,
+                paymentUpdates: false,
+              },
+            })
+            .mockResolvedValueOnce({
+              id: 'u-muted-system',
+              isBanned: false,
+              deletedAt: null,
+              language: Language.EN,
+              devices: [{ token: 'tok-sys' }],
+              notificationSettings: {
+                pushEnabled: true,
+                orderUpdates: true,
+                chatMessages: true,
+                promotions: true,
+                system: false,
+                ticketUpdates: true,
+                paymentUpdates: true,
+              },
+            })
+            .mockResolvedValueOnce({
+              id: 'u-muted-system',
+              isBanned: false,
+              deletedAt: null,
+              language: Language.EN,
+              devices: [{ token: 'tok-sys' }],
+              notificationSettings: {
+                pushEnabled: true,
+                orderUpdates: true,
+                chatMessages: true,
+                promotions: true,
+                system: false,
+                ticketUpdates: true,
+                paymentUpdates: true,
+              },
+            }),
+        },
+        notification: {
+          create: jest.fn().mockImplementation(async ({ data }: any) => ({
+            id: `n-${data.type}`,
+            title: data.title,
+            titleAr: data.titleAr ?? null,
+            body: data.body ?? null,
+            bodyAr: data.bodyAr ?? null,
+            type: data.type,
+            data: data.data ?? null,
+            createdAt: new Date(),
+          })),
+        },
+      };
+      const pushService: any = {
+        sendToDevices: jest.fn().mockResolvedValue(undefined),
+      };
+      const socketService: any = {
+        emitToUser: jest.fn().mockResolvedValue(undefined),
+      };
+      const service = new NotificationsService(
+        prisma,
+        pushService,
+        socketService,
+      );
+
+      await service.create({
+        userId: 'u-muted-payment',
+        title: 'Wallet Credited',
+        type: NotificationType.PAYMENT,
+      });
+      expect(pushService.sendToDevices).not.toHaveBeenCalled();
+
+      await service.create({
+        userId: 'u-muted-payment',
+        title: 'Shift Reminder',
+        type: NotificationType.SYSTEM,
+      });
+      expect(pushService.sendToDevices).toHaveBeenCalledTimes(1);
+      expect(pushService.sendToDevices).toHaveBeenLastCalledWith(
+        ['tok-pay'],
+        'Shift Reminder',
+        'Shift Reminder',
+        expect.objectContaining({ type: NotificationType.SYSTEM }),
+      );
+
+      pushService.sendToDevices.mockClear();
+
+      await service.create({
+        userId: 'u-muted-system',
+        title: 'Shift Notice',
+        type: NotificationType.SYSTEM,
+      });
+      expect(pushService.sendToDevices).not.toHaveBeenCalled();
+
+      await service.create({
+        userId: 'u-muted-system',
+        title: 'Payout Completed',
+        type: NotificationType.PAYMENT,
+      });
+      expect(pushService.sendToDevices).toHaveBeenCalledTimes(1);
+      expect(pushService.sendToDevices).toHaveBeenLastCalledWith(
+        ['tok-sys'],
+        'Payout Completed',
+        'Payout Completed',
+        expect.objectContaining({ type: NotificationType.PAYMENT }),
+      );
     });
 
     it('clears all notifications (read and unread) via deleteAll and emits cleared sync event', async () => {

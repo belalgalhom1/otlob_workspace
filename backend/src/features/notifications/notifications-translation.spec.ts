@@ -128,6 +128,7 @@ describe('Notification Translations & Bilingual Dispatch', () => {
             promotions: true,
             system: true,
             ticketUpdates: true,
+            paymentUpdates: true,
           },
         },
         {
@@ -147,6 +148,7 @@ describe('Notification Translations & Bilingual Dispatch', () => {
             promotions: false,
             system: true,
             ticketUpdates: true,
+            paymentUpdates: true,
           },
         },
       ]);

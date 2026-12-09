@@ -25,6 +25,9 @@ export class NotificationSetting {
   @ApiProperty({ type: Boolean })
   ticketUpdates: boolean = true;
 
+  @ApiProperty({ type: Boolean })
+  paymentUpdates: boolean = true;
+
   @ApiProperty({ type: Date })
   updatedAt: Date;
 }

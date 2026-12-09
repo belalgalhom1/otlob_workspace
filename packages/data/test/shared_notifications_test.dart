@@ -371,5 +371,118 @@ void main() {
       );
       expect(identical(SharedNotificationSettings.asDto(direct), direct), isTrue);
     });
+
+    test(
+      'SharedNotificationSettings applies optimistic updates, rolls back on error, and drops stale out-of-order responses',
+      () async {
+        var patchCalls = 0;
+        var failSecondPatch = false;
+        final firstPatchGate = Completer<void>();
+
+        final dio = Dio(BaseOptions(baseUrl: 'https://example.test'))
+          ..httpClientAdapter = _MockAdapter((options) async {
+            if (options.method == 'GET' &&
+                options.path == '/users/me/notification-settings') {
+              return _jsonResponse({
+                'pushEnabled': true,
+                'orderUpdates': true,
+                'chatMessages': true,
+                'promotions': true,
+                'system': true,
+                'ticketUpdates': true,
+              });
+            }
+            if (options.method == 'PATCH' &&
+                options.path == '/users/me/notification-settings') {
+              patchCalls++;
+              final callNum = patchCalls;
+              if (callNum == 1) {
+                await firstPatchGate.future;
+                return _jsonResponse({
+                  'pushEnabled': true,
+                  'orderUpdates': false,
+                  'chatMessages': true,
+                  'promotions': true,
+                  'system': true,
+                  'ticketUpdates': true,
+                });
+              }
+              if (failSecondPatch) {
+                return _jsonResponse(
+                  {'message': 'common.error.internal'},
+                  statusCode: 500,
+                );
+              }
+              return _jsonResponse({
+                'pushEnabled': true,
+                'orderUpdates': false,
+                'chatMessages': false,
+                'promotions': true,
+                'system': true,
+                'ticketUpdates': true,
+              });
+            }
+            return _jsonResponse(null, statusCode: 404);
+          });
+
+        final api = Api(dio: dio, serializers: standardSerializers);
+        final container = ProviderContainer(
+          overrides: [
+            apiClientProvider.overrideWithValue(api),
+            dioProvider.overrideWithValue(dio),
+            tokenServiceProvider.overrideWithValue(tokenService),
+            coreSocketServiceProvider.overrideWithValue(socketService),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        container.listen(
+          sharedNotificationSettingsProvider,
+          (_, _) {},
+          fireImmediately: true,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+
+        // 1) Toggle orderUpdates=false (blocked on network), verify immediate optimistic update.
+        final notifier =
+            container.read(sharedNotificationSettingsProvider.notifier);
+        final firstFuture = notifier.updateNotificationSetting(orderUpdates: false);
+        expect(
+          SharedNotificationSettings.asDto(
+            container.read(sharedNotificationSettingsProvider).value,
+          )?.orderUpdates,
+          isFalse,
+        );
+
+        // 2) Rapid second toggle chatMessages=false before first completes.
+        await notifier.updateNotificationSetting(chatMessages: false);
+        expect(
+          SharedNotificationSettings.asDto(
+            container.read(sharedNotificationSettingsProvider).value,
+          )?.chatMessages,
+          isFalse,
+        );
+
+        // 3) Stale first response must NOT flip chatMessages back to true.
+        firstPatchGate.complete();
+        await firstFuture;
+        final settled = SharedNotificationSettings.asDto(
+          container.read(sharedNotificationSettingsProvider).value,
+        );
+        expect(settled?.orderUpdates, isFalse);
+        expect(settled?.chatMessages, isFalse);
+
+        // 4) Failed update rolls back to previous settled state cleanly.
+        failSecondPatch = true;
+        await expectLater(
+          () => notifier.updateNotificationSetting(pushEnabled: false),
+          throwsA(anything),
+        );
+        final rolledBack = SharedNotificationSettings.asDto(
+          container.read(sharedNotificationSettingsProvider).value,
+        );
+        expect(rolledBack?.pushEnabled, isTrue);
+      },
+    );
   });
 }

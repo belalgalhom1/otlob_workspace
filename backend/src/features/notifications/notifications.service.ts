@@ -63,6 +63,7 @@ const PUSH_RECIPIENT_SELECT = {
       promotions: true,
       system: true,
       ticketUpdates: true,
+      paymentUpdates: true,
     },
   },
 } as const;
@@ -74,6 +75,7 @@ type PushSettingsShape = {
   promotions: boolean;
   system: boolean;
   ticketUpdates: boolean;
+  paymentUpdates?: boolean;
 };
 
 type PushRecipientContext = {
@@ -729,8 +731,9 @@ export class NotificationsService {
       case NotificationType.ANNOUNCEMENT:
         return settings.promotions;
       case NotificationType.SYSTEM:
-      case NotificationType.PAYMENT:
         return settings.system;
+      case NotificationType.PAYMENT:
+        return settings.paymentUpdates ?? settings.system;
       case NotificationType.TICKET_UPDATE:
         return settings.ticketUpdates;
       default:

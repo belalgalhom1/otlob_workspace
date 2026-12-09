@@ -575,6 +575,7 @@ export class UsersService {
         promotions: true,
         system: true,
         ticketUpdates: true,
+        paymentUpdates: true,
       };
     }
 

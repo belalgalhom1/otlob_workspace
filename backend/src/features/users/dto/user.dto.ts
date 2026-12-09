@@ -81,6 +81,11 @@ export class UpdateNotificationSettingsDto {
   @IsBoolean()
   @IsOptional()
   ticketUpdates?: boolean;
+
+  @ApiProperty({ example: true, required: false })
+  @IsBoolean()
+  @IsOptional()
+  paymentUpdates?: boolean;
 }
 
 export class UserNotificationSettingsResponseDto {
@@ -107,6 +112,9 @@ export class UserNotificationSettingsResponseDto {
 
   @ApiProperty({ type: Boolean, example: true })
   ticketUpdates!: boolean;
+
+  @ApiProperty({ type: Boolean, example: true })
+  paymentUpdates!: boolean;
 
   @ApiPropertyOptional({ type: Date, nullable: true })
   updatedAt?: Date | null;
