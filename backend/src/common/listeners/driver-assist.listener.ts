@@ -145,6 +145,7 @@ export class DriverAssistListener {
     const groupFields = event.deliveryGroupId
       ? { deliveryGroupId: event.deliveryGroupId }
       : {};
+    const bucket = Math.floor(Date.now() / 10_000);
 
     const tasks: Array<Promise<unknown>> = [];
 
@@ -165,7 +166,7 @@ export class DriverAssistListener {
           bodyAr,
           collapseKey: `order_${event.orderId}_assist`,
           tag: `order_${event.orderId}_assist`,
-          dedupeKey: `assist_assigned:${event.orderId}:${event.deliveryGroupId ?? 'all'}:customer`,
+          dedupeKey: `assist_assigned:${event.orderId}:${event.deliveryGroupId ?? 'all'}:customer:${bucket}`,
           data: {
             kind: 'assist',
             orderId: event.orderId,
@@ -192,7 +193,7 @@ export class DriverAssistListener {
           bodyAr: `تم تعيينك لمساعدة التوصيل ${orderLabel}. تحصل على كامل أجرة التوصيل.`,
           collapseKey: `order_${event.orderId}_assist`,
           tag: `order_${event.orderId}_assist`,
-          dedupeKey: `assist_assigned:${event.orderId}:${event.deliveryGroupId ?? 'all'}:assist:${event.assistDriverUserId}`,
+          dedupeKey: `assist_assigned:${event.orderId}:${event.deliveryGroupId ?? 'all'}:assist:${event.assistDriverUserId}:${bucket}`,
           data: {
             kind: 'assist',
             orderId: event.orderId,
@@ -221,7 +222,7 @@ export class DriverAssistListener {
           bodyAr: `تمت إضافة سائق ثانٍ للتوصيل ${orderLabel}. لا تزال السائق الأساسي.`,
           collapseKey: `order_${event.orderId}_assist`,
           tag: `order_${event.orderId}_assist`,
-          dedupeKey: `assist_assigned:${event.orderId}:${event.deliveryGroupId ?? 'all'}:primary:${event.primaryDriverUserId}`,
+          dedupeKey: `assist_assigned:${event.orderId}:${event.deliveryGroupId ?? 'all'}:primary:${event.primaryDriverUserId}:${bucket}`,
           data: {
             kind: 'assist',
             orderId: event.orderId,
@@ -241,6 +242,7 @@ export class DriverAssistListener {
     const groupFields = event.deliveryGroupId
       ? { deliveryGroupId: event.deliveryGroupId }
       : {};
+    const bucket = Math.floor(Date.now() / 10_000);
     const recipients = new Set(
       [event.primaryDriverUserId, event.assistDriverUserId].filter(
         (id): id is string => Boolean(id),
@@ -278,7 +280,7 @@ export class DriverAssistListener {
           userId,
           collapseKey: `order_${event.orderId}_assist`,
           tag: `order_${event.orderId}_assist`,
-          dedupeKey: `assist_cust_decided:${event.orderId}:${event.deliveryGroupId ?? 'all'}:${event.approved}:${userId}`,
+          dedupeKey: `assist_cust_decided:${event.orderId}:${event.deliveryGroupId ?? 'all'}:${event.approved}:${userId}:${bucket}`,
           ...copy,
         }),
         this.emitSocket(userId, WS_EVENTS.ORDER_ASSIST_DECIDED, {
@@ -300,6 +302,7 @@ export class DriverAssistListener {
         ? { deliveryGroupId: event.deliveryGroupId }
         : {}),
     };
+    const bucket = Math.floor(Date.now() / 10_000);
 
     const messages: Array<{
       userId: string | null;
@@ -342,7 +345,7 @@ export class DriverAssistListener {
             bodyAr: msg.bodyAr,
             collapseKey: `order_${event.orderId}_assist`,
             tag: `order_${event.orderId}_assist`,
-            dedupeKey: `assist_timed_out:${event.orderId}:${event.deliveryGroupId ?? 'all'}:${msg.userId}`,
+            dedupeKey: `assist_timed_out:${event.orderId}:${event.deliveryGroupId ?? 'all'}:${msg.userId}:${bucket}`,
             data,
           }),
           this.emitSocket(msg.userId, WS_EVENTS.ORDER_ASSIST_TIMED_OUT, data),

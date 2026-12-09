@@ -19,6 +19,7 @@ import 'package:driver/features/dashboard/presentation/dashboard_screen.dart'
     show pendingAssistOffersProvider;
 import 'package:driver/features/statistics/presentation/driver_statistics_provider.dart';
 import 'package:driver/features/profile/presentation/nearby_vendors_provider.dart';
+import 'package:driver/core/providers/notification_router.dart';
 import 'package:data/providers.dart' as data_providers;
 import 'package:core/core.dart';
 
@@ -313,6 +314,7 @@ class Auth extends _$Auth {
     ref.invalidate(pendingAssistOffersProvider);
     ref.invalidate(driverStatsProvider);
     ref.invalidate(nearbyVendorsProvider);
+    ref.invalidate(driverNotificationRouterProvider);
   }
 
   Future<void> logout() async {
@@ -340,11 +342,14 @@ class Auth extends _$Auth {
         String? fcmToken;
         try {
           final push = ref.read(pushNotificationServiceProvider);
-          try {
-            fcmToken = await push
-                .getToken(waitForApns: false)
-                .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
-          } catch (_) {}
+          fcmToken = push.registeredToken;
+          if (fcmToken == null || fcmToken.isEmpty) {
+            try {
+              fcmToken = await push
+                  .getToken(waitForApns: false)
+                  .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
+            } catch (_) {}
+          }
 
           push.clearSessionState();
         } catch (_) {}

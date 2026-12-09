@@ -246,4 +246,169 @@ void main() {
       expect(fakeChatRepo.sent, [('conv-driver-1', 'I have arrived')]);
     },
   );
+
+  testWidgets(
+    'Driver NotificationsScreen routes ORDER_PAYMENT_SUBMITTED to order instead of wallet',
+    (tester) async {
+      final orderPaymentItem = _driverNotif(
+        id: 'n-pay-order',
+        title: 'Payment Receipt Submitted',
+        type: NotificationType.PAYMENT,
+        data: {
+          'kind': 'order',
+          'orderId': 'ord-pay-1',
+          'orderNumber': 'ORD-PAY-1',
+          'paymentStatus': 'PAID',
+          'eventType': 'ORDER_PAYMENT_SUBMITTED',
+        },
+      );
+      final fakeNotifications = _FakeDriverNotifications(
+        SharedNotificationsState(
+          notifications: [orderPaymentItem],
+          unreadCount: 1,
+        ),
+      );
+      String? pushedRoute;
+
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const NotificationsScreen(),
+          ),
+          GoRoute(
+            path: '/order-execution',
+            builder: (_, _) {
+              pushedRoute = '/order-execution';
+              return const Scaffold(body: Text('Active Order'));
+            },
+          ),
+          GoRoute(
+            path: '/deliveries',
+            builder: (_, _) {
+              pushedRoute = '/deliveries';
+              return const Scaffold(body: Text('Deliveries'));
+            },
+          ),
+          GoRoute(
+            path: '/wallet',
+            builder: (_, _) {
+              pushedRoute = '/wallet';
+              return const Scaffold(body: Text('Wallet'));
+            },
+          ),
+          GoRoute(
+            path: '/inbox',
+            builder: (_, _) {
+              pushedRoute = '/inbox';
+              return const Scaffold(body: Text('Inbox'));
+            },
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedNotificationsProvider.overrideWith(() => fakeNotifications),
+            configurationProvider.overrideWith(_FakeConfig.new),
+            driverDispatchRepositoryProvider.overrideWithValue(_FakeDispatchRepo()),
+            driverOrdersRepositoryProvider.overrideWithValue(_FakeOrdersRepo()),
+            sharedChatRepositoryProvider.overrideWithValue(_FakeChatRepo()),
+            pushNotificationServiceProvider.overrideWithValue(_FakePushService()),
+            driverDispatchCoordinatorProvider
+                .overrideWithValue(_FakeDispatchCoordinator()),
+            orderExecutionProvider.overrideWith(_FakeOrderExecution.new),
+            sharedInboxProvider.overrideWith(_FakeInboxNotifier.new),
+            sharedChatProvider.overrideWith(_FakeChatNotifier.new),
+          ],
+          child: MaterialApp.router(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('View Order'), findsOneWidget);
+      expect(find.text('Open Wallet'), findsNothing);
+
+      await tester.tap(find.text('View Order'));
+      await tester.pumpAndSettle();
+      expect(pushedRoute, '/deliveries');
+    },
+  );
+
+  testWidgets(
+    'ticket update notification shows View Ticket action and opens /inbox',
+    (tester) async {
+      final ticketItem = _driverNotif(
+        id: 'notif-ticket-1',
+        title: 'Ticket Updated',
+        type: NotificationType.TICKET_UPDATE,
+        data: {
+          'kind': 'ticket',
+          'ticketId': 'tkt-101',
+          'ticketNumber': '#T101',
+          'status': 'RESOLVED',
+        },
+      );
+      final fakeNotifications = _FakeDriverNotifications(
+        SharedNotificationsState(
+          notifications: [ticketItem],
+          unreadCount: 1,
+        ),
+      );
+      String? pushedRoute;
+
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const NotificationsScreen(),
+          ),
+          GoRoute(
+            path: '/inbox',
+            builder: (_, _) {
+              pushedRoute = '/inbox';
+              return const Scaffold(body: Text('Inbox'));
+            },
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedNotificationsProvider.overrideWith(() => fakeNotifications),
+            configurationProvider.overrideWith(_FakeConfig.new),
+            driverDispatchRepositoryProvider.overrideWithValue(_FakeDispatchRepo()),
+            driverOrdersRepositoryProvider.overrideWithValue(_FakeOrdersRepo()),
+            sharedChatRepositoryProvider.overrideWithValue(_FakeChatRepo()),
+            pushNotificationServiceProvider.overrideWithValue(_FakePushService()),
+            driverDispatchCoordinatorProvider
+                .overrideWithValue(_FakeDispatchCoordinator()),
+            orderExecutionProvider.overrideWith(_FakeOrderExecution.new),
+            sharedInboxProvider.overrideWith(_FakeInboxNotifier.new),
+            sharedChatProvider.overrideWith(_FakeChatNotifier.new),
+          ],
+          child: MaterialApp.router(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('View Ticket'), findsOneWidget);
+      await tester.tap(find.text('View Ticket'));
+      await tester.pumpAndSettle();
+      expect(pushedRoute, '/inbox');
+      expect(fakeNotifications.markReadCalls, 1);
+    },
+  );
 }

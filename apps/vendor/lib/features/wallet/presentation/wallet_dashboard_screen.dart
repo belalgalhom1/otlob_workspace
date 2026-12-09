@@ -109,7 +109,9 @@ class WalletDashboardScreen extends ConsumerWidget {
               header,
               Expanded(
                 child: isDriverManager
-                    ? const DriverManagerWalletScreen()
+                    ? DriverManagerWalletScreen(
+                        key: ValueKey('dm_wallet_$tabSelectionNonce'),
+                      )
                     : const VendorWalletScreen(),
               ),
             ],

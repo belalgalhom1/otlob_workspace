@@ -330,9 +330,19 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   String _resolveChatType(ParsedNotificationPayload parsed) {
     final raw = (parsed.chatType ?? '').toLowerCase();
-    if (raw == 'order' || raw == 'support') return raw;
+    if (raw == 'order' || raw == 'support' || raw == 'vendor') return raw;
     if (parsed.orderId != null && parsed.orderId!.isNotEmpty) return 'order';
     return 'support';
+  }
+
+  bool _isWalletOrSettlement(ParsedNotificationPayload parsed) {
+    if (DriverNotificationRouter.isWalletPayload(parsed.raw)) return true;
+    final kindLower = parsed.kind?.toLowerCase() ?? '';
+    final reasonUpper =
+        (parsed.raw['reason'] ?? '').toString().trim().toUpperCase();
+    return kindLower == 'driver_status' &&
+        (reasonUpper == 'UNPAID_COMMISSION' ||
+            reasonUpper == 'SETTLEMENT_REQUIRED');
   }
 
   void _openChat(
@@ -500,8 +510,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       return;
     }
 
-    if (DriverNotificationRouter.isWalletPayload(parsed.raw) ||
-        item.type == NotificationType.PAYMENT) {
+    if (_isWalletOrSettlement(parsed)) {
       ref.invalidate(driverWalletProvider);
       ref.invalidate(driverProfileProvider);
       context.push('/wallet');
@@ -536,6 +545,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       return;
     }
 
+    if (_isTicket(item, parsed)) {
+      context.push('/inbox');
+      return;
+    }
+
     if (parsed.orderId != null && parsed.orderId!.isNotEmpty) {
       try {
         unawaited(
@@ -544,8 +558,12 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               .cancelOrderNotification(parsed.orderId),
         );
       } catch (_) {}
-      if (ref.read(orderExecutionProvider).value != null) {
+      if (!parsed.isCancelledOrder &&
+          ref.read(orderExecutionProvider).value != null) {
+        ref.read(orderExecutionProvider.notifier).selectOrder(parsed.orderId!);
         context.push('/order-execution');
+      } else {
+        context.push('/deliveries');
       }
       return;
     }
@@ -570,6 +588,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       ),
     );
   }
+
+  bool _isTicket(NotificationItemDto item, ParsedNotificationPayload parsed) =>
+      item.type == NotificationType.TICKET_UPDATE ||
+      parsed.kind?.toLowerCase() == 'ticket' ||
+      (parsed.ticketId != null && parsed.ticketId!.isNotEmpty);
 
   ({IconData icon, Color color, String? label}) _styleFor(
     NotificationItemDto item,
@@ -600,8 +623,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         label: l10n.notifCategoryChat,
       );
     }
-    if (DriverNotificationRouter.isWalletPayload(parsed.raw) ||
-        item.type == NotificationType.PAYMENT) {
+    if (_isWalletOrSettlement(parsed)) {
       return (
         icon: LucideIcons.wallet,
         color: AppColors.success,
@@ -632,8 +654,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         label: l10n.notifCategorySystem,
       );
     }
-    if (item.type == NotificationType.TICKET_UPDATE ||
-        parsed.ticketId != null) {
+    if (_isTicket(item, parsed)) {
       return (
         icon: LucideIcons.lifeBuoy,
         color: Colors.teal,
@@ -666,6 +687,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(sharedNotificationsProvider);
+    ref.watch(orderExecutionProvider);
     final l10n = AppLocalizations.of(context)!;
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final currency =
@@ -927,8 +949,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               onPressed: () => _openChat(item, parsed),
             ),
           );
-        } else if (DriverNotificationRouter.isWalletPayload(parsed.raw) ||
-            item.type == NotificationType.PAYMENT) {
+        } else if (_isWalletOrSettlement(parsed)) {
           actions.add(
             OtlobNotificationActionItem(
               label: l10n.openWalletAction,
@@ -969,9 +990,16 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               onPressed: () => _handleTap(item, parsed),
             ),
           );
-        } else if (parsed.orderId != null &&
-            parsed.orderId!.isNotEmpty &&
-            ref.read(orderExecutionProvider).value != null) {
+        } else if (_isTicket(item, parsed)) {
+          actions.add(
+            OtlobNotificationActionItem(
+              label: l10n.viewTicketAction,
+              icon: LucideIcons.lifeBuoy,
+              isPrimary: true,
+              onPressed: () => _handleTap(item, parsed),
+            ),
+          );
+        } else if (parsed.orderId != null && parsed.orderId!.isNotEmpty) {
           actions.add(
             OtlobNotificationActionItem(
               label: l10n.viewOrderAction,

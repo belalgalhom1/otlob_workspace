@@ -317,6 +317,7 @@ class AuthNotifier extends _$AuthNotifier {
     ref.invalidate(vendorWalletDataProvider);
     ref.invalidate(pendingTopUpsProvider);
     ref.invalidate(platformWalletsProvider);
+    ref.invalidate(notificationRouterProvider);
   }
 
   Future<void> logout() async {
@@ -339,11 +340,14 @@ class AuthNotifier extends _$AuthNotifier {
         String? fcmToken;
         try {
           final push = ref.read(pushNotificationServiceProvider);
-          try {
-            fcmToken = await push
-                .getToken(waitForApns: false)
-                .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
-          } catch (_) {}
+          fcmToken = push.registeredToken;
+          if (fcmToken == null || fcmToken.isEmpty) {
+            try {
+              fcmToken = await push
+                  .getToken(waitForApns: false)
+                  .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
+            } catch (_) {}
+          }
 
           push.clearSessionState();
         } catch (_) {}

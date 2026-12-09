@@ -288,5 +288,36 @@ void main() {
         },
       );
     }
+
+    test('routes SETTLEMENT_REQUIRED / UNPAID_COMMISSION to wallet, dispatch to dashboard, and preserves vendor chatType & localized title', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final router = container.read(driverNotificationRouterProvider.notifier);
+
+      final settlementRoute = router.parseTapPayload({
+        'kind': 'driver_status',
+        'type': 'DRIVER_STATUS_CHANGED',
+        'reason': 'SETTLEMENT_REQUIRED',
+      });
+      expect(settlementRoute?.destination, DriverNotificationDestination.wallet);
+
+      final dispatchRoute = router.parseTapPayload({
+        'category': 'OTLOB_DISPATCH',
+        'kind': 'dispatch',
+        'dispatchId': 'disp-99',
+      });
+      expect(dispatchRoute?.destination, DriverNotificationDestination.dashboard);
+
+      final vendorChatRoute = router.parseTapPayload({
+        'conversationId': 'conv-v-1',
+        'chatType': 'vendor',
+        'senderTitle': 'Burger House',
+        'senderTitleAr': 'برجر هاوس',
+      });
+      expect(vendorChatRoute?.destination, DriverNotificationDestination.chat);
+      expect(vendorChatRoute?.chatType, 'vendor');
+      expect(vendorChatRoute?.title, 'Burger House');
+      expect(vendorChatRoute?.titleAr, 'برجر هاوس');
+    });
   });
 }

@@ -9,7 +9,8 @@ import flutter_local_notifications
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var audioChannel: FlutterMethodChannel?
   private var pushActionsChannel: FlutterMethodChannel?
-  private var pendingPushAction: [String: Any]?
+  private var pendingPushActions: [[String: Any]] = []
+  private var pushActionsBridgeReady = false
 
   override func application(
     _ application: UIApplication,
@@ -73,8 +74,9 @@ import flutter_local_notifications
       )
       actionsChannel.setMethodCallHandler { [weak self] call, result in
         if call.method == "getPendingPushAction" {
-          let pending = self?.pendingPushAction
-          self?.pendingPushAction = nil
+          self?.pushActionsBridgeReady = true
+          let pending = self?.pendingPushActions ?? []
+          self?.pendingPushActions.removeAll()
           result(pending)
         } else {
           result(FlutterMethodNotImplemented)
@@ -111,7 +113,7 @@ import flutter_local_notifications
         args["input"] = textResponse.userText
       }
 
-      if let channel = pushActionsChannel {
+      if let channel = pushActionsChannel, pushActionsBridgeReady {
         var didComplete = false
         let finish: () -> Void = {
           if !didComplete {
@@ -123,12 +125,15 @@ import flutter_local_notifications
           finish()
         }
         DispatchQueue.main.async {
-          channel.invokeMethod("onPushAction", arguments: args) { _ in
+          channel.invokeMethod("onPushAction", arguments: args) { [weak self] result in
+            if (result as AnyObject?) === (FlutterMethodNotImplemented as AnyObject) {
+              self?.pendingPushActions.append(args)
+            }
             finish()
           }
         }
       } else {
-        pendingPushAction = args
+        pendingPushActions.append(args)
         completionHandler()
       }
       return

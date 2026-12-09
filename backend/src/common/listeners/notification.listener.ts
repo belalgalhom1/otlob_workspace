@@ -75,6 +75,7 @@ export class NotificationListener {
       : `#${event.ticketNumber}`;
     const subject = event.subject?.trim();
     const subjectSuffix = subject ? `: ${subject}` : '';
+    const bucket = Math.floor(Date.now() / 10_000);
 
     try {
       await this.eventsQueue.add(
@@ -89,7 +90,7 @@ export class NotificationListener {
             type: NotificationType.TICKET_UPDATE,
             collapseKey: `ticket_${event.ticketId}`,
             tag: `ticket_${event.ticketId}`,
-            dedupeKey: `ticket_created:${event.ticketId}:${event.assigneeId}`,
+            dedupeKey: `ticket_created:${event.ticketId}:${event.assigneeId}:${bucket}`,
             data: {
               kind: 'ticket',
               type: 'TICKET_CREATED',
@@ -101,7 +102,7 @@ export class NotificationListener {
           },
         },
         {
-          jobId: `ticket_created_${event.ticketId}_${event.assigneeId}`,
+          jobId: `ticket_created_${event.ticketId}_${event.assigneeId}_${bucket}`,
           attempts: 3,
           backoff: { type: 'exponential', delay: 2_000 },
         },

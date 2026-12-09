@@ -355,7 +355,7 @@ export class TicketsService implements OnModuleInit {
             ]
           : [{ creatorId: actor.sub }];
     } else {
-      where.creatorId = actor.sub;
+      where.OR = [{ creatorId: actor.sub }, { assigneeId: actor.sub }];
     }
 
     if (dto.status) where.status = dto.status;
@@ -645,6 +645,25 @@ export class TicketsService implements OnModuleInit {
           updated.status,
           updated.creatorId,
           actor.sub,
+        ),
+      );
+    }
+
+    if (
+      updated.assigneeId &&
+      updated.assigneeId !== ticket.assigneeId &&
+      updated.assigneeId !== actor.sub
+    ) {
+      this.eventEmitter?.emit?.(
+        EVENTS.TICKET_CREATED,
+        new TicketCreatedEvent(
+          updated.id,
+          updated.ticketNumber,
+          updated.subject,
+          String(updated.category ?? ''),
+          String(updated.priority ?? ''),
+          actor.sub,
+          updated.assigneeId,
         ),
       );
     }

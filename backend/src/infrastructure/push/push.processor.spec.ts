@@ -154,4 +154,32 @@ describe('PushProcessor', () => {
       UnrecoverableError,
     );
   });
+
+  it('compacts collapseKey longer than 64 bytes so APNs apns-collapse-id never exceeds Apple 64-byte limit', async () => {
+    messagingMock.sendEachForMulticast.mockResolvedValue({
+      successCount: 1,
+      failureCount: 0,
+      responses: [{ success: true }],
+    });
+
+    const longCollapseKey =
+      'stale_order_123e4567-e89b-12d3-a456-426614174000_VENDOR_PENDING_TOO_LONG';
+    expect(Buffer.byteLength(longCollapseKey, 'utf8')).toBeGreaterThan(64);
+
+    await processor.process({
+      name: PUSH_JOBS.SEND_TO_DEVICES,
+      data: {
+        action: 'SEND',
+        tokens: ['tok-ios'],
+        title: 'Stale Order',
+        body: 'Needs review',
+        collapseKey: longCollapseKey,
+      },
+    } as unknown as Job<PushJob>);
+
+    const call = messagingMock.sendEachForMulticast.mock.calls[0][0];
+    const apnsCollapseId = call.apns.headers['apns-collapse-id'] as string;
+    expect(apnsCollapseId).toMatch(/^hk_[0-9a-f]{48}$/);
+    expect(Buffer.byteLength(apnsCollapseId, 'utf8')).toBeLessThanOrEqual(64);
+  });
 });

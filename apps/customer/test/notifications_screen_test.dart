@@ -250,6 +250,13 @@ void main() {
             },
           ),
           GoRoute(
+            path: '/coin-history',
+            builder: (_, _) {
+              pushedRoute = '/coin-history';
+              return const Scaffold(body: Text('Coin History Screen'));
+            },
+          ),
+          GoRoute(
             path: '/support-menu',
             builder: (_, _) {
               pushedRoute = '/support-menu';
@@ -320,6 +327,86 @@ void main() {
       await tester.pumpAndSettle();
       expect(notificationsNotifier.clearAllCalls, 1);
       expect(pushedRoute, isNull);
+    },
+  );
+
+  testWidgets(
+    'Customer NotificationsScreen routes coins notifications with orderId to Coin History instead of Track Order',
+    (tester) async {
+      await initializeDateFormatting('en');
+      await initializeDateFormatting('ar');
+      final coinsItem = _makeNotification(
+        id: 'n-coins',
+        title: 'Coins Earned!',
+        titleAr: 'ربحت عملات مكافأة!',
+        type: NotificationType.PAYMENT,
+        isRead: false,
+        data: {
+          'kind': 'coins',
+          'route': '/coin-history',
+          'orderId': 'ord-99',
+          'orderNumber': 'ORD-99',
+          'coinsEarned': '35',
+        },
+      );
+      final notificationsNotifier = _FakeNotificationsNotifier(
+        SharedNotificationsState(
+          notifications: [coinsItem],
+          unreadCount: 1,
+        ),
+      );
+      final ticketUpdatesValue = ValueNotifier<bool>(true);
+      String? pushedRoute;
+
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const NotificationsScreen(),
+          ),
+          GoRoute(
+            path: '/order-tracking/:id',
+            builder: (_, state) {
+              pushedRoute = '/order-tracking/${state.pathParameters['id']}';
+              return const Scaffold(body: Text('Order Tracking'));
+            },
+          ),
+          GoRoute(
+            path: '/coin-history',
+            builder: (_, _) {
+              pushedRoute = '/coin-history';
+              return const Scaffold(body: Text('Coin History Screen'));
+            },
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedNotificationsProvider.overrideWith(() => notificationsNotifier),
+            sharedNotificationSettingsProvider
+                .overrideWith(() => _FakeNotificationSettings(ticketUpdatesValue)),
+            ordersProvider.overrideWith(() => _FakeOrdersNotifier()),
+            sharedChatRepositoryProvider.overrideWithValue(_FakeChatRepo()),
+            sharedInboxProvider.overrideWith(() => _FakeInboxNotifier()),
+            sharedChatProvider.overrideWith(_FakeChatNotifier.new),
+          ],
+          child: MaterialApp.router(
+            locale: const Locale('en'),
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Coins Earned!'), findsOneWidget);
+      expect(find.text('Coin History'), findsOneWidget);
+      expect(find.text('Track Order'), findsNothing);
+
+      await tester.tap(find.text('Coin History'));
+      await tester.pumpAndSettle();
+      expect(pushedRoute, '/coin-history');
     },
   );
 }

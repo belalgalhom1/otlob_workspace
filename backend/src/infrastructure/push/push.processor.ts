@@ -1,4 +1,5 @@
 import { Inject, Logger } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { PushNotificationErrors } from 'src/common/constants/response.constants';
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job, UnrecoverableError } from 'bullmq';
@@ -144,6 +145,10 @@ export class PushProcessor extends WorkerHost {
           },
         };
 
+    const apnsCollapseId = options.collapseKey
+      ? this.formatApnsCollapseId(options.collapseKey)
+      : undefined;
+
     return {
       android,
       apns: {
@@ -153,9 +158,7 @@ export class PushProcessor extends WorkerHost {
             ? { 'apns-priority': '5', 'apns-push-type': 'background' }
             : {}),
           ...(apnsExpiry ? { 'apns-expiration': apnsExpiry } : {}),
-          ...(options.collapseKey
-            ? { 'apns-collapse-id': options.collapseKey }
-            : {}),
+          ...(apnsCollapseId ? { 'apns-collapse-id': apnsCollapseId } : {}),
         },
         payload: {
           aps: {
@@ -256,6 +259,21 @@ export class PushProcessor extends WorkerHost {
         (error as Error).stack,
       );
     }
+  }
+
+  /**
+   * Apple APNs rejects `apns-collapse-id` headers exceeding 64 UTF-8 bytes
+   * with `InvalidCollapseId`, so compact longer keys deterministically.
+   */
+  private formatApnsCollapseId(collapseKey: string): string {
+    if (Buffer.byteLength(collapseKey, 'utf8') <= 64) {
+      return collapseKey;
+    }
+    const digest = createHash('sha256')
+      .update(collapseKey, 'utf8')
+      .digest('hex')
+      .slice(0, 48);
+    return `hk_${digest}`;
   }
 
   private stringifyData(

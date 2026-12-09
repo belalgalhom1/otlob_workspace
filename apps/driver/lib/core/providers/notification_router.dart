@@ -9,6 +9,7 @@ enum DriverNotificationDestination {
   breaks,
   ranking,
   notifications,
+  dashboard,
 }
 
 class DriverPendingNotificationRoute {
@@ -16,6 +17,7 @@ class DriverPendingNotificationRoute {
   final String? id;
   final String? chatType;
   final String? title;
+  final String? titleAr;
   final String? topUpId;
 
   const DriverPendingNotificationRoute({
@@ -23,6 +25,7 @@ class DriverPendingNotificationRoute {
     this.id,
     this.chatType,
     this.title,
+    this.titleAr,
     this.topUpId,
   });
 }
@@ -68,23 +71,41 @@ class DriverNotificationRouter
     final normalized = data.map((k, v) => MapEntry(k.toString(), v));
     final parsed = ParsedNotificationPayload.fromMap(normalized);
 
+    if (parsed.isDispatch || parsed.isAssistOffer) {
+      return const DriverPendingNotificationRoute(
+        destination: DriverNotificationDestination.dashboard,
+      );
+    }
+
     final conversationId = parsed.conversationId ?? '';
     final orderId = parsed.orderId ?? '';
     if (conversationId.isNotEmpty) {
       final rawChatType = (parsed.chatType ?? parsed.type ?? '').toLowerCase();
-      final chatType = (rawChatType == 'order' || rawChatType == 'support')
+      final chatType = (rawChatType == 'order' ||
+              rawChatType == 'support' ||
+              rawChatType == 'vendor')
           ? rawChatType
           : (orderId.isNotEmpty ? 'order' : 'support');
       return DriverPendingNotificationRoute(
         destination: DriverNotificationDestination.chat,
         id: conversationId,
         chatType: chatType,
-        title: parsed.title,
+        title: parsed.senderTitle ?? parsed.senderName ?? parsed.title,
+        titleAr: parsed.senderTitleAr ?? parsed.titleAr,
       );
     }
 
     final kind = parsed.kind?.toLowerCase() ?? '';
     final typeUpper = parsed.type?.toUpperCase() ?? '';
+    final reasonUpper =
+        (normalized['reason'] ?? '').toString().trim().toUpperCase();
+    if (kind == 'driver_status' &&
+        (reasonUpper == 'UNPAID_COMMISSION' ||
+            reasonUpper == 'SETTLEMENT_REQUIRED')) {
+      return const DriverPendingNotificationRoute(
+        destination: DriverNotificationDestination.wallet,
+      );
+    }
     if (kind == 'break' || parsed.breakId != null || parsed.route == '/breaks') {
       return const DriverPendingNotificationRoute(
         destination: DriverNotificationDestination.breaks,

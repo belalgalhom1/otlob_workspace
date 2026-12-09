@@ -330,4 +330,75 @@ void main() {
       expect(container.read(notificationRouterProvider)?.id, 'tx-vw-1');
     },
   );
+
+  testWidgets(
+    'Vendor NotificationsScreen routes assist_request and driver_rank_evaluation_failed properly',
+    (tester) async {
+      final assistItem = _vendorNotif(
+        id: 'v-assist-1',
+        title: 'Assist Requested',
+        type: NotificationType.SYSTEM,
+        data: {
+          'kind': 'assist_request',
+          'type': 'ASSIST_REQUESTED',
+          'requestId': 'req-ast-1',
+          'orderId': 'ord-ast-1',
+        },
+      );
+      final rankFailedItem = _vendorNotif(
+        id: 'v-rank-1',
+        title: 'Weekly Driver Ranking Failed',
+        type: NotificationType.SYSTEM,
+        data: {
+          'kind': 'driver_rank_evaluation_failed',
+          'type': 'DRIVER_RANK_EVALUATION_FAILED',
+          'runId': 'run-1',
+        },
+      );
+
+      final notificationsNotifier = _FakeVendorNotifications(
+        SharedNotificationsState(
+          notifications: [assistItem, rankFailedItem],
+          unreadCount: 2,
+        ),
+      );
+      final ticketFlag = ValueNotifier<bool>(true);
+
+      final container = ProviderContainer(
+        overrides: [
+          sharedNotificationsProvider.overrideWith(() => notificationsNotifier),
+          sharedNotificationSettingsProvider
+              .overrideWith(() => _FakeSettings(ticketFlag)),
+          sharedChatRepositoryProvider.overrideWithValue(_FakeChatRepo()),
+          sharedInboxProvider.overrideWith(_FakeInboxNotifier.new),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            locale: Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: NotificationsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Review Requests'), findsOneWidget);
+      expect(find.text('Driver Ranking'), findsOneWidget);
+
+      await tester.tap(find.text('Review Requests'));
+      await tester.pump();
+      expect(container.read(notificationRouterProvider)?.kind, 'assist_request');
+      expect(container.read(notificationRouterProvider)?.id, 'req-ast-1');
+
+      await tester.tap(find.text('Driver Ranking'));
+      await tester.pump();
+      expect(container.read(notificationRouterProvider)?.kind, 'driver_ranking');
+    },
+  );
 }

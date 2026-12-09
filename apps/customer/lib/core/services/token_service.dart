@@ -153,6 +153,14 @@ class TokenService {
     final savedPassword = await SecureStorageHelper.readSafely(_storage, _savedPasswordKey);
     final savedName = await SecureStorageHelper.readSafely(_storage, _savedNameKey);
     final savedRole = await SecureStorageHelper.readSafely(_storage, _savedRoleKey);
+    final savedPushBaseUrl = await SecureStorageHelper.readSafely(
+      _storage,
+      'push_api_base_url',
+    );
+    final savedPushLocale = await SecureStorageHelper.readSafely(
+      _storage,
+      'app_locale',
+    );
 
     // Explicitly delete all session keys first so a deleteAll() failure
     // on iOS Keychain cannot leave access/refresh tokens behind.
@@ -176,6 +184,21 @@ class TokenService {
       await _storage.deleteAll();
     } catch (e) {
       debugPrint('TokenService.clearTokens deleteAll warning: $e');
+    }
+
+    if (savedPushBaseUrl != null && savedPushBaseUrl.isNotEmpty) {
+      await SecureStorageHelper.writeSafely(
+        _storage,
+        'push_api_base_url',
+        savedPushBaseUrl,
+      );
+    }
+    if (savedPushLocale != null && savedPushLocale.isNotEmpty) {
+      await SecureStorageHelper.writeSafely(
+        _storage,
+        'app_locale',
+        savedPushLocale,
+      );
     }
 
     // Restore saved profile if it existed

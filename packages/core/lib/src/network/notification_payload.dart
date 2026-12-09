@@ -348,15 +348,36 @@ class ParsedNotificationPayload {
   String? notificationTag() {
     if (isDispatch && dispatchId != null) return 'dispatch_$dispatchId';
     if (isAssistOffer && requestId != null) return 'assist_offer_$requestId';
+    final k = kind?.toLowerCase();
+    if (k == 'assist_request' && requestId != null && requestId!.isNotEmpty) {
+      return 'assist_req_$requestId';
+    }
     if (conversationId != null && conversationId!.isNotEmpty) {
       return 'chat_$conversationId';
     }
     if (ticketId != null && ticketId!.isNotEmpty) return 'ticket_$ticketId';
+    if (k == 'assist' && orderId != null && orderId!.isNotEmpty) {
+      return 'order_${orderId}_assist';
+    }
+    if (k == 'stale_order_alert' && orderId != null && orderId!.isNotEmpty) {
+      final alertReason = _str(raw, ['alertReason', 'alert_reason']);
+      return (alertReason != null && alertReason.isNotEmpty)
+          ? 'stale_order_${orderId}_$alertReason'
+          : 'stale_order_$orderId';
+    }
+    if (k == 'coins' && orderId != null && orderId!.isNotEmpty) {
+      return 'coins_$orderId';
+    }
     if (orderId != null && orderId!.isNotEmpty) return 'order_$orderId';
     if (shiftId != null && shiftId!.isNotEmpty) return 'shift_$shiftId';
+    if (shiftPoolId != null && shiftPoolId!.isNotEmpty) {
+      return 'shift_waitlist_$shiftPoolId';
+    }
     if (breakId != null && breakId!.isNotEmpty) return 'break_$breakId';
     if (topUpId != null && topUpId!.isNotEmpty) return 'wallet_topup_$topUpId';
     if (transactionId != null && transactionId!.isNotEmpty) {
+      if (k == 'vendor_wallet') return 'vendor_wallet_$transactionId';
+      if (k == 'driver_wallet') return 'driver_wallet_$transactionId';
       return 'driver_manager_payout_$transactionId';
     }
     return notificationId;

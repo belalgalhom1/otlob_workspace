@@ -8,6 +8,7 @@ import 'package:vendor/core/providers.dart';
 import 'package:vendor/core/utils/error_utils.dart';
 import 'package:vendor/features/orders/presentation/orders_provider.dart';
 import 'package:vendor/features/wallet/data/wallet_providers.dart';
+import 'package:vendor/features/wallet/presentation/vendor_wallet_provider.dart';
 import 'package:vendor/generated/l10n/app_localizations.dart';
 import 'package:vendor/main.dart' show rootScaffoldMessengerKey;
 
@@ -164,6 +165,11 @@ final globalOrderListenerProvider = Provider<void>((ref) {
         .toString()
         .trim();
 
+    if (kind == 'vendor_wallet' || route == 'vendor_wallet') {
+      ref.invalidate(vendorWalletDataProvider);
+      ref.read(inboxCountsProvider.notifier).refresh();
+    }
+
     if (kind == 'wallet_topup' ||
         route == 'wallet_topup_details' ||
         (type == 'PAYMENT' && topUpId.isNotEmpty)) {
@@ -186,9 +192,14 @@ final globalOrderListenerProvider = Provider<void>((ref) {
   final pushSub = pushService.onMessage.listen((message) {
     final kind = (message.data['kind'] ?? '').toString().trim().toLowerCase();
     final route = (message.data['route'] ?? '').toString().trim().toLowerCase();
+    ref.invalidate(sharedNotificationsProvider);
+    ref.read(inboxCountsProvider.notifier).refresh();
+    if (kind == 'vendor_wallet' || route == 'vendor_wallet') {
+      ref.invalidate(vendorWalletDataProvider);
+      return;
+    }
     if (kind == 'wallet_topup' || route == 'wallet_topup_details') {
       refreshTopUpIfNeeded(message.data);
-      ref.invalidate(sharedNotificationsProvider);
       return;
     }
 

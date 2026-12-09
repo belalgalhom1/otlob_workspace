@@ -375,8 +375,28 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
     final kind = parsed.kind?.toLowerCase() ?? '';
     final route = parsed.route?.toLowerCase() ?? '';
+    final typeUpper = parsed.type?.toUpperCase() ?? '';
     final topUpId = (parsed.topUpId ?? parsed.requestId ?? '').trim();
     final orderId = (parsed.orderId ?? '').trim();
+
+    if (kind == 'assist_request' || typeUpper == 'ASSIST_REQUESTED') {
+      ref.read(notificationRouterProvider.notifier).handleTap({
+        'kind': 'assist_request',
+        'type': 'ASSIST_REQUESTED',
+        'requestId': parsed.requestId ?? '',
+        'orderId': orderId,
+      });
+      return;
+    }
+
+    if (kind == 'driver_rank_evaluation_failed' ||
+        typeUpper == 'DRIVER_RANK_EVALUATION_FAILED') {
+      ref.read(notificationRouterProvider.notifier).handleTap({
+        'kind': 'driver_rank_evaluation_failed',
+        'type': 'DRIVER_RANK_EVALUATION_FAILED',
+      });
+      return;
+    }
 
     if (kind == 'driver_manager_payout' || route == 'driver_manager_wallet') {
       ref.read(notificationRouterProvider.notifier).handleTap({
@@ -489,6 +509,22 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         icon: LucideIcons.wallet,
         color: AppColors.success,
         label: l10n.notifCategoryWallet,
+      );
+    }
+    if (parsed.kind == 'assist_request' ||
+        parsed.type?.toUpperCase() == 'ASSIST_REQUESTED') {
+      return (
+        icon: LucideIcons.lifeBuoy,
+        color: Colors.orange,
+        label: l10n.drivers,
+      );
+    }
+    if (parsed.kind == 'driver_rank_evaluation_failed' ||
+        parsed.type?.toUpperCase() == 'DRIVER_RANK_EVALUATION_FAILED') {
+      return (
+        icon: LucideIcons.trophy,
+        color: AppColors.error,
+        label: l10n.notifCategorySystem,
       );
     }
     if (item.type == NotificationType.ORDER_UPDATE || parsed.orderId != null) {
@@ -764,6 +800,26 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             OtlobNotificationActionItem(
               label: l10n.viewTicketAction,
               icon: LucideIcons.lifeBuoy,
+              isPrimary: true,
+              onPressed: () => _handleTap(item, parsed),
+            ),
+          );
+        } else if (kind == 'assist_request' ||
+            parsed.type?.toUpperCase() == 'ASSIST_REQUESTED') {
+          actions.add(
+            OtlobNotificationActionItem(
+              label: isAr ? 'مراجعة الطلبات' : 'Review Requests',
+              icon: LucideIcons.lifeBuoy,
+              isPrimary: true,
+              onPressed: () => _handleTap(item, parsed),
+            ),
+          );
+        } else if (kind == 'driver_rank_evaluation_failed' ||
+            parsed.type?.toUpperCase() == 'DRIVER_RANK_EVALUATION_FAILED') {
+          actions.add(
+            OtlobNotificationActionItem(
+              label: isAr ? 'تصنيف السائقين' : 'Driver Ranking',
+              icon: LucideIcons.trophy,
               isPrimary: true,
               onPressed: () => _handleTap(item, parsed),
             ),

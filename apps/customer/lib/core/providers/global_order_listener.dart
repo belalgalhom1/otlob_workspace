@@ -12,6 +12,8 @@ import 'package:data/data.dart'
 import '../services/socket_service.dart';
 import '../services/navigation_service.dart';
 import '../services/token_service.dart';
+import '../router/app_router.dart';
+import '../router/route_paths.dart';
 import '../theme/app_colors.dart';
 import '../utils/error_utils.dart';
 import 'platform_settings_provider.dart';
@@ -52,6 +54,24 @@ class GlobalOrderListener extends _$GlobalOrderListener {
   StreamSubscription<void>? _socketConnectSub;
   StreamSubscription<dynamic>? _connectivitySub;
   _OrdersLifecycleObserver? _lifecycleObserver;
+  bool _tapListenersAttached = false;
+  Map<String, dynamic>? _pendingOpenedPayload;
+  VoidCallback? _routerListener;
+
+  static const Set<String> _blockedRoutes = {
+    RoutePaths.splash,
+    RoutePaths.onboarding,
+    RoutePaths.login,
+    RoutePaths.register,
+    RoutePaths.forgotPassword,
+    RoutePaths.verifyOtp,
+    RoutePaths.newPassword,
+    RoutePaths.completePhone,
+    RoutePaths.termsAcceptance,
+    '/addresses',
+    RoutePaths.maintenance,
+    RoutePaths.updateRequired,
+  };
 
   @override
   void build() {
@@ -66,7 +86,37 @@ class GlobalOrderListener extends _$GlobalOrderListener {
       _socketConnectSub?.cancel();
       _connectivitySub?.cancel();
       _lifecycleObserver?.dispose();
+      if (_routerListener != null) {
+        try {
+          ref.read(appRouterProvider).routerDelegate.removeListener(_routerListener!);
+        } catch (_) {}
+      }
     });
+
+    if (!_tapListenersAttached) {
+      _tapListenersAttached = true;
+      unawaited(_attachTapListeners());
+    }
+
+    if (_routerListener == null) {
+      try {
+        final router = ref.read(appRouterProvider);
+        _routerListener = _flushPendingOpenedPayload;
+        router.routerDelegate.addListener(_routerListener!);
+      } catch (_) {}
+    }
+
+    ref.listen<AuthStatus>(authControllerProvider, (prev, next) {
+      if (prev == AuthStatus.authenticated && next == AuthStatus.unauthenticated) {
+        _pendingOpenedPayload = null;
+      } else if (next == AuthStatus.authenticated) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _flushPendingOpenedPayload());
+      }
+    });
+    ref.listen<bool>(needsPhoneProvider, (_, _) => _flushPendingOpenedPayload());
+    ref.listen<bool>(needsTermsProvider, (_, _) => _flushPendingOpenedPayload());
+    ref.listen<bool>(needsAddressProvider, (_, _) => _flushPendingOpenedPayload());
+
     final authStatus = ref.watch(authControllerProvider);
 
     if (authStatus == AuthStatus.authenticated) {
@@ -78,11 +128,22 @@ class GlobalOrderListener extends _$GlobalOrderListener {
     return;
   }
 
+  Future<void> _attachTapListeners() async {
+    final push = ref.read(pushNotificationServiceProvider);
+    _openedAppSub?.cancel();
+    _openedAppSub = push.onMessageOpenedApp.listen(_handlePushOpened);
+    try {
+      await push.ensureTapListenersInitialized();
+      final initial = await push.getInitialMessage();
+      if (initial != null && ref.mounted) {
+        _handlePushOpened(initial);
+      }
+    } catch (_) {}
+  }
+
   void _disconnect() {
     _pushSub?.cancel();
     _pushSub = null;
-    _openedAppSub?.cancel();
-    _openedAppSub = null;
     _actionOutcomeSub?.cancel();
     _actionOutcomeSub = null;
     _statusSub?.cancel();
@@ -144,6 +205,12 @@ class GlobalOrderListener extends _$GlobalOrderListener {
     final push = ref.read(pushNotificationServiceProvider);
     _pushSub?.cancel();
     _pushSub = push.onMessage.listen((message) {
+      final kind = (message.data['kind']?.toString().trim().toLowerCase() ?? '');
+      if (kind == 'coins' ||
+          message.data['route']?.toString().trim() == '/coin-history') {
+        ref.invalidate(coinHistoryProvider);
+        return;
+      }
       final hasConvo =
           (message.data['conversationId']?.toString().trim() ?? '').isNotEmpty;
       if (!hasConvo && message.data['orderId'] != null) {
@@ -151,16 +218,12 @@ class GlobalOrderListener extends _$GlobalOrderListener {
       }
     });
 
-    // --- Tapping a notification while backgrounded / killed ---
-    _openedAppSub?.cancel();
-    _openedAppSub = push.onMessageOpenedApp.listen(_handlePushOpened);
-    push.getInitialMessage().then((message) {
-      if (message != null) _handlePushOpened(message);
-    });
-
     // --- OS notification inline button actions (Reply / Mark read) ---
     _actionOutcomeSub?.cancel();
     _actionOutcomeSub = push.onActionOutcome.listen(_handlePushActionOutcome);
+
+    // Flush any cold-start/pre-gate notification tap once router finishes gating.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _flushPendingOpenedPayload());
 
     // --- Hardware Internet Reconnection Listener ---
     _connectivitySub?.cancel();
@@ -199,7 +262,8 @@ class GlobalOrderListener extends _$GlobalOrderListener {
       final rawChatType = (outcome.payload.chatType ?? 'support').toLowerCase();
       final chatType = (rawChatType == 'order' ||
               rawChatType == 'direct' ||
-              rawChatType == 'support')
+              rawChatType == 'support' ||
+              rawChatType == 'vendor')
           ? rawChatType
           : (outcome.payload.orderId != null ? 'order' : 'support');
       ref.invalidate(sharedChatProvider(SharedChatArgs(id: convoId, type: chatType)));
@@ -237,10 +301,43 @@ class GlobalOrderListener extends _$GlobalOrderListener {
     }
   }
 
+  bool _canNavigateNow() {
+    if (!ref.mounted) return false;
+    if (ref.read(authControllerProvider) != AuthStatus.authenticated) {
+      return false;
+    }
+    if (ref.read(needsPhoneProvider) ||
+        ref.read(needsTermsProvider) ||
+        ref.read(needsAddressProvider)) {
+      return false;
+    }
+    try {
+      final path =
+          ref.read(appRouterProvider).routerDelegate.currentConfiguration.uri.path;
+      if (_blockedRoutes.contains(path)) return false;
+    } catch (_) {}
+    return true;
+  }
+
+  void _flushPendingOpenedPayload() {
+    final pending = _pendingOpenedPayload;
+    if (pending == null || !_canNavigateNow()) return;
+    _pendingOpenedPayload = null;
+    _executePushOpened(pending);
+  }
+
   void _handlePushOpened(dynamic message) {
     final raw = message is Map ? message : (message?.data as Map?);
     if (raw == null) return;
     final data = raw.map((k, v) => MapEntry(k.toString(), v));
+    if (!_canNavigateNow()) {
+      _pendingOpenedPayload = data;
+      return;
+    }
+    _executePushOpened(data);
+  }
+
+  void _executePushOpened(Map<String, dynamic> data) {
     final parsed = ParsedNotificationPayload.fromMap(data);
 
     // Chat pushes for order conversations include BOTH `conversationId` and
@@ -254,7 +351,8 @@ class GlobalOrderListener extends _$GlobalOrderListener {
           .toLowerCase();
       final chatType = (rawChatType == 'order' ||
               rawChatType == 'direct' ||
-              rawChatType == 'support')
+              rawChatType == 'support' ||
+              rawChatType == 'vendor')
           ? rawChatType
           : ((orderId != null && orderId.isNotEmpty) ? 'order' : 'support');
       final localizedTitle = BilingualHelper.getLocalizedTextStatic(
@@ -274,6 +372,13 @@ class GlobalOrderListener extends _$GlobalOrderListener {
 
     if (parsed.ticketId != null && parsed.ticketId!.isNotEmpty) {
       ref.read(navigationServiceProvider).push('/support-menu');
+      return;
+    }
+
+    final route = parsed.route?.trim();
+    if (route == '/coin-history' || parsed.kind?.toLowerCase() == 'coins') {
+      ref.invalidate(coinHistoryProvider);
+      ref.read(navigationServiceProvider).push('/coin-history');
       return;
     }
 
@@ -303,7 +408,6 @@ class GlobalOrderListener extends _$GlobalOrderListener {
       return;
     }
 
-    final route = parsed.route;
     if (route != null && route.startsWith('/')) {
       if (route == '/coin-history' ||
           route == '/support-menu' ||

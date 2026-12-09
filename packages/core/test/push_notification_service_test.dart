@@ -1257,6 +1257,55 @@ void main() {
         expect(fakeApi.notificationsApi.markedOneReadIds, ['notif-abc']);
       },
     );
+
+    test(
+      'buffers pre-listener onActionOutcome events until UI listener subscribes',
+      () async {
+        final fakeApi = _FakeActionApi();
+        final bufferedService = PushNotificationService(
+          api,
+          messaging: messaging,
+          localNotifications: localNotifications,
+          onMessageStream: onMessageController.stream,
+          onMessageOpenedAppStream: onMessageOpenedAppController.stream,
+          connectivityChanges: connectivityController.stream,
+          hasActiveSession: () async => true,
+          actionExecutor: PushActionExecutor(
+            api: fakeApi,
+            localNotifications: localNotifications,
+            hasSession: () async => true,
+          ),
+        );
+        addTearDown(bufferedService.dispose);
+
+        await bufferedService.ensureTapListenersInitialized();
+        // Fire action before any listener attaches to onActionOutcome.
+        localNotifications.onTap!(
+          NotificationResponse(
+            id: 55,
+            actionId: PushActionIds.dispatchAccept,
+            notificationResponseType:
+                NotificationResponseType.selectedNotificationAction,
+            payload: jsonEncode({
+              'category': 'OTLOB_DISPATCH',
+              'dispatchId': 'disp-buf-1',
+              'orderId': 'ord-buf-1',
+            }),
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        final flushed = <PushActionOutcome>[];
+        final sub = bufferedService.onActionOutcome.listen(flushed.add);
+        addTearDown(sub.cancel);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(flushed, hasLength(1));
+        expect(flushed.single.kind, PushActionKind.dispatchAccept);
+        expect(flushed.single.success, isTrue);
+        expect(flushed.single.payload.orderId, 'ord-buf-1');
+      },
+    );
   });
 
   group('ParsedNotificationPayload', () {
@@ -1423,6 +1472,62 @@ void main() {
         contains('expired'),
       );
       expect(localNotifications.cancelled, isNotEmpty);
+    });
+
+    test('notificationTag separates coins, vendor_wallet, and driver_wallet tags from order_ tags', () {
+      final coinsPayload = ParsedNotificationPayload.fromMap({
+        'kind': 'coins',
+        'route': '/coin-history',
+        'orderId': 'ord-55',
+      });
+      final orderPayload = ParsedNotificationPayload.fromMap({
+        'kind': 'order',
+        'orderId': 'ord-55',
+      });
+      final vendorWalletPayload = ParsedNotificationPayload.fromMap({
+        'kind': 'vendor_wallet',
+        'transactionId': 'vtx-1',
+      });
+      final driverWalletPayload = ParsedNotificationPayload.fromMap({
+        'kind': 'driver_wallet',
+        'transactionId': 'dtx-1',
+      });
+
+      expect(coinsPayload.notificationTag(), 'coins_ord-55');
+      expect(orderPayload.notificationTag(), 'order_ord-55');
+      expect(
+        coinsPayload.localNotificationId(),
+        isNot(orderPayload.localNotificationId()),
+      );
+      expect(vendorWalletPayload.notificationTag(), 'vendor_wallet_vtx-1');
+      expect(driverWalletPayload.notificationTag(), 'driver_wallet_dtx-1');
+
+      final assistReq = ParsedNotificationPayload.fromMap({
+        'kind': 'assist_request',
+        'requestId': 'req-42',
+        'orderId': 'ord-55',
+      });
+      final assistDecision = ParsedNotificationPayload.fromMap({
+        'kind': 'assist',
+        'orderId': 'ord-55',
+      });
+      final staleAlert = ParsedNotificationPayload.fromMap({
+        'kind': 'stale_order_alert',
+        'orderId': 'ord-55',
+        'alertReason': 'VENDOR_PENDING_TOO_LONG',
+      });
+      final waitlistShift = ParsedNotificationPayload.fromMap({
+        'shiftPoolId': 'pool-9',
+        'type': 'WAITLIST_PROMOTED',
+      });
+
+      expect(assistReq.notificationTag(), 'assist_req_req-42');
+      expect(assistDecision.notificationTag(), 'order_ord-55_assist');
+      expect(
+        staleAlert.notificationTag(),
+        'stale_order_ord-55_VENDOR_PENDING_TOO_LONG',
+      );
+      expect(waitlistShift.notificationTag(), 'shift_waitlist_pool-9');
     });
   });
 }

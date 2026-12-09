@@ -400,13 +400,15 @@ class AuthController extends _$AuthController {
 
       if (hasSession) {
         final push = ref.read(pushNotificationServiceProvider);
-        String? fcmToken;
-        try {
-          // Do not wait for iOS APNs registration loops during logout.
-          fcmToken = await push
-              .getToken(waitForApns: false)
-              .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
-        } catch (_) {}
+        String? fcmToken = push.registeredToken;
+        if (fcmToken == null || fcmToken.isEmpty) {
+          try {
+            // Do not wait for iOS APNs registration loops during logout.
+            fcmToken = await push
+                .getToken(waitForApns: false)
+                .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
+          } catch (_) {}
+        }
 
         // Clear push session registration state synchronously so background
         // connectivity recovery / token refresh cannot re-register after sign-out.

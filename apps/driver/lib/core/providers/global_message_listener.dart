@@ -16,6 +16,7 @@ import 'package:driver/features/order_execution/presentation/order_execution_pro
 import 'package:driver/core/providers/driver_breaks_provider.dart';
 import 'package:driver/features/auth/presentation/auth_provider.dart';
 import 'package:driver/features/ranking/presentation/driver_ranking_provider.dart';
+import 'package:driver/features/shifts/presentation/shifts_provider.dart';
 import 'package:driver/features/wallet/presentation/wallet_provider.dart';
 import 'package:driver/core/providers/notification_router.dart';
 import 'package:driver/core/router/app_router.dart';
@@ -248,40 +249,61 @@ final globalMessageListenerProvider = Provider<void>((ref) {
         return;
       case DriverNotificationDestination.chat:
         if (pending.id != null && pending.id!.isNotEmpty) {
+          final isAr =
+              ref.read(pushNotificationServiceProvider).localeCode == 'ar';
+          final localizedTitle = BilingualHelper.getLocalizedTextStatic(
+            isArabic: isAr,
+            enText: pending.title,
+            arText: pending.titleAr,
+          );
           router.push(
             '/chat/${pending.id}',
             extra: <String, dynamic>{
               'type': pending.chatType ?? 'order',
-              if (pending.title != null) 'title': pending.title!,
+              if (localizedTitle.isNotEmpty) 'title': localizedTitle,
             },
           );
         }
         return;
       case DriverNotificationDestination.order:
+        ref.read(orderExecutionProvider.notifier).refresh();
         if (pending.id != null && pending.id!.isNotEmpty) {
-          ref.read(orderExecutionProvider.notifier).refresh();
           ref.read(orderExecutionProvider.notifier).selectOrder(pending.id!);
+        }
+        if (currentPath != '/order-execution') {
           router.go('/order-execution');
         }
         return;
       case DriverNotificationDestination.shifts:
+        ref.invalidate(driverShiftsProvider);
         if (currentPath != '/shifts') {
           router.push('/shifts');
         }
         return;
       case DriverNotificationDestination.breaks:
+        ref.invalidate(breaksOverviewProvider);
         if (currentPath != '/breaks') {
           router.push('/breaks');
         }
         return;
       case DriverNotificationDestination.ranking:
+        ref.invalidate(driverRankingSummaryProvider);
         if (currentPath != '/ranking') {
           router.push('/ranking');
         }
         return;
       case DriverNotificationDestination.notifications:
+        ref.invalidate(sharedNotificationsProvider);
         if (currentPath != '/notifications') {
           router.push('/notifications');
+        }
+        return;
+      case DriverNotificationDestination.dashboard:
+        coordinator.checkPendingDispatches(checkOnline: false);
+        ref.invalidate(pendingAssistOffersProvider);
+        ref.read(driverDashboardTabProvider.notifier).setTab(0);
+        if (currentPath != '/dashboard') {
+          router.go('/dashboard');
         }
         return;
     }
@@ -310,22 +332,31 @@ final globalMessageListenerProvider = Provider<void>((ref) {
     if (data['type'] == 'DISPATCH' || data.containsKey('dispatchId')) {
       if (isAuthenticatedSession()) {
         coordinator.checkPendingDispatches(checkOnline: false);
+      } else if (navigate) {
+        ref.read(driverNotificationRouterProvider.notifier).handleTap(data);
       }
       return;
     }
-    if (data['action'] == 'assist_offer' || data.containsKey('requestId')) {
+    final parsed = ParsedNotificationPayload.fromMap(data);
+    if (parsed.isAssistOffer) {
       if (isAuthenticatedSession()) {
         ref.invalidate(pendingAssistOffersProvider);
-      }
-      if (navigate) {
-        final currentPath = router.routerDelegate.currentConfiguration.uri.path;
-        if (isAuthenticatedSession() &&
-            currentPath != '/' &&
-            currentPath != '/login' &&
-            currentPath != '/dashboard') {
-          ref.read(driverDashboardTabProvider.notifier).setTab(0);
-          router.go('/dashboard');
+        if (navigate) {
+          final currentPath = router.routerDelegate.currentConfiguration.uri.path;
+          if (currentPath != '/' &&
+              currentPath != '/login' &&
+              currentPath != '/terms-acceptance' &&
+              currentPath != '/dashboard') {
+            ref.read(driverDashboardTabProvider.notifier).setTab(0);
+            router.go('/dashboard');
+          } else if (currentPath == '/' ||
+              currentPath == '/login' ||
+              currentPath == '/terms-acceptance') {
+            ref.read(driverNotificationRouterProvider.notifier).handleTap(data);
+          }
         }
+      } else if (navigate) {
+        ref.read(driverNotificationRouterProvider.notifier).handleTap(data);
       }
       return;
     }
@@ -342,6 +373,39 @@ final globalMessageListenerProvider = Provider<void>((ref) {
     }
   }
 
+  void navigateToAcceptedOrder(String? orderId) {
+    ref.invalidate(driverProfileProvider);
+    unawaited(
+      ref.read(orderExecutionProvider.notifier).refresh().then((_) {
+        if (!ref.mounted) return;
+        final currentPath =
+            router.routerDelegate.currentConfiguration.uri.path;
+        const blocked = {
+          '/',
+          '/login',
+          '/terms-acceptance',
+          '/maintenance',
+          '/update-required',
+        };
+        if (!isAuthenticatedSession() || blocked.contains(currentPath)) {
+          ref.read(driverNotificationRouterProvider.notifier).setRoute(
+                DriverPendingNotificationRoute(
+                  destination: DriverNotificationDestination.order,
+                  id: orderId,
+                ),
+              );
+          return;
+        }
+        if (orderId != null && orderId.isNotEmpty) {
+          ref.read(orderExecutionProvider.notifier).selectOrder(orderId);
+        }
+        if (currentPath != '/order-execution') {
+          router.go('/order-execution');
+        }
+      }),
+    );
+  }
+
   void handlePushActionOutcome(PushActionOutcome outcome) {
     if (!ref.mounted) return;
     if (isAuthenticatedSession()) {
@@ -353,38 +417,14 @@ final globalMessageListenerProvider = Provider<void>((ref) {
       switch (outcome.kind) {
         case PushActionKind.dispatchAccept:
           coordinator.dismissDispatchModal(outcome.payload.dispatchId);
-          ref.invalidate(driverProfileProvider);
-          unawaited(
-            ref.read(orderExecutionProvider.notifier).refresh().then((_) {
-              if (!ref.mounted || !isAuthenticatedSession()) return;
-              final currentPath =
-                  router.routerDelegate.currentConfiguration.uri.path;
-              const blocked = {'/', '/login', '/terms-acceptance', '/maintenance', '/update-required'};
-              if (!blocked.contains(currentPath) &&
-                  currentPath != '/order-execution') {
-                router.go('/order-execution');
-              }
-            }),
-          );
+          navigateToAcceptedOrder(outcome.payload.orderId);
           break;
         case PushActionKind.dispatchDecline:
           coordinator.dismissDispatchModal(outcome.payload.dispatchId);
           break;
         case PushActionKind.assistAccept:
           ref.invalidate(pendingAssistOffersProvider);
-          ref.invalidate(driverProfileProvider);
-          unawaited(
-            ref.read(orderExecutionProvider.notifier).refresh().then((_) {
-              if (!ref.mounted || !isAuthenticatedSession()) return;
-              final currentPath =
-                  router.routerDelegate.currentConfiguration.uri.path;
-              const blocked = {'/', '/login', '/terms-acceptance', '/maintenance', '/update-required'};
-              if (!blocked.contains(currentPath) &&
-                  currentPath != '/order-execution') {
-                router.go('/order-execution');
-              }
-            }),
-          );
+          navigateToAcceptedOrder(outcome.payload.orderId);
           break;
         case PushActionKind.assistDecline:
           ref.invalidate(pendingAssistOffersProvider);

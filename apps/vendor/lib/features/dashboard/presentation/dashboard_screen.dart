@@ -17,6 +17,7 @@ import 'package:vendor/features/orders/presentation/orders_provider.dart';
 import 'package:vendor/features/drivers/presentation/drivers_screen.dart';
 import 'package:vendor/features/drivers/presentation/driver_managers_screen.dart';
 import 'package:vendor/features/drivers/presentation/driver_ranking_admin_screen.dart';
+import 'package:vendor/features/drivers/presentation/widgets/assist_requests_dialog.dart';
 import 'package:vendor/features/drivers/data/driver_providers.dart';
 import 'package:vendor/features/tickets/presentation/tickets_screen.dart';
 import 'package:vendor/features/tickets/presentation/ticket_provider.dart';
@@ -127,15 +128,34 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       _dismissOverlaysToDashboardRoot();
       setState(() => _selectedIndex = 6);
       final l10n = AppLocalizations.of(context)!;
+      final isAr = ref.read(pushNotificationServiceProvider).localeCode == 'ar';
+      final resolvedTitle = BilingualHelper.getLocalizedTextStatic(
+        isArabic: isAr,
+        enText: pending.title,
+        arText: pending.titleAr,
+      );
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => AdminChatScreen(
             conversationId: pending.id,
-            title: l10n.inbox,
+            title: resolvedTitle.isNotEmpty ? resolvedTitle : l10n.inbox,
             type: pending.chatType ?? 'SUPPORT',
           ),
         ),
       );
+    } else if (pending.kind == 'assist_request') {
+      _dismissOverlaysToDashboardRoot();
+      setState(() => _selectedIndex = 3);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        showDialog(
+          context: context,
+          builder: (_) => const AssistRequestsDialog(),
+        );
+      });
+    } else if (pending.kind == 'driver_ranking') {
+      _dismissOverlaysToDashboardRoot();
+      setState(() => _selectedIndex = 21);
     } else if (pending.kind == 'wallet_topup') {
       final l10n = AppLocalizations.of(context)!;
       if (!_hasPermission('MANAGE_FINANCE') ||
@@ -178,6 +198,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         _selectedIndex = 11;
       });
     } else if (pending.kind == 'ticket') {
+      ref.read(ticketProvider.notifier).fetchTickets(params: const {'page': 1});
       _dismissOverlaysToDashboardRoot();
       setState(() {
         _selectedIndex = 5;
@@ -831,6 +852,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       isMobile,
                     ),
                     _buildMenuItem(
+                      5,
+                      LucideIcons.helpCircle,
+                      AppLocalizations.of(context)!.tickets,
+                      isMobile,
+                    ),
+                    _buildMenuItem(
                       6,
                       LucideIcons.messageSquare,
                       AppLocalizations.of(context)!.inbox,
@@ -1272,7 +1299,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       return [0, 1, 2, 5, 6, 17, 11];
     }
     if (_userRole == 'DRIVER_MANAGER') {
-      return [3, 21, 1, 15, 18, 11, 6, 17];
+      return [3, 21, 1, 15, 18, 11, 5, 6, 17];
     }
     final pages = <int>[];
     void add(int index, bool visible) {
@@ -1327,7 +1354,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget _buildContent(bool isMobile, [int? index]) {
     final pageIndex = index ?? _selectedIndex;
     if (_userRole == 'DRIVER_MANAGER' &&
-        ![3, 21, 1, 15, 18, 11, 6, 17].contains(pageIndex)) {
+        ![3, 21, 1, 15, 18, 11, 5, 6, 17].contains(pageIndex)) {
       return const DriversScreen();
     }
     switch (pageIndex) {

@@ -99,6 +99,16 @@ class PushActionExecutor {
     }
   }
 
+  static Future<void> persistLocaleCode(String localeCode) async {
+    final clean = localeCode.trim().toLowerCase();
+    if (clean != 'ar' && clean != 'en') return;
+    try {
+      await appSecureStorage.write(key: persistedLocaleKey, value: clean);
+    } catch (e) {
+      debugPrint('FCM: Could not persist locale code: $e');
+    }
+  }
+
   static Future<String> resolveLocaleCode({String? fallbackLang}) async {
     try {
       final stored = await appSecureStorage.read(key: persistedLocaleKey);

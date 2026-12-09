@@ -1654,7 +1654,7 @@ describe('Notifications Hardening & Enterprise Guarantees', () => {
           }),
         },
         expect.objectContaining({
-          jobId: 'ticket_created_tkt-1_u-admin-1',
+          jobId: expect.stringMatching(/^ticket_created_tkt-1_u-admin-1_\d+$/),
         }),
       );
     });
@@ -1683,6 +1683,99 @@ describe('Notifications Hardening & Enterprise Guarantees', () => {
           }),
         }),
       });
+    });
+
+    it('TicketsService.list allows DRIVER_MANAGER to list assigned tickets and update notifies new assignee', async () => {
+      const findMany = jest.fn().mockResolvedValue([]);
+      const eventEmitter: any = { emit: jest.fn() };
+      const tx: any = {
+        supportTicket: {
+          update: jest.fn().mockResolvedValue({
+            id: 'tkt-2',
+            ticketNumber: '#A00043',
+            subject: 'Late delivery',
+            description: null,
+            status: 'OPEN',
+            category: 'DELIVERY',
+            subCategory: null,
+            priority: 'HIGH',
+            creatorId: 'u-cust-1',
+            assigneeId: 'u-mgr-2',
+            orderId: null,
+            vendorId: null,
+            conversationId: 'conv-tkt-2',
+            creator: { id: 'u-cust-1', name: 'Cust', avatar: null, role: 'CUSTOMER' },
+            assignee: { id: 'u-mgr-2', name: 'Mgr 2', avatar: null, role: 'DRIVER_MANAGER' },
+            order: null,
+            vendor: null,
+            conversation: { id: 'conv-tkt-2', status: 'OPEN' },
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          }),
+        },
+        conversation: {
+          update: jest.fn().mockResolvedValue({}),
+        },
+        conversationParticipant: {
+          findUnique: jest.fn().mockResolvedValue(null),
+          create: jest.fn().mockResolvedValue({}),
+        },
+      };
+      const prisma: any = {
+        user: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ role: Role.SUPER_ADMIN, permissions: [] }),
+        },
+        supportTicket: {
+          findMany,
+          count: jest.fn().mockResolvedValue(0),
+          groupBy: jest.fn().mockResolvedValue([]),
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'tkt-2',
+            ticketNumber: '#A00043',
+            status: 'OPEN',
+            category: 'DELIVERY',
+            creatorId: 'u-cust-1',
+            assigneeId: 'u-mgr-1',
+            vendorId: null,
+            conversationId: 'conv-tkt-2',
+          }),
+        },
+        $transaction: jest.fn(async (cb: (client: any) => Promise<any>) => cb(tx)),
+      };
+
+      const ticketsService = new TicketsService(
+        prisma,
+        eventEmitter,
+        {} as any,
+        {} as any,
+      );
+
+      await ticketsService.list(
+        { sub: 'u-mgr-1', sid: 's-m', role: Role.DRIVER_MANAGER, verified: true },
+        {} as any,
+      );
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            OR: [{ creatorId: 'u-mgr-1' }, { assigneeId: 'u-mgr-1' }],
+          }),
+        }),
+      );
+
+      await ticketsService.update(
+        { sub: 'u-super', sid: 's-a', role: Role.SUPER_ADMIN, verified: true },
+        'tkt-2',
+        { assigneeId: 'u-mgr-2' } as any,
+      );
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        EVENTS.TICKET_CREATED,
+        expect.objectContaining<Partial<TicketCreatedEvent>>({
+          ticketId: 'tkt-2',
+          assigneeId: 'u-mgr-2',
+        }),
+      );
     });
   });
 });

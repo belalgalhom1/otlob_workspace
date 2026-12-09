@@ -121,6 +121,7 @@ export class ShiftListener {
 
     const count = event.count ?? 1;
     const isBulk = count > 1;
+    const bucket = Math.floor(Date.now() / 10_000);
 
     await this.enqueueNotification({
       userId: event.driverUserId,
@@ -133,7 +134,7 @@ export class ShiftListener {
         ? `تم إزالة ${count} من الورديات المسندة إليك من قبل الإدارة. افتح التطبيق لعرض جدولك المحدّث.`
         : 'تم إزالة وردية مسندة إليك من قبل الإدارة. افتح التطبيق لعرض جدولك المحدّث.',
       type: NotificationType.SYSTEM,
-      dedupeKey: `shift_removed:${event.shiftId}:${event.driverUserId}:${count}`,
+      dedupeKey: `shift_removed:${event.shiftId}:${event.driverUserId}:${count}:${bucket}`,
       collapseKey: `shift_${event.shiftId}`,
       tag: `shift_${event.shiftId}`,
       data: {
@@ -146,6 +147,7 @@ export class ShiftListener {
 
   @OnEvent(EVENTS.SHIFT_ASSIGNED, { async: true })
   async handleShiftAssigned(event: ShiftAssignedEvent) {
+    const bucket = Math.floor(Date.now() / 10_000);
     await this.enqueueNotification({
       userId: event.driverUserId,
       title: 'Shift Assigned',
@@ -153,7 +155,7 @@ export class ShiftListener {
       body: 'A shift has been assigned to you. Open the app to view your schedule.',
       bodyAr: 'تم إسناد وردية جديدة إليك. افتح التطبيق لعرض جدولك.',
       type: NotificationType.SYSTEM,
-      dedupeKey: `shift_assigned:${event.shiftId}:${event.driverUserId}`,
+      dedupeKey: `shift_assigned:${event.shiftId}:${event.driverUserId}:${bucket}`,
       collapseKey: `shift_${event.shiftId}`,
       tag: `shift_${event.shiftId}`,
       data: { shiftId: event.shiftId, type: 'SHIFT_ASSIGNED' },
@@ -164,6 +166,7 @@ export class ShiftListener {
   // it automatically.
   @OnEvent(EVENTS.SHIFT_SPOT_AVAILABLE, { async: true })
   async handleShiftSpotAvailable(event: ShiftSpotAvailableEvent) {
+    const bucket = Math.floor(Date.now() / 10_000);
     await this.enqueueNotification({
       userId: event.driverUserId,
       title: 'Shift Assigned From Waitlist',
@@ -172,7 +175,7 @@ export class ShiftListener {
       bodyAr:
         'تم توفّر مقعد في وردية كنت تنتظرها وأصبحت لك الآن. افتح التطبيق لعرض جدولك.',
       type: NotificationType.SYSTEM,
-      dedupeKey: `shift_waitlist:${event.shiftPoolId}:${event.driverUserId}`,
+      dedupeKey: `shift_waitlist:${event.shiftPoolId}:${event.driverUserId}:${bucket}`,
       collapseKey: `shift_waitlist_${event.shiftPoolId}`,
       tag: `shift_waitlist_${event.shiftPoolId}`,
       data: { shiftPoolId: event.shiftPoolId, type: 'WAITLIST_PROMOTED' },

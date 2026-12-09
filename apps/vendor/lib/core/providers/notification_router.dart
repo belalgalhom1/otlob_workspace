@@ -6,11 +6,15 @@ class PendingNotificationRoute {
   final String kind;
   final String id;
   final String? chatType;
+  final String? title;
+  final String? titleAr;
 
   const PendingNotificationRoute({
     required this.kind,
     required this.id,
     this.chatType,
+    this.title,
+    this.titleAr,
   });
 }
 
@@ -86,6 +90,23 @@ class NotificationRouter extends Notifier<PendingNotificationRoute?> {
             .trim();
     final orderId =
         (normalized['orderId'] ?? normalized['order_id'] ?? '').trim();
+    if (kind == 'assist_request' || type == 'ASSIST_REQUESTED') {
+      state = PendingNotificationRoute(
+        kind: 'assist_request',
+        id: topUpId.isNotEmpty ? topUpId : orderId,
+      );
+      return;
+    }
+
+    if (kind == 'driver_rank_evaluation_failed' ||
+        type == 'DRIVER_RANK_EVALUATION_FAILED') {
+      state = PendingNotificationRoute(
+        kind: 'driver_ranking',
+        id: (normalized['runId'] ?? '').trim(),
+      );
+      return;
+    }
+
     if (conversationId.isNotEmpty) {
       final rawChatType =
           (normalized['chatType'] ?? normalized['chat_type'] ?? '')
@@ -94,10 +115,22 @@ class NotificationRouter extends Notifier<PendingNotificationRoute?> {
       final resolvedChatType = rawChatType.isNotEmpty
           ? rawChatType
           : (orderId.isNotEmpty ? 'ORDER' : 'SUPPORT');
+      final rawTitle = (normalized['senderTitle'] ??
+              normalized['senderName'] ??
+              normalized['title'] ??
+              '')
+          .trim();
+      final rawTitleAr = (normalized['senderTitleAr'] ??
+              normalized['titleAr'] ??
+              normalized['title_ar'] ??
+              '')
+          .trim();
       state = PendingNotificationRoute(
         kind: 'chat',
         id: conversationId,
         chatType: resolvedChatType,
+        title: rawTitle.isNotEmpty ? rawTitle : null,
+        titleAr: rawTitleAr.isNotEmpty ? rawTitleAr : null,
       );
       return;
     }

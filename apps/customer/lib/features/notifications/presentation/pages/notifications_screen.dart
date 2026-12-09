@@ -17,6 +17,7 @@ import 'package:ui_kit/ui_kit.dart' hide AppColors;
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/error_utils.dart';
 import '../../../orders/presentation/providers/orders_provider.dart';
+import '../../../profile/presentation/providers/coin_history_provider.dart';
 
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
@@ -290,7 +291,12 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   String _resolveChatType(ParsedNotificationPayload parsed) {
     final raw = (parsed.chatType ?? '').toLowerCase();
-    if (raw == 'order' || raw == 'direct' || raw == 'support') return raw;
+    if (raw == 'order' ||
+        raw == 'direct' ||
+        raw == 'support' ||
+        raw == 'vendor') {
+      return raw;
+    }
     if (parsed.orderId != null && parsed.orderId!.isNotEmpty) return 'order';
     return 'support';
   }
@@ -475,12 +481,18 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       context.push('/support-menu');
       return;
     }
+    if (parsed.route == '/coin-history' || parsed.kind == 'coins') {
+      ref.invalidate(coinHistoryProvider);
+      context.push('/coin-history');
+      return;
+    }
     if (parsed.orderId != null && parsed.orderId!.isNotEmpty) {
       _openOrder(item, parsed);
       return;
     }
-    if (parsed.route == '/coin-history' || parsed.kind == 'coins') {
-      context.push('/coin-history');
+    final route = parsed.route?.trim();
+    if (route == '/support-menu' || route == '/orders') {
+      context.push(route!);
     }
   }
 
@@ -497,7 +509,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       );
     }
     if (parsed.isAssistCustomerDecision ||
-        item.type == NotificationType.ORDER_UPDATE) {
+        item.type == NotificationType.ORDER_UPDATE ||
+        (item.type == NotificationType.PAYMENT && parsed.kind == 'order')) {
       return (
         icon: parsed.isCancelledOrder
             ? Icons.cancel_outlined
@@ -512,6 +525,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         icon: Icons.support_agent_rounded,
         color: Colors.teal,
         label: isAr ? 'الدعم' : 'Support',
+      );
+    }
+    if (parsed.kind == 'coins' || parsed.route == '/coin-history') {
+      return (
+        icon: Icons.stars_rounded,
+        color: AppColors.primary,
+        label: isAr ? 'العملات' : 'Coins',
       );
     }
     if (item.type == NotificationType.PAYMENT) {
@@ -538,7 +558,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     return (
       icon: Icons.notifications_rounded,
       color: AppColors.primary,
-      label: null,
+      label: item.type == NotificationType.SYSTEM
+          ? (isAr ? 'النظام' : 'System')
+          : null,
     );
   }
 
@@ -763,6 +785,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               onPressed: () => _handleDefaultTap(item, parsed, isAr),
             ),
           );
+        } else if (parsed.route == '/coin-history' || parsed.kind == 'coins') {
+          actions.add(
+            OtlobNotificationActionItem(
+              label: isAr ? 'سجل النقاط' : 'Coin History',
+              icon: Icons.stars_rounded,
+              isPrimary: true,
+              onPressed: () => _handleDefaultTap(item, parsed, isAr),
+            ),
+          );
         } else if (parsed.orderId != null && parsed.orderId!.isNotEmpty) {
           actions.add(
             OtlobNotificationActionItem(
@@ -774,15 +805,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   : Icons.location_searching_rounded,
               isPrimary: true,
               onPressed: () => _openOrder(item, parsed),
-            ),
-          );
-        } else if (parsed.route == '/coin-history' || parsed.kind == 'coins') {
-          actions.add(
-            OtlobNotificationActionItem(
-              label: isAr ? 'سجل النقاط' : 'Coin History',
-              icon: Icons.stars_rounded,
-              isPrimary: true,
-              onPressed: () => _handleDefaultTap(item, parsed, isAr),
             ),
           );
         }

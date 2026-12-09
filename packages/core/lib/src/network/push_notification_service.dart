@@ -104,8 +104,11 @@ class PushNotificationService {
       StreamController<RemoteMessage>.broadcast(
         onListen: _flushBufferedOpenedMessages,
       );
-  final StreamController<PushActionOutcome> _actionOutcomeController =
-      StreamController<PushActionOutcome>.broadcast();
+  final List<PushActionOutcome> _bufferedActionOutcomes = [];
+  late final StreamController<PushActionOutcome> _actionOutcomeController =
+      StreamController<PushActionOutcome>.broadcast(
+        onListen: _flushBufferedActionOutcomes,
+      );
 
   /// Optional predicate allowing active screens (e.g. open chat room) to
   /// suppress duplicate foreground banners for the currently visible thread.
@@ -171,6 +174,9 @@ class PushNotificationService {
 
   /// Currently active UI language code (`'ar'` or `'en'`).
   String get localeCode => _localeCode;
+
+  /// Last FCM token successfully registered with the backend in this session.
+  String? get registeredToken => _registeredToken;
 
   /// Broadcast stream of OS notification inline button execution results
   /// (reply, mark read, dispatch accept/decline, assist accept/decline).
@@ -244,6 +250,7 @@ class PushNotificationService {
   /// WITHOUT writing to `PATCH /users/me`.
   void setLocalLocale(String languageCode) {
     final normalized = _parseLanguageCode(languageCode) ?? 'ar';
+    unawaited(PushActionExecutor.persistLocaleCode(normalized));
     if (_localeCode == normalized) return;
     _localeCode = normalized;
     if (!kIsWeb && Platform.isIOS && _tapListenersInitialized) {
@@ -464,9 +471,15 @@ class PushNotificationService {
       });
       unawaited(() async {
         try {
-          final pending = await channel
-              .invokeMethod<Map<dynamic, dynamic>>('getPendingPushAction');
-          if (pending != null) {
+          final pending =
+              await channel.invokeMethod<dynamic>('getPendingPushAction');
+          if (pending is List) {
+            for (final entry in pending) {
+              if (entry is Map) {
+                await _handleBridgedIosAction(Map<String, dynamic>.from(entry));
+              }
+            }
+          } else if (pending is Map) {
             await _handleBridgedIosAction(Map<String, dynamic>.from(pending));
           }
         } catch (_) {}
@@ -494,8 +507,8 @@ class PushNotificationService {
       rawPayload: rawPayload,
       inputText: input,
     );
-    if (outcome != null && !_actionOutcomeController.isClosed) {
-      _actionOutcomeController.add(outcome);
+    if (outcome != null) {
+      _emitActionOutcome(outcome);
     }
   }
 
@@ -519,6 +532,29 @@ class PushNotificationService {
     } else {
       _bufferedOpenedMessages.add(message);
     }
+  }
+
+  void _emitActionOutcome(PushActionOutcome outcome) {
+    if (_actionOutcomeController.isClosed) return;
+    if (_actionOutcomeController.hasListener) {
+      _actionOutcomeController.add(outcome);
+    } else {
+      _bufferedActionOutcomes.add(outcome);
+    }
+  }
+
+  void _flushBufferedActionOutcomes() {
+    if (_bufferedActionOutcomes.isEmpty || _actionOutcomeController.isClosed) {
+      return;
+    }
+    final pending = List<PushActionOutcome>.from(_bufferedActionOutcomes);
+    _bufferedActionOutcomes.clear();
+    scheduleMicrotask(() {
+      if (_actionOutcomeController.isClosed) return;
+      for (final outcome in pending) {
+        _actionOutcomeController.add(outcome);
+      }
+    });
   }
 
   void _flushBufferedOpenedMessages() {
@@ -669,8 +705,8 @@ class PushNotificationService {
       inputText: response.input,
       notificationId: response.id,
     );
-    if (outcome != null && !_actionOutcomeController.isClosed) {
-      _actionOutcomeController.add(outcome);
+    if (outcome != null) {
+      _emitActionOutcome(outcome);
     }
   }
 
