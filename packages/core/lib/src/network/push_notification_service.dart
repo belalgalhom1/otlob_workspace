@@ -407,6 +407,17 @@ class PushNotificationService {
     clearAccountLocaleState();
     _initialized = false;
     _registeredToken = null;
+    _bufferedOpenedMessages.clear();
+    _bufferedActionOutcomes.clear();
+    _pendingInitialLocalMessage = null;
+    try {
+      unawaited(
+        _localNotifications
+            .cancelAll()
+            .timeout(const Duration(seconds: 2))
+            .catchError((_) {}),
+      );
+    } catch (_) {}
   }
 
   /// Attaches notification tap & OS action listeners early without prompting

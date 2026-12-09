@@ -94,7 +94,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final notificationSettings = ref.watch(sharedNotificationSettingsProvider);
     final notificationSettingsDto =
         SharedNotificationSettings.asDto(notificationSettings.value);
-    final pushEnabled = notificationSettingsDto?.pushEnabled ?? false;
+    final pushEnabled = notificationSettingsDto?.pushEnabled ?? true;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,

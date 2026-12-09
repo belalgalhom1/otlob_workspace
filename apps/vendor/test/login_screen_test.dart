@@ -56,6 +56,9 @@ class _HangingPushService extends Fake implements PushNotificationService {
   }
 
   @override
+  String? get registeredToken => null;
+
+  @override
   void clearSessionState() {}
 }
 

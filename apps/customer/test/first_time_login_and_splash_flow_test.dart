@@ -139,6 +139,9 @@ class _FakePushService extends Fake implements PushNotificationService {
   void clearSessionState() {}
 
   @override
+  String? get registeredToken => null;
+
+  @override
   Future<String?> getToken({bool waitForApns = true}) async => 'fcm-1';
 }
 

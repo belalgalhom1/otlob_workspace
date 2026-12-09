@@ -431,7 +431,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       subtitle: orderNum != null ? '#$orderNum' : null,
       incomingMessagePreview: preview.isNotEmpty ? preview : null,
       composerHint: l10n.writeQuickReplyHint,
-      sendLabel: MaterialLocalizations.of(context).okButtonLabel,
+      sendLabel: isAr ? 'إرسال' : 'Send',
       openChatLabel: l10n.openChatAction,
       onOpenChat: () => _openChat(item, parsed),
       quickSuggestions: suggestions,

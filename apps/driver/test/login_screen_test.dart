@@ -102,6 +102,9 @@ class _HangingPushService extends Fake implements PushNotificationService {
   }
 
   @override
+  String? get registeredToken => null;
+
+  @override
   Future<String?> getToken({bool waitForApns = true}) async => 'fcm-driver-1';
 
   @override

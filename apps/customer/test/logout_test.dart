@@ -98,6 +98,9 @@ class _FakePushNotificationService extends Fake
   int clearSessionStateCalls = 0;
 
   @override
+  String? get registeredToken => null;
+
+  @override
   Future<String?> getToken({bool waitForApns = true}) async {
     getTokenCalls++;
     lastWaitForApns = waitForApns;

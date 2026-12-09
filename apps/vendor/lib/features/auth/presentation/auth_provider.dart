@@ -340,7 +340,9 @@ class AuthNotifier extends _$AuthNotifier {
         String? fcmToken;
         try {
           final push = ref.read(pushNotificationServiceProvider);
-          fcmToken = push.registeredToken;
+          try {
+            fcmToken = push.registeredToken;
+          } catch (_) {}
           if (fcmToken == null || fcmToken.isEmpty) {
             try {
               fcmToken = await push

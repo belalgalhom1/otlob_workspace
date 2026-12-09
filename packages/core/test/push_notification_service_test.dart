@@ -197,6 +197,7 @@ class _FakeLocalNotificationsPlugin implements FlutterLocalNotificationsPlugin {
   NotificationAppLaunchDetails? launchDetails;
   final List<Map<String, dynamic>> shown = [];
   final List<Map<String, dynamic>> cancelled = [];
+  int cancelAllCalls = 0;
   int initializeCalls = 0;
 
   @override
@@ -223,6 +224,10 @@ class _FakeLocalNotificationsPlugin implements FlutterLocalNotificationsPlugin {
         'notificationDetails': invocation.namedArguments[#notificationDetails],
         'payload': invocation.namedArguments[#payload],
       });
+      return Future<void>.value();
+    }
+    if (invocation.memberName == #cancelAll) {
+      cancelAllCalls++;
       return Future<void>.value();
     }
     if (invocation.memberName == #cancel) {
@@ -565,6 +570,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 20));
 
         expect(api.registeredDevices, isEmpty);
+        expect(localNotifications.cancelAllCalls, 1);
       },
     );
 
