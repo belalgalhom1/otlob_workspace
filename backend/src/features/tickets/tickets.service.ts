@@ -25,6 +25,7 @@ import {
 import { TicketErrors } from 'src/common/constants/response.constants';
 import {
   ChatConversationClosedEvent,
+  TicketCreatedEvent,
   TicketStatusUpdatedEvent,
 } from 'src/common/events';
 import { EVENTS } from 'src/common/events/event-names';
@@ -303,6 +304,21 @@ export class TicketsService implements OnModuleInit {
           welcomeMessage,
         );
       }
+    }
+
+    if (assigneeId && assigneeId !== actor.sub) {
+      this.eventEmitter?.emit?.(
+        EVENTS.TICKET_CREATED,
+        new TicketCreatedEvent(
+          ticket.id,
+          ticket.ticketNumber,
+          ticket.subject,
+          String(ticket.category ?? ''),
+          String(ticket.priority ?? ''),
+          actor.sub,
+          assigneeId,
+        ),
+      );
     }
 
     this.logger.log(

@@ -6,6 +6,7 @@ import {
   OrderStatus,
   OrderType,
   OrderVendorFulfillmentStatus,
+  Role,
 } from '@prisma/client';
 import { PushService } from '../../infrastructure/push/push.service';
 import { PushProcessor } from '../../infrastructure/push/push.processor';
@@ -13,13 +14,17 @@ import { NotificationsService, SOCKET_EVENTS } from './notifications.service';
 import { EventsProcessor } from '../events/events.processor';
 import { ChatListener } from '../../common/listeners/chat.listener';
 import { DriverListener } from '../../common/listeners/driver.listener';
+import { NotificationListener } from '../../common/listeners/notification.listener';
 import { OrderListener } from '../../common/listeners/order.listener';
 import { ShiftListener } from '../../common/listeners/shift.listener';
 import { DispatchEventsHandler } from '../events/dispatch-events.handler';
 import { OrderEventsHandler } from '../events/order-events.handler';
+import { TicketsService } from '../tickets/tickets.service';
+import { EVENTS } from '../../common/events/event-names';
 import {
   ChatMessageReadEvent,
   ChatMessageSentEvent,
+  DriverApprovedEvent,
   DriverAssistRequestedEvent,
   DriverBreakDecidedEvent,
   OrderCancelledEvent,
@@ -29,6 +34,7 @@ import {
   OrderStatusChangedEvent,
   OrderVendorRejectedEvent,
   ShiftReminderEvent,
+  TicketCreatedEvent,
 } from '../../common/events';
 import {
   EVENT_JOBS,
@@ -1539,6 +1545,144 @@ describe('Notifications Hardening & Enterprise Guarantees', () => {
           jobId: 'notify_order_coins_ord-99_u-cust-1',
         }),
       );
+    });
+
+    it('TicketsService.create & NotificationListener.handleTicketCreated notify assignee with clean ticket label', async () => {
+      const eventEmitter: any = { emit: jest.fn() };
+      const tx: any = {
+        supportTicket: {
+          create: jest.fn().mockResolvedValue({
+            id: 'tkt-1',
+            ticketNumber: '#A00042',
+            subject: 'Missing item',
+            category: 'PAYMENT',
+            priority: 'HIGH',
+          }),
+          update: jest.fn().mockResolvedValue({
+            id: 'tkt-1',
+            ticketNumber: '#A00042',
+            subject: 'Missing item',
+            description: 'Soup was missing',
+            status: 'OPEN',
+            category: 'PAYMENT',
+            subCategory: null,
+            priority: 'HIGH',
+            creatorId: 'u-cust-1',
+            assigneeId: 'u-admin-1',
+            orderId: null,
+            vendorId: null,
+            conversationId: 'conv-tkt-1',
+            creator: { id: 'u-cust-1', name: 'Nada', avatar: null, role: 'CUSTOMER' },
+            assignee: { id: 'u-admin-1', name: 'Admin', avatar: null, role: 'SUPER_ADMIN' },
+            order: null,
+            vendor: null,
+            conversation: { id: 'conv-tkt-1', status: 'OPEN' },
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          }),
+        },
+        conversation: {
+          create: jest.fn().mockResolvedValue({ id: 'conv-tkt-1' }),
+        },
+      };
+      const prisma: any = {
+        user: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ permissions: [], autoReplyMessage: null }),
+          findFirst: jest.fn().mockResolvedValue({ id: 'u-admin-1' }),
+        },
+        supportTicket: { findFirst: jest.fn().mockResolvedValue(null) },
+        $queryRaw: jest.fn().mockResolvedValue([{ nextval: BigInt(42) }]),
+        $transaction: jest.fn(async (cb: (client: any) => Promise<any>) => cb(tx)),
+      };
+
+      const ticketsService = new TicketsService(
+        prisma,
+        eventEmitter,
+        {} as any,
+        {} as any,
+      );
+
+      await ticketsService.create(
+        {
+          sub: 'u-cust-1',
+          sid: 's-1',
+          role: Role.CUSTOMER,
+          verified: true,
+        },
+        {
+          subject: 'Missing item',
+          description: 'Soup was missing',
+          category: 'PAYMENT',
+          priority: 'HIGH',
+        } as any,
+      );
+
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        EVENTS.TICKET_CREATED,
+        expect.objectContaining<Partial<TicketCreatedEvent>>({
+          ticketId: 'tkt-1',
+          ticketNumber: '#A00042',
+          assigneeId: 'u-admin-1',
+          creatorId: 'u-cust-1',
+        }),
+      );
+
+      const emittedEvent = eventEmitter.emit.mock.calls.find(
+        (c: unknown[]) => c[0] === EVENTS.TICKET_CREATED,
+      )?.[1] as TicketCreatedEvent;
+
+      const queueAdd = jest.fn().mockResolvedValue({});
+      const listener = new NotificationListener({ add: queueAdd } as any);
+      await listener.handleTicketCreated(emittedEvent);
+
+      expect(queueAdd).toHaveBeenCalledWith(
+        EVENT_JOBS.NOTIFY,
+        {
+          dto: expect.objectContaining({
+            userId: 'u-admin-1',
+            title: 'New Ticket #A00042',
+            titleAr: 'تذكرة دعم جديدة #A00042',
+            type: NotificationType.TICKET_UPDATE,
+            data: expect.objectContaining({
+              kind: 'ticket',
+              type: 'TICKET_CREATED',
+              ticketId: 'tkt-1',
+              ticketNumber: '#A00042',
+            }),
+          }),
+        },
+        expect.objectContaining({
+          jobId: 'ticket_created_tkt-1_u-admin-1',
+        }),
+      );
+    });
+
+    it('DriverListener.handleDriverApproved enqueues localized SYSTEM notification for driver', async () => {
+      const queueAdd = jest.fn().mockResolvedValue({});
+      const listener = new DriverListener(
+        {} as any,
+        { add: queueAdd } as any,
+      );
+
+      await listener.handleDriverApproved(
+        new DriverApprovedEvent('drv-new', 'u-drv-new', 'admin-1'),
+      );
+
+      expect(queueAdd).toHaveBeenCalledWith(EVENT_JOBS.NOTIFY, {
+        dto: expect.objectContaining({
+          userId: 'u-drv-new',
+          type: NotificationType.SYSTEM,
+          title: 'Account Approved!',
+          titleAr: 'تمت الموافقة على حسابك!',
+          data: expect.objectContaining({
+            kind: 'driver_status',
+            type: 'DRIVER_APPROVED',
+            driverId: 'drv-new',
+          }),
+        }),
+      });
     });
   });
 });

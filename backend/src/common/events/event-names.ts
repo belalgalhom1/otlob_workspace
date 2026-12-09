@@ -12,6 +12,7 @@ export const EVENTS = {
   CHAT_CONVERSATION_CLOSED: 'chat.conversation.closed',
 
   // Tickets
+  TICKET_CREATED: 'ticket.created',
   TICKET_STATUS_UPDATED: 'ticket.status.updated',
 
   // Orders
@@ -31,6 +32,7 @@ export const EVENTS = {
   // Driver & Shifts
   DRIVER_LOCATION_UPDATED: 'driver.location.updated',
   DRIVER_STATUS_CHANGED: 'driver.status.changed',
+  DRIVER_APPROVED: 'driver.approved',
   DRIVER_BREAK_DECIDED: 'driver.break.decided',
   DRIVER_RANK_UPDATED: 'driver.rank.updated',
   DRIVER_RANK_EVALUATION_FAILED: 'driver.rank.evaluation.failed',

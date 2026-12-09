@@ -17,6 +17,7 @@ import {
 import { DriverErrors } from 'src/common/constants/response.constants';
 import {
   AuditLogCreatedEvent,
+  DriverApprovedEvent,
   DriverRankUpdatedEvent,
   DriverStatusChangedEvent,
 } from 'src/common/events';
@@ -278,6 +279,17 @@ export class DriverAdminService {
           driver.status,
           dto.status,
         ),
+      );
+    }
+
+    if (
+      driver.isApproved === false &&
+      dto.isApproved === true &&
+      driver.userId
+    ) {
+      this.eventEmitter?.emit?.(
+        EVENTS.DRIVER_APPROVED,
+        new DriverApprovedEvent(driverId, driver.userId, adminId),
       );
     }
 

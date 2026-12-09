@@ -1,5 +1,17 @@
 import { TicketStatus } from '@prisma/client';
 
+export class TicketCreatedEvent {
+  constructor(
+    public readonly ticketId: string,
+    public readonly ticketNumber: string,
+    public readonly subject: string,
+    public readonly category: string,
+    public readonly priority: string,
+    public readonly creatorId: string,
+    public readonly assigneeId: string | null,
+  ) {}
+}
+
 export class TicketStatusUpdatedEvent {
   constructor(
     public readonly ticketId: string,

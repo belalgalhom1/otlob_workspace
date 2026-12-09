@@ -12,6 +12,7 @@ import {
 import { SocketService } from '../../infrastructure/socket/socket.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import {
+  DriverApprovedEvent,
   DriverBreakDecidedEvent,
   DriverBreakDecision,
   DriverRankEvaluationFailedEvent,
@@ -425,5 +426,32 @@ export class DriverListener {
         `Failed to notify admins about driver ranking failure: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
+
+  @OnEvent(EVENTS.DRIVER_APPROVED, { async: true })
+  async handleDriverApproved(event: DriverApprovedEvent) {
+    if (!event.driverUserId) return;
+
+    const bucket = Math.floor(Date.now() / 10_000);
+    await this.enqueueNotification(
+      {
+        userId: event.driverUserId,
+        title: 'Account Approved!',
+        titleAr: 'تمت الموافقة على حسابك!',
+        body: 'Your driver account has been approved. Open the app to sign in and start working.',
+        bodyAr:
+          'تمت الموافقة على حسابك كمندوب. افتح التطبيق لتسجيل الدخول والبدء في العمل.',
+        type: NotificationType.SYSTEM,
+        dedupeKey: `driver_approved:${event.driverId}:${bucket}`,
+        collapseKey: `driver_approved_${event.driverId}`,
+        tag: `driver_approved_${event.driverId}`,
+        data: {
+          kind: 'driver_status',
+          type: 'DRIVER_APPROVED',
+          driverId: event.driverId,
+        },
+      },
+      `driver approved notification for driver ${event.driverId}`,
+    );
   }
 }

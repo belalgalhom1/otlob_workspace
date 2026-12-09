@@ -9,6 +9,8 @@ import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import { DriverStatus, Role } from '@prisma/client';
+import { EVENTS } from '../../common/events/event-names';
+import { DriverApprovedEvent } from '../../common/events';
 import * as bcrypt from 'bcrypt';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -500,6 +502,78 @@ describe('Auth & Session Hardening Regressions', () => {
         900,
       );
       expect(socketService.disconnectUser).toHaveBeenCalledWith('u-drv-1');
+    });
+
+    it('emits DRIVER_APPROVED only when isApproved transitions from false to true', async () => {
+      const driversRepository: any = {
+        findById: jest
+          .fn()
+          .mockResolvedValueOnce({
+            id: 'drv-pending',
+            userId: 'u-drv-pending',
+            status: DriverStatus.OFFLINE,
+            tier: 'SILVER',
+            isApproved: false,
+          })
+          .mockResolvedValueOnce({
+            id: 'drv-pending',
+            userId: 'u-drv-pending',
+            status: DriverStatus.OFFLINE,
+            tier: 'SILVER',
+            isApproved: true,
+          })
+          .mockResolvedValueOnce({
+            id: 'drv-pending',
+            userId: 'u-drv-pending',
+            status: DriverStatus.OFFLINE,
+            tier: 'SILVER',
+            isApproved: true,
+          }),
+        findActiveBreak: jest.fn().mockResolvedValue(null),
+        findPendingBreak: jest.fn().mockResolvedValue(null),
+        update: jest.fn().mockResolvedValue({ id: 'drv-pending', isApproved: true }),
+      };
+      const prisma: any = {
+        user: {
+          findUnique: jest.fn().mockResolvedValue({ role: Role.ADMIN }),
+        },
+        auditLog: { create: jest.fn().mockResolvedValue({}) },
+      };
+      const eventEmitter: any = { emit: jest.fn() };
+      const adminService = new DriverAdminService(
+        driversRepository,
+        prisma,
+        {} as any,
+        {} as any,
+        {} as any,
+        eventEmitter,
+        undefined,
+        {} as any,
+        {} as any,
+        { get: jest.fn() } as any,
+      );
+
+      await adminService.adminUpdateDriver('drv-pending', 'admin-1', {
+        isApproved: true,
+      });
+
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        EVENTS.DRIVER_APPROVED,
+        expect.objectContaining<Partial<DriverApprovedEvent>>({
+          driverId: 'drv-pending',
+          driverUserId: 'u-drv-pending',
+          approvedByUserId: 'admin-1',
+        }),
+      );
+
+      eventEmitter.emit.mockClear();
+      await adminService.adminUpdateDriver('drv-pending', 'admin-1', {
+        isApproved: true,
+      });
+      expect(eventEmitter.emit).not.toHaveBeenCalledWith(
+        EVENTS.DRIVER_APPROVED,
+        expect.anything(),
+      );
     });
   });
 

@@ -21,6 +21,14 @@ export class DriverStatusChangedEvent {
   ) {}
 }
 
+export class DriverApprovedEvent {
+  constructor(
+    public readonly driverId: string,
+    public readonly driverUserId: string,
+    public readonly approvedByUserId?: string | null,
+  ) {}
+}
+
 export type DriverBreakDecision =
   | 'approved'
   | 'rejected'

@@ -3,7 +3,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { NotificationType, TicketStatus } from '@prisma/client';
-import { TicketStatusUpdatedEvent } from '../events';
+import { TicketCreatedEvent, TicketStatusUpdatedEvent } from '../events';
 import { EVENTS } from '../events/event-names';
 import {
   EVENT_JOBS,
@@ -62,6 +62,53 @@ export class NotificationListener {
     } catch (error: unknown) {
       this.logger.error(
         `Failed to enqueue ticket notification: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  @OnEvent(EVENTS.TICKET_CREATED, { async: true })
+  async handleTicketCreated(event: TicketCreatedEvent) {
+    if (!event.assigneeId || event.assigneeId === event.creatorId) return;
+
+    const ticketLabel = event.ticketNumber.startsWith('#')
+      ? event.ticketNumber
+      : `#${event.ticketNumber}`;
+    const subject = event.subject?.trim();
+    const subjectSuffix = subject ? `: ${subject}` : '';
+
+    try {
+      await this.eventsQueue.add(
+        EVENT_JOBS.NOTIFY,
+        {
+          dto: {
+            userId: event.assigneeId,
+            title: `New Ticket ${ticketLabel}`,
+            titleAr: `تذكرة دعم جديدة ${ticketLabel}`,
+            body: `A new support ticket has been assigned to you${subjectSuffix}.`,
+            bodyAr: `تم إسناد تذكرة دعم جديدة إليك${subjectSuffix}.`,
+            type: NotificationType.TICKET_UPDATE,
+            collapseKey: `ticket_${event.ticketId}`,
+            tag: `ticket_${event.ticketId}`,
+            dedupeKey: `ticket_created:${event.ticketId}:${event.assigneeId}`,
+            data: {
+              kind: 'ticket',
+              type: 'TICKET_CREATED',
+              ticketId: event.ticketId,
+              ticketNumber: event.ticketNumber,
+              category: event.category,
+              priority: event.priority,
+            },
+          },
+        },
+        {
+          jobId: `ticket_created_${event.ticketId}_${event.assigneeId}`,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 2_000 },
+        },
+      );
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to enqueue ticket created notification: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
