@@ -272,4 +272,62 @@ void main() {
       expect(repo.broadcasts.single.title, 'Ops Briefing');
     },
   );
+
+  testWidgets(
+    'Vendor NotificationsScreen routes vendor_wallet notifications via Open Wallet button and notificationRouterProvider',
+    (tester) async {
+      final vendorWalletItem = _vendorNotif(
+        id: 'v-wallet-1',
+        title: 'Store Wallet Credited',
+        type: NotificationType.PAYMENT,
+        isRead: false,
+        data: {
+          'kind': 'vendor_wallet',
+          'route': 'vendor_wallet',
+          'transactionId': 'tx-vw-1',
+          'vendorId': 'vendor-1',
+        },
+      );
+
+      final notificationsNotifier = _FakeVendorNotifications(
+        SharedNotificationsState(
+          notifications: [vendorWalletItem],
+          unreadCount: 1,
+        ),
+      );
+      final ticketFlag = ValueNotifier<bool>(true);
+
+      final container = ProviderContainer(
+        overrides: [
+          sharedNotificationsProvider.overrideWith(() => notificationsNotifier),
+          sharedNotificationSettingsProvider
+              .overrideWith(() => _FakeSettings(ticketFlag)),
+          sharedChatRepositoryProvider.overrideWithValue(_FakeChatRepo()),
+          sharedInboxProvider.overrideWith(_FakeInboxNotifier.new),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            locale: Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: NotificationsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Store Wallet Credited'), findsOneWidget);
+      expect(find.text('Open Wallet'), findsOneWidget);
+
+      await tester.tap(find.text('Open Wallet'));
+      await tester.pump();
+      expect(container.read(notificationRouterProvider)?.kind, 'vendor_wallet');
+      expect(container.read(notificationRouterProvider)?.id, 'tx-vw-1');
+    },
+  );
 }

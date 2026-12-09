@@ -19,6 +19,9 @@ class PushActionIds {
   static const String dispatchDecline = 'dispatch_decline';
   static const String assistAccept = 'assist_accept';
   static const String assistDecline = 'assist_decline';
+  static const String orderView = 'order_view';
+
+  static bool isNavigationAction(String? actionId) => actionId == orderView;
 
   static bool isKnown(String? actionId) {
     switch (actionId) {
@@ -320,6 +323,8 @@ class PushActionExecutor {
     final dioClient = DioClient(baseUrl, appSecureStorage);
     return Api(dio: dioClient.dio, serializers: standardSerializers);
   }
+
+  static Future<String> resolveBaseUrl() => _defaultResolveBaseUrl();
 
   static Future<String> _defaultResolveBaseUrl() async {
     try {

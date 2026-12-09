@@ -127,6 +127,7 @@ class _OrderChatScreenState extends ConsumerState<OrderChatScreen> {
     try {
       _pushService = ref.read(pushNotificationServiceProvider);
       _pushService?.shouldSuppressForeground = _suppressPredicate;
+      unawaited(_pushService?.cancelChatNotification(widget.orderId));
     } catch (_) {}
     if (_isOrderChat) {
       _loadOrderDetails();
@@ -144,6 +145,9 @@ class _OrderChatScreenState extends ConsumerState<OrderChatScreen> {
     if (oldWidget.orderId != widget.orderId || oldWidget.chatType != widget.chatType) {
       _suppressedThreadId = widget.orderId;
       _resolvedConversationId = null;
+      try {
+        unawaited(_pushService?.cancelChatNotification(widget.orderId));
+      } catch (_) {}
       _hasPoppedForClosed = false;
       _replyingTo = null;
       _orderData = null;
@@ -172,6 +176,11 @@ class _OrderChatScreenState extends ConsumerState<OrderChatScreen> {
           : conv;
       if (convData is Map && convData['id'] != null) {
         _resolvedConversationId = convData['id'].toString().trim();
+        try {
+          unawaited(
+            _pushService?.cancelChatNotification(_resolvedConversationId),
+          );
+        } catch (_) {}
       }
       final actualOrderId = (convData is Map
               ? (convData['orderId'] ?? convData['order']?['id'])

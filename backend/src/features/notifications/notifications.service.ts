@@ -385,9 +385,9 @@ export class NotificationsService {
     }
 
     const isArabic = user.language === Language.AR;
-    const pushTitle = this.pickLocalizedText(isArabic, title, titleAr);
+    const rawPushTitle = this.pickLocalizedText(isArabic, title, titleAr);
     const pushBody =
-      this.pickLocalizedText(isArabic, body, bodyAr) || pushTitle;
+      this.pickLocalizedText(isArabic, body, bodyAr) || rawPushTitle;
     const sanitizedData = this.buildPushData(
       data,
       {
@@ -402,18 +402,28 @@ export class NotificationsService {
 
     const category =
       sanitizedData?.category ?? this.resolveCategory(type, data);
-    const androidActionTokens =
+    const orderNum = sanitizedData?.orderNumber?.trim();
+    const pushTitle =
+      category === 'OTLOB_CHAT' &&
+      orderNum &&
+      !rawPushTitle.includes(orderNum)
+        ? `${rawPushTitle} • #${orderNum}`
+        : rawPushTitle;
+    const isBackgroundInteractiveCategory =
       category === 'OTLOB_CHAT' ||
       category === 'OTLOB_DISPATCH' ||
-      category === 'OTLOB_ASSIST'
-        ? Array.from(
-            new Set(
-              devices
-                .filter((d) => d.platform === DevicePlatform.ANDROID)
-                .map((d) => d.token),
-            ),
-          )
-        : [];
+      category === 'OTLOB_ASSIST';
+    const isAndroidDataOnlyCategory =
+      isBackgroundInteractiveCategory || category === 'OTLOB_ORDER';
+    const androidActionTokens = isAndroidDataOnlyCategory
+      ? Array.from(
+          new Set(
+            devices
+              .filter((d) => d.platform === DevicePlatform.ANDROID)
+              .map((d) => d.token),
+          ),
+        )
+      : [];
 
     if (androidActionTokens.length > 0) {
       const androidSet = new Set(androidActionTokens);
@@ -440,7 +450,10 @@ export class NotificationsService {
             )
           : Promise.resolve(),
       ]);
-    } else if (options && Object.keys(options).length > 0) {
+    } else if (
+      isBackgroundInteractiveCategory ||
+      (options && Object.keys(options).length > 0)
+    ) {
       await this.pushService.sendToDevices(
         uniqueTokens,
         pushTitle,
@@ -609,16 +622,31 @@ export class NotificationsService {
     if (
       Buffer.byteLength(JSON.stringify(sanitized), 'utf8') > FCM_DATA_SAFE_BYTES
     ) {
-      for (const field of ['bodyAr', 'body', 'titleAr', 'title'] as const) {
-        const val = sanitized[field];
-        if (val && val.length > 160) {
-          sanitized[field] = `${val.slice(0, 159)}…`;
-        }
+      for (const optionalUrlKey of ['mediaUrl', 'senderAvatar'] as const) {
         if (
           Buffer.byteLength(JSON.stringify(sanitized), 'utf8') <=
           FCM_DATA_SAFE_BYTES
         ) {
           break;
+        }
+        delete sanitized[optionalUrlKey];
+      }
+
+      if (
+        Buffer.byteLength(JSON.stringify(sanitized), 'utf8') >
+        FCM_DATA_SAFE_BYTES
+      ) {
+        for (const field of ['bodyAr', 'body', 'titleAr', 'title'] as const) {
+          const val = sanitized[field];
+          if (val && val.length > 160) {
+            sanitized[field] = `${val.slice(0, 159)}…`;
+          }
+          if (
+            Buffer.byteLength(JSON.stringify(sanitized), 'utf8') <=
+            FCM_DATA_SAFE_BYTES
+          ) {
+            break;
+          }
         }
       }
 
@@ -638,8 +666,13 @@ export class NotificationsService {
           'orderId',
           'orderNumber',
           'orderType',
+          'status',
+          'vendorName',
+          'vendorNameAr',
           'conversationId',
           'chatType',
+          'messageType',
+          'sentAt',
           'requestId',
           'topUpId',
           'dispatchId',

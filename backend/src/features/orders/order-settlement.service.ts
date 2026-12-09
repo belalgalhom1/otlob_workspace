@@ -232,18 +232,15 @@ export class OrderSettlementService {
     const now = new Date();
     const periods = getStatsPeriodsForDate(now);
 
-    const { applied, statusEffects } = await this.executeSettlementTransaction(
-      payload,
-      plan,
-      now,
-    );
+    const { applied, statusEffects, coinsAwarded } =
+      await this.executeSettlementTransaction(payload, plan, now);
 
     if (!applied) {
       return;
     }
 
     await this.enqueueSettlementStats(payload, plan, periods);
-    this.emitPostCommitEffects(payload, plan, statusEffects);
+    this.emitPostCommitEffects(payload, plan, statusEffects, coinsAwarded);
   }
 
   private async buildSettlementPlan(
@@ -873,10 +870,15 @@ export class OrderSettlementService {
     payload: SettleOrderPayload,
     plan: SettlementPlan,
     now: Date,
-  ): Promise<{ applied: boolean; statusEffects: DriverStatusEffect[] }> {
+  ): Promise<{
+    applied: boolean;
+    statusEffects: DriverStatusEffect[];
+    coinsAwarded: number;
+  }> {
     const { orderId, orderNumber, vendorId } = payload;
     const statusEffects: DriverStatusEffect[] = [];
     let applied = false;
+    let coinsAwarded = 0;
 
     await this.prisma.$transaction(async (client) => {
       // Lock order first, then drivers (sorted), then vendors (sorted) to avoid deadlocks.
@@ -1012,7 +1014,9 @@ export class OrderSettlementService {
       const effects = await this.updateDriverSettlementCounters(client, plan);
       statusEffects.push(...effects);
 
-      await this.awardCustomerCoins(client, payload);
+      coinsAwarded = Number(
+        (await this.awardCustomerCoins(client, payload)) ?? 0,
+      );
       await this.applyVendorPayables(client, payload, plan);
 
       if (typeof client.orderDeliveryGroup?.update === 'function') {
@@ -1052,7 +1056,7 @@ export class OrderSettlementService {
       });
     });
 
-    return { applied, statusEffects };
+    return { applied, statusEffects, coinsAwarded };
   }
 
   private async fetchGroupSettlementItems(
@@ -1545,14 +1549,14 @@ export class OrderSettlementService {
   private async awardCustomerCoins(
     client: Prisma.TransactionClient,
     payload: SettleOrderPayload,
-  ): Promise<void> {
-    if (payload.coinsEarned <= 0) return;
+  ): Promise<number> {
+    if (payload.coinsEarned <= 0) return 0;
 
     await client.$executeRaw`SELECT id FROM customers WHERE id = ${payload.customerId} FOR UPDATE`;
     const existing = await client.customerCoinTransaction.findFirst({
       where: { orderId: payload.orderId, type: 'EARNED' },
     });
-    if (existing) return;
+    if (existing) return 0;
 
     const customer = await client.customer.update({
       where: { id: payload.customerId },
@@ -1571,12 +1575,14 @@ export class OrderSettlementService {
           description: `Earned coins from order ${payload.orderNumber}`,
         },
       });
+      return payload.coinsEarned;
     } catch (e: unknown) {
       const code =
         typeof e === 'object' && e !== null && 'code' in e
           ? (e as { code?: string }).code
           : undefined;
       if (code !== 'P2002') throw e;
+      return 0;
     }
   }
 
@@ -1877,6 +1883,7 @@ export class OrderSettlementService {
     payload: SettleOrderPayload,
     plan: SettlementPlan,
     statusEffects: DriverStatusEffect[],
+    coinsAwarded = 0,
   ): void {
     const {
       orderId,
@@ -1937,6 +1944,7 @@ export class OrderSettlementService {
         commissionRate,
         plan.defaultTaxRate,
         customerUserId ?? null,
+        coinsAwarded,
       ),
     );
 

@@ -16,6 +16,8 @@ import { PushProcessor } from '../../infrastructure/push/push.processor';
 import { EVENTS } from '../../common/events/event-names';
 import {
   DriverStatusChangedEvent,
+  DriverWalletAdjustedEvent,
+  VendorWalletAdjustedEvent,
   WalletTopUpReviewedEvent,
   WalletTopUpSubmittedEvent,
 } from '../../common/events';
@@ -753,6 +755,274 @@ describe('Driver Adjustments (WalletTopUpRequest) Push Notification Lifecycle', 
         }),
       );
       expect(result).toEqual({ success: 1, failed: 1, removed: 0 });
+    });
+  });
+
+  describe('Manual driver & vendor wallet transaction notifications', () => {
+    it('WalletService.processDriverTransaction emits DRIVER_WALLET_ADJUSTED on new tx and skips on idempotent replay', async () => {
+      const createdTx = {
+        id: 'dtx-1',
+        driverId: 'drv-1',
+        type: 'PENALTY',
+        amount: -100,
+        balanceAfter: 400,
+        note: 'Damaged bag',
+      };
+      const txClient: any = {
+        $queryRaw: jest.fn().mockResolvedValue([
+          {
+            walletBalance: 500,
+            status: 'OFFLINE',
+            hasUnpaidCommission: false,
+            ordersSinceSettlement: 0,
+            userId: 'u-drv-1',
+          },
+        ]),
+        driverWalletTransaction: {
+          findUnique: jest.fn().mockResolvedValue(null),
+          create: jest.fn().mockResolvedValue(createdTx),
+        },
+        platformSetting: {
+          findFirst: jest.fn().mockResolvedValue({
+            maxNegativeDriverBalance: 500,
+            driverSettlementOrderThreshold: 10,
+          }),
+        },
+        driver: {
+          update: jest.fn().mockResolvedValue({ walletBalance: 400 }),
+        },
+      };
+      const prisma: any = {
+        driver: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'drv-1',
+            userId: 'u-drv-1',
+            walletBalance: 500,
+          }),
+        },
+        platformSetting: {
+          findFirst: jest
+            .fn()
+            .mockResolvedValue({ maxNegativeDriverBalance: 500 }),
+        },
+        driverWalletTransaction: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce(createdTx),
+        },
+        $transaction: jest.fn(async (cb: (tx: any) => Promise<any>) =>
+          cb(txClient),
+        ),
+      };
+      const eventEmitter: any = { emit: jest.fn() };
+      const service = new WalletService(
+        prisma,
+        eventEmitter,
+        {} as any,
+        {} as any,
+      );
+
+      await service.processDriverTransaction('drv-1', {
+        amount: 100,
+        type: 'PENALTY',
+        note: 'Damaged bag',
+        idempotencyKey: 'idem-d-1',
+      } as any);
+
+      expect(eventEmitter.emit).toHaveBeenCalledTimes(1);
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        EVENTS.DRIVER_WALLET_ADJUSTED,
+        expect.objectContaining<Partial<DriverWalletAdjustedEvent>>({
+          driverId: 'drv-1',
+          driverUserId: 'u-drv-1',
+          transactionId: 'dtx-1',
+          transactionType: 'PENALTY',
+          amount: -100,
+          newBalance: 400,
+          note: 'Damaged bag',
+        }),
+      );
+
+      eventEmitter.emit.mockClear();
+      await service.processDriverTransaction('drv-1', {
+        amount: 100,
+        type: 'PENALTY',
+        note: 'Damaged bag',
+        idempotencyKey: 'idem-d-1',
+      } as any);
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('WalletService.processVendorTransaction emits VENDOR_WALLET_ADJUSTED on new tx and skips on idempotent replay', async () => {
+      const createdTx = {
+        id: 'vtx-1',
+        vendorId: 'ven-1',
+        type: 'PAYOUT',
+        amount: -1200,
+        balanceAfter: 800,
+      };
+      const txClient: any = {
+        $queryRaw: jest.fn().mockResolvedValue([{ walletBalance: 2000 }]),
+        vendorWalletTransaction: {
+          findUnique: jest.fn().mockResolvedValue(null),
+          create: jest.fn().mockResolvedValue(createdTx),
+        },
+        vendor: {
+          update: jest.fn().mockResolvedValue({ walletBalance: 800 }),
+        },
+      };
+      const prisma: any = {
+        vendor: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ id: 'ven-1', walletBalance: 2000 }),
+        },
+        vendorWalletTransaction: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce(createdTx),
+        },
+        $transaction: jest.fn(async (cb: (tx: any) => Promise<any>) =>
+          cb(txClient),
+        ),
+      };
+      const eventEmitter: any = { emit: jest.fn() };
+      const service = new WalletService(
+        prisma,
+        eventEmitter,
+        {} as any,
+        {} as any,
+      );
+
+      await service.processVendorTransaction('ven-1', {
+        amount: -1200,
+        type: 'PAYOUT',
+        description: 'Weekly bank transfer',
+        idempotencyKey: 'idem-v-1',
+      } as any);
+
+      expect(eventEmitter.emit).toHaveBeenCalledTimes(1);
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        EVENTS.VENDOR_WALLET_ADJUSTED,
+        expect.objectContaining<Partial<VendorWalletAdjustedEvent>>({
+          vendorId: 'ven-1',
+          transactionId: 'vtx-1',
+          transactionType: 'PAYOUT',
+          amount: -1200,
+          newBalance: 800,
+          note: 'Weekly bank transfer',
+        }),
+      );
+
+      eventEmitter.emit.mockClear();
+      await service.processVendorTransaction('ven-1', {
+        amount: -1200,
+        type: 'PAYOUT',
+        description: 'Weekly bank transfer',
+        idempotencyKey: 'idem-v-1',
+      } as any);
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('WalletListener routes driver & vendor manual adjustment notifications with dedupe and store member filtering', async () => {
+      const eventsQueue: any = { add: jest.fn().mockResolvedValue({}) };
+      const prisma: any = {
+        vendorMember: {
+          findMany: jest.fn().mockResolvedValue([
+            {
+              userId: 'u-v-owner',
+              vendor: { storeName: 'Pizza One', storeNameAr: 'بيتزا ون' },
+            },
+            {
+              userId: 'u-v-staff',
+              vendor: { storeName: 'Pizza One', storeNameAr: 'بيتزا ون' },
+            },
+            {
+              userId: 'u-v-owner',
+              vendor: { storeName: 'Pizza One', storeNameAr: 'بيتزا ون' },
+            },
+          ]),
+        },
+      };
+      const listener = new WalletListener(eventsQueue, prisma);
+
+      await listener.handleDriverWalletAdjusted(
+        new DriverWalletAdjustedEvent(
+          'drv-1',
+          'u-drv-1',
+          'dtx-99',
+          'BONUS',
+          250,
+          1250,
+          'Weekend target bonus',
+        ),
+      );
+
+      expect(eventsQueue.add).toHaveBeenCalledWith(
+        EVENT_JOBS.NOTIFY,
+        {
+          dto: expect.objectContaining({
+            userId: 'u-drv-1',
+            type: NotificationType.PAYMENT,
+            title: 'Bonus Credited!',
+            body: expect.stringContaining('250 EGP bonus'),
+            bodyAr: expect.stringContaining('250 ج.م'),
+            dedupeKey: 'driver_wallet_adjusted:dtx-99:u-drv-1',
+            data: expect.objectContaining({
+              kind: 'driver_wallet',
+              route: '/wallet',
+              transactionId: 'dtx-99',
+              amount: '250',
+              newBalance: '1250',
+            }),
+          }),
+        },
+        { jobId: 'driver_wallet_adjusted_dtx-99_u-drv-1' },
+      );
+
+      eventsQueue.add.mockClear();
+
+      await listener.handleVendorWalletAdjusted(
+        new VendorWalletAdjustedEvent(
+          'ven-1',
+          'vtx-88',
+          'PAYOUT',
+          -3000,
+          500,
+          'Transfer #88',
+        ),
+      );
+
+      expect(prisma.vendorMember.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            vendorId: 'ven-1',
+            user: { isBanned: false, deletedAt: null },
+          },
+        }),
+      );
+      expect(eventsQueue.add).toHaveBeenCalledTimes(2);
+      expect(eventsQueue.add).toHaveBeenCalledWith(
+        EVENT_JOBS.NOTIFY,
+        {
+          dto: expect.objectContaining({
+            userId: 'u-v-owner',
+            type: NotificationType.PAYMENT,
+            title: 'Store Wallet Payout Transferred',
+            body: expect.stringContaining('3000 EGP'),
+            bodyAr: expect.stringContaining('بيتزا ون'),
+            data: expect.objectContaining({
+              kind: 'vendor_wallet',
+              route: 'vendor_wallet',
+              vendorId: 'ven-1',
+              transactionId: 'vtx-88',
+            }),
+          }),
+        },
+        { jobId: 'vendor_wallet_adjusted_vtx-88_u-v-owner' },
+      );
     });
   });
 });

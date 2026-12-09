@@ -41,3 +41,26 @@ export class DriverManagerPayoutCompletedEvent {
     public readonly processedByUserId: string | null = null,
   ) {}
 }
+
+export class DriverWalletAdjustedEvent {
+  constructor(
+    public readonly driverId: string,
+    public readonly driverUserId: string,
+    public readonly transactionId: string,
+    public readonly transactionType: string,
+    public readonly amount: number,
+    public readonly newBalance: number,
+    public readonly note: string | null = null,
+  ) {}
+}
+
+export class VendorWalletAdjustedEvent {
+  constructor(
+    public readonly vendorId: string,
+    public readonly transactionId: string,
+    public readonly transactionType: string,
+    public readonly amount: number,
+    public readonly newBalance: number,
+    public readonly note: string | null = null,
+  ) {}
+}

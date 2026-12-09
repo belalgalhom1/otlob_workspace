@@ -37,6 +37,7 @@ export const EVENTS = {
   SHIFT_REMINDER: 'shift.reminder',
   SHIFT_MISSED: 'shift.missed',
   SHIFT_SWAP_CANCELLED: 'shift.swap.cancelled',
+  SHIFT_SWAP_ACCEPTED: 'shift.swap.accepted',
   SHIFT_DISABLED: 'shift.disabled',
   SHIFT_ASSIGNED: 'shift.assigned',
   SHIFT_SPOT_AVAILABLE: 'shift.spot.available',
@@ -72,6 +73,8 @@ export const EVENTS = {
   WALLET_TOPUP_SUBMITTED: 'wallet.topup.submitted',
   WALLET_TOPUP_REVIEWED: 'wallet.topup.reviewed',
   DRIVER_MANAGER_PAYOUT_COMPLETED: 'wallet.driver_manager.payout',
+  DRIVER_WALLET_ADJUSTED: 'wallet.driver.adjusted',
+  VENDOR_WALLET_ADJUSTED: 'wallet.vendor.adjusted',
 } as const;
 
 export type EventName = (typeof EVENTS)[keyof typeof EVENTS];

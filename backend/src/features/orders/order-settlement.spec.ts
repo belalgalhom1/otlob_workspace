@@ -385,7 +385,10 @@ describe('OrderSettlementService', () => {
 
     expect(h.eventEmit).toHaveBeenCalledWith(
       EVENTS.ORDER_SETTLED,
-      expect.any(OrderSettledEvent),
+      expect.objectContaining({
+        orderId: 'order-1',
+        coinsEarned: 25,
+      }),
     );
   });
 

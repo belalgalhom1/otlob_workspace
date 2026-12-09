@@ -39,6 +39,8 @@ class ParsedNotificationPayload {
   final String? orderId;
   final String? orderNumber;
   final String? orderType;
+  final String? vendorName;
+  final String? vendorNameAr;
   final String? fulfillmentId;
   final String? deliveryGroupId;
   final String? dispatchId;
@@ -52,6 +54,9 @@ class ParsedNotificationPayload {
   final String? breakId;
   final String? conversationId;
   final String? chatType;
+  final String? messageType;
+  final String? mediaUrl;
+  final String? sentAt;
   final String? senderId;
   final String? senderName;
   final String? senderTitle;
@@ -82,6 +87,8 @@ class ParsedNotificationPayload {
     this.orderId,
     this.orderNumber,
     this.orderType,
+    this.vendorName,
+    this.vendorNameAr,
     this.fulfillmentId,
     this.deliveryGroupId,
     this.dispatchId,
@@ -95,6 +102,9 @@ class ParsedNotificationPayload {
     this.breakId,
     this.conversationId,
     this.chatType,
+    this.messageType,
+    this.mediaUrl,
+    this.sentAt,
     this.senderId,
     this.senderName,
     this.senderTitle,
@@ -183,6 +193,8 @@ class ParsedNotificationPayload {
       orderId: orderId,
       orderNumber: _str(normalized, ['orderNumber', 'order_number']),
       orderType: _str(normalized, ['orderType', 'order_type']),
+      vendorName: _str(normalized, ['vendorName', 'vendor_name']),
+      vendorNameAr: _str(normalized, ['vendorNameAr', 'vendor_name_ar']),
       fulfillmentId: _str(normalized, ['fulfillmentId', 'fulfillment_id']),
       deliveryGroupId: _str(normalized, ['deliveryGroupId', 'delivery_group_id']),
       dispatchId: dispatchId,
@@ -196,6 +208,9 @@ class ParsedNotificationPayload {
       breakId: _str(normalized, ['breakId', 'break_id']),
       conversationId: conversationId,
       chatType: _str(normalized, ['chatType', 'chat_type']),
+      messageType: _str(normalized, ['messageType', 'message_type']),
+      mediaUrl: _str(normalized, ['mediaUrl', 'media_url']),
+      sentAt: _str(normalized, ['sentAt', 'sent_at']),
       senderId: _str(normalized, ['senderId', 'sender_id']),
       senderName: _str(normalized, ['senderName', 'sender_name']),
       senderTitle: _str(normalized, ['senderTitle', 'sender_title']),
@@ -238,6 +253,97 @@ class ParsedNotificationPayload {
   bool get isCancelledOrder =>
       status?.toUpperCase() == 'CANCELLED' ||
       eventType?.toUpperCase() == 'ORDER_CANCELLED';
+
+  bool get isActiveTrackableOrder {
+    if (category != OtlobNotificationCategory.order) return false;
+    if (orderId == null || orderId!.isEmpty) return false;
+    if (isCancelledOrder) return false;
+    final st = status?.toUpperCase();
+    final ev = eventType?.toUpperCase();
+    if (st == 'DELIVERED') return false;
+    if (kind == 'stale_order_alert') return false;
+    if (ev == 'ORDER_NEW' || ev == 'DRIVER_REASSIGNED_AWAY') return false;
+    return true;
+  }
+
+  /// 5-step progress indicator values for active/delivered order lifecycle updates.
+  ({int progress, int maxProgress})? get orderProgress {
+    if (category != OtlobNotificationCategory.order) return null;
+    if (isCancelledOrder) return null;
+    final ev = eventType?.toUpperCase();
+    if (kind == 'stale_order_alert' ||
+        ev == 'ORDER_NEW' ||
+        ev == 'DRIVER_REASSIGNED_AWAY') {
+      return null;
+    }
+    final st = status?.toUpperCase();
+    if (st == null || st.isEmpty) return null;
+
+    final oType = orderType?.toUpperCase();
+    final isRideOrCustom = oType == 'RIDE' || oType == 'CUSTOM_DELIVERY';
+    if (isRideOrCustom) {
+      switch (st) {
+        case 'PENDING':
+        case 'LOOKING_FOR_DRIVER':
+        case 'PENDING_PAYMENT':
+          return (progress: 1, maxProgress: 5);
+        case 'DRIVER_ASSIGNED':
+          return (progress: 2, maxProgress: 5);
+        case 'READY_FOR_PICKUP':
+          return (progress: 3, maxProgress: 5);
+        case 'PICKED_UP':
+        case 'PARTIALLY_PICKED_UP':
+          return (progress: 4, maxProgress: 5);
+        case 'DELIVERED':
+          return (progress: 5, maxProgress: 5);
+        default:
+          return null;
+      }
+    }
+
+    switch (st) {
+      case 'PENDING':
+      case 'LOOKING_FOR_DRIVER':
+      case 'PENDING_PAYMENT':
+      case 'ACCEPTED':
+        return (progress: 1, maxProgress: 5);
+      case 'PREPARING':
+        return (progress: 2, maxProgress: 5);
+      case 'READY_FOR_PICKUP':
+      case 'DRIVER_ASSIGNED':
+        return (progress: 3, maxProgress: 5);
+      case 'PARTIALLY_PICKED_UP':
+      case 'PICKED_UP':
+        return (progress: 4, maxProgress: 5);
+      case 'DELIVERED':
+        return (progress: 5, maxProgress: 5);
+      default:
+        return null;
+    }
+  }
+
+  bool get isImageMessage =>
+      messageType?.toUpperCase() == 'IMAGE' &&
+      mediaUrl != null &&
+      mediaUrl!.trim().isNotEmpty;
+
+  String? localizedSenderName({required bool isArabic}) {
+    final candidates = isArabic
+        ? [senderTitleAr, senderTitle, senderName, titleAr, title]
+        : [senderTitle, senderName, title, senderTitleAr, titleAr];
+    for (final c in candidates) {
+      if (c != null && c.trim().isNotEmpty) return c.trim();
+    }
+    return null;
+  }
+
+  DateTime get resolvedTimestamp {
+    if (sentAt != null && sentAt!.trim().isNotEmpty) {
+      final parsed = DateTime.tryParse(sentAt!.trim());
+      if (parsed != null) return parsed.toLocal();
+    }
+    return DateTime.now();
+  }
 
   String? notificationTag() {
     if (isDispatch && dispatchId != null) return 'dispatch_$dispatchId';

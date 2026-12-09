@@ -109,7 +109,10 @@ export class MessagesService {
 
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: conversationId },
-      include: { participants: true },
+      include: {
+        participants: true,
+        order: { select: { orderNumber: true } },
+      },
     });
 
     if (!conversation)
@@ -247,6 +250,7 @@ export class MessagesService {
         message.sender.titleAr ?? null,
         conversation.orderId ?? null,
         message.sender.avatar ?? null,
+        conversation.order?.orderNumber ?? null,
       ),
     );
 
@@ -317,7 +321,10 @@ export class MessagesService {
   async sendAutoReply(senderId: string, conversationId: string, text: string) {
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: conversationId },
-      include: { participants: true },
+      include: {
+        participants: true,
+        order: { select: { orderNumber: true } },
+      },
     });
 
     if (!conversation) return null;
@@ -381,6 +388,7 @@ export class MessagesService {
         message.sender.titleAr ?? null,
         conversation.orderId ?? null,
         message.sender.avatar ?? null,
+        conversation.order?.orderNumber ?? null,
       ),
     );
 

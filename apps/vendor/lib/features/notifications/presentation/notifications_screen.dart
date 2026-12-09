@@ -6,7 +6,8 @@ import 'package:core/core.dart'
         BilingualHelper,
         OrderTypeHelper,
         ParsedNotificationPayload,
-        VehicleTypeHelper;
+        VehicleTypeHelper,
+        pushNotificationServiceProvider;
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -245,10 +246,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     if (!item.isRead) {
       unawaited(_markOneRead(item.id));
     }
+    try {
+      unawaited(
+        ref.read(pushNotificationServiceProvider).cancelChatNotification(convoId),
+      );
+    } catch (_) {}
     final title = BilingualHelper.getTitle(
       context,
-      title: parsed.senderName ?? item.title,
-      titleAr: item.titleAr,
+      title: parsed.senderTitle ?? parsed.senderName ?? item.title,
+      titleAr: parsed.senderTitleAr ?? item.titleAr,
     );
     final chatType = (parsed.chatType ??
             (parsed.orderId != null ? 'ORDER' : 'SUPPORT'))
@@ -275,8 +281,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
     final title = BilingualHelper.getTitle(
       context,
-      title: parsed.senderName ?? item.title,
-      titleAr: item.titleAr,
+      title: parsed.senderTitle ?? parsed.senderName ?? item.title,
+      titleAr: parsed.senderTitleAr ?? item.titleAr,
     );
     final preview = BilingualHelper.getBody(
       context,
@@ -338,6 +344,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   .markAsRead(item.id);
             } catch (_) {}
           }
+          try {
+            unawaited(
+              ref
+                  .read(pushNotificationServiceProvider)
+                  .cancelChatNotification(convoId),
+            );
+          } catch (_) {}
           ref.read(sharedInboxProvider.notifier).refresh();
           return null;
         } catch (e) {
@@ -374,6 +387,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       return;
     }
 
+    if (kind == 'vendor_wallet' || route == 'vendor_wallet') {
+      ref.read(notificationRouterProvider.notifier).handleTap({
+        'kind': 'vendor_wallet',
+        'route': 'vendor_wallet',
+        'transactionId': parsed.transactionId ?? '',
+      });
+      return;
+    }
+
     if ((kind == 'wallet_topup' ||
             route == 'wallet_topup_details' ||
             (item.type == NotificationType.PAYMENT && topUpId.isNotEmpty)) &&
@@ -404,6 +426,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         (item.type == NotificationType.ORDER_UPDATE ||
             kind == 'stale_order_alert' ||
             route.contains('order'))) {
+      try {
+        unawaited(
+          ref
+              .read(pushNotificationServiceProvider)
+              .cancelOrderNotification(orderId),
+        );
+      } catch (_) {}
       ref.read(notificationRouterProvider.notifier).handleTap({
         'type': item.type.name,
         if (kind.isNotEmpty) 'kind': kind,
@@ -454,7 +483,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
     if (item.type == NotificationType.PAYMENT ||
         parsed.kind == 'wallet_topup' ||
-        parsed.kind == 'driver_manager_payout') {
+        parsed.kind == 'driver_manager_payout' ||
+        parsed.kind == 'vendor_wallet') {
       return (
         icon: LucideIcons.wallet,
         color: AppColors.success,
@@ -704,7 +734,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             ),
           );
         } else if (kind == 'driver_manager_payout' ||
-            route == 'driver_manager_wallet') {
+            route == 'driver_manager_wallet' ||
+            kind == 'vendor_wallet' ||
+            route == 'vendor_wallet') {
           actions.add(
             OtlobNotificationActionItem(
               label: l10n.openWalletAction,

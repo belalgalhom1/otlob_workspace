@@ -278,11 +278,52 @@ export class OrderListener {
 
   // ─── Order settled ────────────────────────────────────────────────────────
 
-  @OnEvent(EVENTS.ORDER_SETTLED)
-  handleOrderSettled(event: OrderSettledEvent) {
+  @OnEvent(EVENTS.ORDER_SETTLED, { async: true })
+  async handleOrderSettled(event: OrderSettledEvent) {
     // Customer already receives the canonical outbox-backed "Your order was
     // delivered!" notification on ORDER_STATUS_CHANGED (DELIVERED).
     this.logger.log(`Order ${event.orderNumber} settled`);
+    if (!event.customerUserId || !event.coinsEarned || event.coinsEarned <= 0) {
+      return;
+    }
+
+    const coins = Math.round(event.coinsEarned);
+    if (coins <= 0) return;
+
+    await this.eventsQueue
+      .add(
+        EVENT_JOBS.NOTIFY,
+        {
+          dto: {
+            userId: event.customerUserId,
+            title: 'Coins Earned!',
+            titleAr: 'ربحت عملات مكافأة!',
+            body: `You earned ${coins} coins from order ${event.orderNumber}. Tap to view your coin balance.`,
+            bodyAr: `ربحت ${coins} عملة مكافأة من الطلب ${event.orderNumber}. اضغط لعرض رصيد عملاتك.`,
+            type: NotificationType.PAYMENT,
+            dedupeKey: `order_coins_earned:${event.orderId}:${event.customerUserId}`,
+            collapseKey: `coins_${event.orderId}`,
+            tag: `coins_${event.orderId}`,
+            data: {
+              kind: 'coins',
+              route: '/coin-history',
+              orderId: event.orderId,
+              orderNumber: event.orderNumber,
+              coinsEarned: String(coins),
+            },
+          },
+        },
+        {
+          jobId: `notify_order_coins_${event.orderId}_${event.customerUserId}`,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 2_000 },
+        },
+      )
+      .catch((error: unknown) => {
+        this.logger.error(
+          `Failed to enqueue coins notification for order ${event.orderNumber}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      });
   }
 
   // ─── Multi-vendor fulfillment decisions & rejections ──────────────────────
@@ -379,6 +420,7 @@ export class OrderListener {
             data: {
               kind: 'order',
               orderId: event.orderId,
+              orderNumber: event.orderNumber,
               type: 'FULFILLMENT_ACCEPTED',
               fulfillmentId: event.fulfillmentId,
             },
@@ -432,8 +474,11 @@ export class OrderListener {
           data: {
             kind: 'order',
             orderId: event.orderId,
+            orderNumber: event.orderNumber,
             type: 'VENDOR_PORTION_REJECTED',
             fulfillmentId: event.fulfillmentId,
+            vendorName: event.vendorName ?? null,
+            vendorNameAr: event.vendorNameAr ?? null,
             refundAmount: event.refundAmount,
           },
         },

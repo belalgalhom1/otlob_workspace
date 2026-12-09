@@ -62,6 +62,16 @@ class NotificationRouter extends Notifier<PendingNotificationRoute?> {
       return;
     }
 
+    if (kind == 'vendor_wallet' || route == 'vendor_wallet') {
+      final txId = (normalized['transactionId'] ?? '').trim();
+      final vendorId = (normalized['vendorId'] ?? '').trim();
+      state = PendingNotificationRoute(
+        kind: 'vendor_wallet',
+        id: txId.isNotEmpty ? txId : vendorId,
+      );
+      return;
+    }
+
     if (kind == 'wallet_topup' ||
         route == 'wallet_topup_details' ||
         route == '/wallet/topups' ||

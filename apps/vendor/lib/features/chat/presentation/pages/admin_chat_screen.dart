@@ -111,6 +111,7 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
     try {
       _pushService = ref.read(pushNotificationServiceProvider);
       _pushService?.shouldSuppressForeground = _suppressPredicate;
+      unawaited(_pushService?.cancelChatNotification(widget.conversationId));
     } catch (_) {}
     _loadUserInfo();
     _setupSocket();
@@ -124,6 +125,9 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.conversationId != widget.conversationId) {
       _suppressedConversationId = widget.conversationId;
+      try {
+        unawaited(_pushService?.cancelChatNotification(widget.conversationId));
+      } catch (_) {}
       setState(() {
         _messages.clear();
         _isLoading = true;

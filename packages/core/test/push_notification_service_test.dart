@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:api/api.dart';
 import 'package:core/core.dart';
@@ -946,15 +947,259 @@ void main() {
       },
     );
 
-    test('cancelNotificationByTag forwards id and tag to plugin', () async {
+    test('cancelNotificationByTag and cancelChatNotification forward id and tag to plugin', () async {
       await service.cancelNotificationByTag('dispatch_disp-9');
-      expect(localNotifications.cancelled, hasLength(1));
-      expect(localNotifications.cancelled.single['tag'], 'dispatch_disp-9');
+      await service.cancelChatNotification('conv-77');
+      expect(localNotifications.cancelled, hasLength(2));
+      expect(localNotifications.cancelled.first['tag'], 'dispatch_disp-9');
       expect(
-        localNotifications.cancelled.single['id'],
+        localNotifications.cancelled.first['id'],
         'dispatch_disp-9'.hashCode & 0x7fffffff,
       );
+      expect(localNotifications.cancelled.last['tag'], 'chat_conv-77');
+      expect(
+        localNotifications.cancelled.last['id'],
+        'chat_conv-77'.hashCode & 0x7fffffff,
+      );
     });
+
+    test(
+      'builds stacked MessagingStyleInformation, avatar largeIcon, BigPictureStyle for photos, and BigTextStyle for alerts',
+      () async {
+        final fakeImage = Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]);
+        final existingPrior = MessagingStyleInformation(
+          const Person(key: 'me', name: 'You'),
+          messages: [
+            Message(
+              'Earlier text',
+              DateTime.utc(2026, 12, 9, 1, 0, 0),
+              const Person(key: 'driver-1', name: 'Driver Ahmed'),
+            ),
+          ],
+        );
+
+        final richService = PushNotificationService(
+          api,
+          messaging: messaging,
+          localNotifications: localNotifications,
+          onMessageStream: onMessageController.stream,
+          onMessageOpenedAppStream: onMessageOpenedAppController.stream,
+          connectivityChanges: connectivityController.stream,
+          hasActiveSession: () async => true,
+          imageFetcher: (_) async => fakeImage,
+          activeMessagingStyleLookup: (_, _) async => existingPrior,
+        );
+        addTearDown(richService.dispose);
+        await richService.initialize();
+        await richService.syncLocale('en');
+
+        onMessageController.add(
+          const RemoteMessage(
+            messageId: 'rich-chat-1',
+            data: {
+              'category': 'OTLOB_CHAT',
+              'type': 'CHAT_MESSAGE',
+              'conversationId': 'conv-rich',
+              'senderId': 'driver-1',
+              'senderName': 'Driver Ahmed',
+              'senderAvatar': 'https://cdn.example.com/avatar.png',
+              'orderNumber': 'OTL-1042',
+              'sentAt': '2026-12-09T01:01:00Z',
+              'title': 'Driver Ahmed',
+              'body': 'At the main gate now',
+            },
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+
+        expect(localNotifications.shown, hasLength(1));
+        final chatDetails =
+            localNotifications.shown.single['notificationDetails']
+                as NotificationDetails;
+        expect(chatDetails.android!.subText, '#OTL-1042');
+        expect(
+          chatDetails.android!.groupKey,
+          NotificationStyleHelper.chatGroupKey,
+        );
+        expect(chatDetails.android!.largeIcon, isA<ByteArrayAndroidBitmap>());
+        expect(chatDetails.iOS!.subtitle, '#OTL-1042');
+
+        final messagingStyle =
+            chatDetails.android!.styleInformation as MessagingStyleInformation;
+        expect(messagingStyle.messages, hasLength(2));
+        expect(messagingStyle.messages!.first.text, 'Earlier text');
+        expect(messagingStyle.messages!.last.text, 'At the main gate now');
+        expect(
+          messagingStyle.messages!.last.person?.icon,
+          isA<ByteArrayAndroidIcon>(),
+        );
+
+        onMessageController.add(
+          const RemoteMessage(
+            messageId: 'rich-chat-photo',
+            data: {
+              'category': 'OTLOB_CHAT',
+              'type': 'CHAT_MESSAGE',
+              'conversationId': 'conv-rich',
+              'senderId': 'driver-1',
+              'senderName': 'Driver Ahmed',
+              'senderAvatar': 'https://cdn.example.com/avatar.png',
+              'messageType': 'IMAGE',
+              'mediaUrl': 'https://cdn.example.com/photo.jpg',
+              'orderNumber': 'OTL-1042',
+              'title': 'Driver Ahmed',
+              'body': 'Sent a photo',
+            },
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+
+        expect(localNotifications.shown, hasLength(2));
+        final photoDetails =
+            localNotifications.shown.last['notificationDetails']
+                as NotificationDetails;
+        expect(
+          photoDetails.android!.styleInformation,
+          isA<BigPictureStyleInformation>(),
+        );
+        final bigPicture =
+            photoDetails.android!.styleInformation as BigPictureStyleInformation;
+        expect(bigPicture.showBigPictureWhenCollapsed, isTrue);
+        expect(bigPicture.summaryText, 'Sent a photo');
+
+        onMessageController.add(
+          const RemoteMessage(
+            messageId: 'rich-order-preparing',
+            data: {
+              'category': 'OTLOB_ORDER',
+              'type': 'ORDER_UPDATE',
+              'kind': 'order',
+              'orderId': 'ord-99',
+              'orderNumber': 'OTL-99',
+              'orderType': 'STANDARD',
+              'status': 'PREPARING',
+              'vendorName': 'Burger House',
+              'vendorNameAr': 'برجر هاوس',
+              'title': 'Order is being prepared',
+              'body': 'Order OTL-99 • Burger House',
+            },
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+
+        final activeOrderDetails =
+            localNotifications.shown.last['notificationDetails']
+                as NotificationDetails;
+        expect(
+          activeOrderDetails.android!.channelId,
+          PushNotificationService.ordersAndroidChannelId,
+        );
+        expect(
+          activeOrderDetails.android!.groupKey,
+          NotificationStyleHelper.updatesGroupKey,
+        );
+        expect(activeOrderDetails.android!.subText, '#OTL-99');
+        expect(activeOrderDetails.android!.showProgress, isTrue);
+        expect(activeOrderDetails.android!.maxProgress, 5);
+        expect(activeOrderDetails.android!.progress, 2);
+        expect(activeOrderDetails.android!.actions, hasLength(1));
+        expect(
+          activeOrderDetails.android!.actions!.single.id,
+          PushActionIds.orderView,
+        );
+        expect(activeOrderDetails.android!.actions!.single.title, 'Track Order');
+        expect(activeOrderDetails.iOS!.categoryIdentifier, 'OTLOB_ORDER');
+        expect(
+          activeOrderDetails.android!.styleInformation,
+          isA<BigTextStyleInformation>(),
+        );
+        final activeBigText =
+            activeOrderDetails.android!.styleInformation as BigTextStyleInformation;
+        expect(activeBigText.summaryText, 'Burger House');
+
+        onMessageController.add(
+          const RemoteMessage(
+            messageId: 'rich-order-delivered',
+            data: {
+              'category': 'OTLOB_ORDER',
+              'type': 'ORDER_UPDATE',
+              'kind': 'order',
+              'orderId': 'ord-99',
+              'orderNumber': 'OTL-99',
+              'orderType': 'STANDARD',
+              'status': 'DELIVERED',
+              'title': 'Order Delivered',
+              'body': 'Your order arrived safely. Thank you for ordering with Otlob!',
+            },
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+
+        final orderDetails =
+            localNotifications.shown.last['notificationDetails']
+                as NotificationDetails;
+        expect(
+          orderDetails.android!.channelId,
+          PushNotificationService.ordersAndroidChannelId,
+        );
+        expect(orderDetails.android!.showProgress, isTrue);
+        expect(orderDetails.android!.progress, 5);
+        expect(orderDetails.android!.actions!.single.title, 'View Order');
+
+        await richService.cancelOrderNotification('ord-99');
+        expect(localNotifications.cancelled.last['tag'], 'order_ord-99');
+      },
+    );
+
+    test(
+      'tapping orderView OS button routes payload to onMessageOpenedApp without invoking PushActionExecutor',
+      () async {
+        final fakeApi = _FakeActionApi();
+        final navService = PushNotificationService(
+          api,
+          messaging: messaging,
+          localNotifications: localNotifications,
+          onMessageStream: onMessageController.stream,
+          onMessageOpenedAppStream: onMessageOpenedAppController.stream,
+          connectivityChanges: connectivityController.stream,
+          hasActiveSession: () async => true,
+          actionExecutor: PushActionExecutor(
+            api: fakeApi,
+            localNotifications: localNotifications,
+            hasSession: () async => true,
+          ),
+        );
+        addTearDown(navService.dispose);
+
+        final opened = <RemoteMessage>[];
+        final outcomes = <PushActionOutcome>[];
+        final subOpened = navService.onMessageOpenedApp.listen(opened.add);
+        final subOutcome = navService.onActionOutcome.listen(outcomes.add);
+        addTearDown(subOpened.cancel);
+        addTearDown(subOutcome.cancel);
+
+        await navService.ensureTapListenersInitialized();
+        localNotifications.onTap!(
+          NotificationResponse(
+            id: 77,
+            actionId: PushActionIds.orderView,
+            notificationResponseType:
+                NotificationResponseType.selectedNotificationAction,
+            payload: jsonEncode({
+              'category': 'OTLOB_ORDER',
+              'orderId': 'ord-99',
+              'orderNumber': 'OTL-99',
+              'status': 'PREPARING',
+            }),
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(outcomes, isEmpty);
+        expect(opened, hasLength(1));
+        expect(opened.single.data['orderId'], 'ord-99');
+      },
+    );
 
     test(
       'inline NotificationResponse action emits PushActionOutcome without opening tap stream',
@@ -1054,6 +1299,20 @@ void main() {
       expect(ticketParsed.ticketId, 'tick-5');
       expect(ticketParsed.ticketNumber, 'TCK-5');
       expect(ticketParsed.notificationTag(), 'ticket_tick-5');
+
+      final chatMediaParsed = ParsedNotificationPayload.fromMap({
+        'category': 'OTLOB_CHAT',
+        'conversationId': 'conv-5',
+        'senderTitle': 'Burger House',
+        'senderTitleAr': 'برجر هاوس',
+        'messageType': 'IMAGE',
+        'media_url': 'https://cdn.example.com/pic.jpg',
+        'sent_at': '2026-12-09T01:30:00Z',
+      });
+      expect(chatMediaParsed.isImageMessage, isTrue);
+      expect(chatMediaParsed.mediaUrl, 'https://cdn.example.com/pic.jpg');
+      expect(chatMediaParsed.localizedSenderName(isArabic: true), 'برجر هاوس');
+      expect(chatMediaParsed.localizedSenderName(isArabic: false), 'Burger House');
     });
   });
 

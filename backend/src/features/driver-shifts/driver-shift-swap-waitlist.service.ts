@@ -17,7 +17,7 @@ import {
   isDriverEligibleForShiftBooking,
   SHIFT_WARNING_WINDOW_MS,
 } from 'src/common/drivers/driver-shift.helper';
-import { ShiftSpotAvailableEvent } from 'src/common/events';
+import { ShiftSpotAvailableEvent, ShiftSwapAcceptedEvent } from 'src/common/events';
 import { EVENTS } from 'src/common/events/event-names';
 import type { JwtAccessPayload } from 'src/common/interfaces/jwt-payload.interface';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
@@ -141,14 +141,27 @@ export class DriverShiftSwapWaitlistService {
     assertDriverEligibleForShiftBooking(me);
     const driverId = me.id;
 
-    return this.prisma.$transaction(async (tx) => {
+    const {
+      updatedShift,
+      offeringDriverUserId,
+      shiftId,
+      zoneName,
+      zoneNameAr,
+    } = await this.prisma.$transaction(async (tx) => {
       if (typeof tx.$executeRaw === 'function') {
         await tx.$executeRaw`SELECT id FROM drivers WHERE id = ${driverId} FOR UPDATE`;
       }
 
       const swap = await tx.shiftSwapRequest.findUnique({
         where: { id: swapId },
-        include: { driverShift: { include: { driver: true } } },
+        include: {
+          driverShift: {
+            include: {
+              driver: true,
+              zone: { select: { name: true, nameAr: true } },
+            },
+          },
+        },
       });
 
       if (
@@ -203,11 +216,41 @@ export class DriverShiftSwapWaitlistService {
         });
       }
 
-      return tx.driverShift.update({
+      const shiftUpdate = await tx.driverShift.update({
         where: { id: swap.driverShiftId },
         data: { driverId },
       });
+
+      const shiftZone = (
+        swap.driverShift as {
+          zone?: { name?: string | null; nameAr?: string | null } | null;
+        }
+      ).zone;
+
+      return {
+        updatedShift: shiftUpdate,
+        offeringDriverUserId: swap.driverShift.driver?.userId ?? null,
+        shiftId: swap.driverShiftId,
+        zoneName: shiftZone?.name ?? null,
+        zoneNameAr: shiftZone?.nameAr ?? null,
+      };
     });
+
+    if (offeringDriverUserId) {
+      this.eventEmitter?.emit?.(
+        EVENTS.SHIFT_SWAP_ACCEPTED,
+        new ShiftSwapAcceptedEvent(
+          offeringDriverUserId,
+          shiftId,
+          (me as { name?: string | null }).name ?? null,
+          zoneName,
+          zoneNameAr,
+          updatedShift?.startTime ?? null,
+        ),
+      );
+    }
+
+    return updatedShift;
   }
 
   async joinWaitlist(userId: string, poolId: string) {

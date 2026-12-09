@@ -11,6 +11,8 @@ import {
 import { EVENTS } from '../events/event-names';
 import {
   DriverManagerPayoutCompletedEvent,
+  DriverWalletAdjustedEvent,
+  VendorWalletAdjustedEvent,
   WalletTopUpReviewedEvent,
   WalletTopUpSubmittedEvent,
 } from '../events/wallet.events';
@@ -327,6 +329,252 @@ export class WalletListener {
 
     this.logger.log(
       `Enqueued driver manager payout notification for user ${event.managerUserId} (tx ${event.transactionId})`,
+    );
+  }
+
+  private buildManualAdjustmentCopy(params: {
+    target: 'driver' | 'vendor';
+    transactionType: string;
+    amount: number;
+    newBalance: number;
+    note?: string | null;
+    storeName?: string | null;
+    storeNameAr?: string | null;
+  }) {
+    const type = (params.transactionType || 'ADJUSTMENT').trim().toUpperCase();
+    const absAmount = Math.abs(params.amount);
+    const isDebit = params.amount < 0;
+    const trimmedNote = (params.note ?? '').trim();
+    const noteEn = trimmedNote ? ` Note: ${trimmedNote}` : '';
+    const noteAr = trimmedNote ? ` ملاحظة: ${trimmedNote}` : '';
+    const storeNameEn = (params.storeName ?? '').trim();
+    const storeNameAr = (params.storeNameAr ?? storeNameEn).trim();
+    const storeEn = storeNameEn ? ` (${storeNameEn})` : '';
+    const storeAr = storeNameAr ? ` (${storeNameAr})` : '';
+
+    if (params.target === 'driver') {
+      if (type === 'PENALTY') {
+        return {
+          title: 'Wallet Penalty Applied',
+          titleAr: 'تم خصم غرامة من المحفظة',
+          body: `${absAmount} EGP has been deducted from your wallet. Current balance: ${params.newBalance} EGP.${noteEn}`,
+          bodyAr: `تم خصم ${absAmount} ج.م من محفظتك. الرصيد الحالي: ${params.newBalance} ج.م.${noteAr}`,
+        };
+      }
+      if (type === 'PAYOUT') {
+        return isDebit
+          ? {
+              title: 'Wallet Payout Transferred',
+              titleAr: 'تم تحويل مستحقات محفظتك',
+              body: `A payout of ${absAmount} EGP has been transferred from your wallet. Current balance: ${params.newBalance} EGP.${noteEn}`,
+              bodyAr: `تم تحويل مبلغ ${absAmount} ج.م من محفظتك. الرصيد الحالي: ${params.newBalance} ج.م.${noteAr}`,
+            }
+          : {
+              title: 'Wallet Payout Credited',
+              titleAr: 'تم إضافة مستحقات لمحفظتك',
+              body: `A payout of ${absAmount} EGP has been credited to your wallet. Current balance: ${params.newBalance} EGP.${noteEn}`,
+              bodyAr: `تم إضافة مبلغ ${absAmount} ج.م إلى محفظتك. الرصيد الحالي: ${params.newBalance} ج.م.${noteAr}`,
+            };
+      }
+      if (type === 'BONUS') {
+        return {
+          title: 'Bonus Credited!',
+          titleAr: 'تم إضافة مكافأة!',
+          body: `You received a ${absAmount} EGP bonus in your wallet. Current balance: ${params.newBalance} EGP.${noteEn}`,
+          bodyAr: `حصلت على مكافأة بقيمة ${absAmount} ج.م في محفظتك. الرصيد الحالي: ${params.newBalance} ج.م.${noteAr}`,
+        };
+      }
+      return isDebit
+        ? {
+            title: 'Wallet Deduction',
+            titleAr: 'خصم من المحفظة',
+            body: `${absAmount} EGP has been deducted from your wallet. Current balance: ${params.newBalance} EGP.${noteEn}`,
+            bodyAr: `تم خصم ${absAmount} ج.م من محفظتك. الرصيد الحالي: ${params.newBalance} ج.م.${noteAr}`,
+          }
+        : {
+            title: 'Wallet Credited',
+            titleAr: 'تم شحن المحفظة',
+            body: `${absAmount} EGP has been added to your wallet. Current balance: ${params.newBalance} EGP.${noteEn}`,
+            bodyAr: `تم إضافة ${absAmount} ج.م إلى محفظتك. الرصيد الحالي: ${params.newBalance} ج.م.${noteAr}`,
+          };
+    }
+
+    if (type === 'PAYOUT') {
+      return isDebit
+        ? {
+            title: 'Store Wallet Payout Transferred',
+            titleAr: 'تم تحويل مستحقات المتجر',
+            body: `A payout of ${absAmount} EGP has been transferred${storeEn}. Current balance: ${params.newBalance} EGP.${noteEn}`,
+            bodyAr: `تم تحويل مبلغ ${absAmount} ج.م من محفظة المتجر${storeAr}. الرصيد الحالي: ${params.newBalance} ج.م.${noteAr}`,
+          }
+        : {
+            title: 'Store Wallet Payout Credited',
+            titleAr: 'تم إضافة مستحقات لمتجرك',
+            body: `A payout of ${absAmount} EGP has been credited${storeEn}. Current balance: ${params.newBalance} EGP.${noteEn}`,
+            bodyAr: `تم إضافة مبلغ ${absAmount} ج.م إلى محفظة المتجر${storeAr}. الرصيد الحالي: ${params.newBalance} ج.م.${noteAr}`,
+          };
+    }
+    if (type === 'REFUND') {
+      return isDebit
+        ? {
+            title: 'Store Refund Deduction',
+            titleAr: 'خصم استرداد من محفظة المتجر',
+            body: `A refund adjustment of ${absAmount} EGP has been deducted${storeEn}. Current balance: ${params.newBalance} EGP.${noteEn}`,
+            bodyAr: `تم خصم تسوية استرداد بقيمة ${absAmount} ج.م من محفظة المتجر${storeAr}. الرصيد الحالي: ${params.newBalance} ج.م.${noteAr}`,
+          }
+        : {
+            title: 'Store Refund Credited',
+            titleAr: 'تم إضافة استرداد لمحفظة المتجر',
+            body: `A refund of ${absAmount} EGP has been credited${storeEn}. Current balance: ${params.newBalance} EGP.${noteEn}`,
+            bodyAr: `تم إضافة استرداد بقيمة ${absAmount} ج.م إلى محفظة المتجر${storeAr}. الرصيد الحالي: ${params.newBalance} ج.م.${noteAr}`,
+          };
+    }
+    return isDebit
+      ? {
+          title: 'Store Wallet Deduction',
+          titleAr: 'خصم من محفظة المتجر',
+          body: `${absAmount} EGP has been deducted from the store wallet${storeEn}. Current balance: ${params.newBalance} EGP.${noteEn}`,
+          bodyAr: `تم خصم ${absAmount} ج.م من محفظة المتجر${storeAr}. الرصيد الحالي: ${params.newBalance} ج.م.${noteAr}`,
+        }
+      : {
+          title: 'Store Wallet Credited',
+          titleAr: 'تم شحن محفظة المتجر',
+          body: `${absAmount} EGP has been added to the store wallet${storeEn}. Current balance: ${params.newBalance} EGP.${noteEn}`,
+          bodyAr: `تم إضافة ${absAmount} ج.م إلى محفظة المتجر${storeAr}. الرصيد الحالي: ${params.newBalance} ج.م.${noteAr}`,
+        };
+  }
+
+  @OnEvent(EVENTS.DRIVER_WALLET_ADJUSTED, { async: true })
+  async handleDriverWalletAdjusted(event: DriverWalletAdjustedEvent) {
+    if (!event.driverUserId) {
+      this.logger.warn(
+        `Missing driverUserId for tx ${event.transactionId}; skipping notification`,
+      );
+      return;
+    }
+
+    const normalizedType = (event.transactionType || 'ADJUSTMENT')
+      .trim()
+      .toUpperCase();
+    const trimmedNote = (event.note ?? '').trim();
+    const copy = this.buildManualAdjustmentCopy({
+      target: 'driver',
+      transactionType: normalizedType,
+      amount: event.amount,
+      newBalance: event.newBalance,
+      note: trimmedNote,
+    });
+
+    const dedupeKey = `driver_wallet_adjusted:${event.transactionId}:${event.driverUserId}`;
+    const jobId = `driver_wallet_adjusted_${event.transactionId}_${event.driverUserId}`;
+
+    await this.enqueueNotification(
+      {
+        userId: event.driverUserId,
+        ...copy,
+        type: NotificationType.PAYMENT,
+        dedupeKey,
+        collapseKey: `driver_wallet_${event.transactionId}`,
+        tag: `driver_wallet_${event.transactionId}`,
+        data: {
+          kind: 'driver_wallet',
+          route: '/wallet',
+          transactionId: event.transactionId,
+          transactionType: normalizedType,
+          amount: String(event.amount),
+          newBalance: String(event.newBalance),
+          ...(trimmedNote ? { note: trimmedNote } : {}),
+        },
+      },
+      jobId,
+      `driver wallet adjustment notification for tx ${event.transactionId}`,
+      true,
+    );
+  }
+
+  @OnEvent(EVENTS.VENDOR_WALLET_ADJUSTED, { async: true })
+  async handleVendorWalletAdjusted(event: VendorWalletAdjustedEvent) {
+    if (!this.prisma?.vendorMember?.findMany) {
+      this.logger.warn(
+        `Prisma vendorMember unavailable when notifying for vendor wallet tx ${event.transactionId}`,
+      );
+      return;
+    }
+
+    const members = await this.prisma.vendorMember.findMany({
+      where: {
+        vendorId: event.vendorId,
+        user: {
+          isBanned: false,
+          deletedAt: null,
+        },
+      },
+      select: {
+        userId: true,
+        vendor: {
+          select: {
+            storeName: true,
+            storeNameAr: true,
+          },
+        },
+      },
+    });
+
+    const recipientIds = Array.from(
+      new Set(members.map((m) => m.userId).filter(Boolean)),
+    );
+    if (recipientIds.length === 0) {
+      this.logger.debug(
+        `No active vendor member recipients found for vendor ${event.vendorId} tx ${event.transactionId}`,
+      );
+      return;
+    }
+
+    const firstVendor = (
+      members[0] as {
+        vendor?: { storeName?: string | null; storeNameAr?: string | null } | null;
+      }
+    )?.vendor;
+    const normalizedType = (event.transactionType || 'ADJUSTMENT')
+      .trim()
+      .toUpperCase();
+    const trimmedNote = (event.note ?? '').trim();
+    const copy = this.buildManualAdjustmentCopy({
+      target: 'vendor',
+      transactionType: normalizedType,
+      amount: event.amount,
+      newBalance: event.newBalance,
+      note: trimmedNote,
+      storeName: firstVendor?.storeName ?? null,
+      storeNameAr: firstVendor?.storeNameAr ?? null,
+    });
+
+    await Promise.all(
+      recipientIds.map((userId) =>
+        this.enqueueNotification(
+          {
+            userId,
+            ...copy,
+            type: NotificationType.PAYMENT,
+            dedupeKey: `vendor_wallet_adjusted:${event.transactionId}:${userId}`,
+            collapseKey: `vendor_wallet_${event.transactionId}`,
+            tag: `vendor_wallet_${event.transactionId}`,
+            data: {
+              kind: 'vendor_wallet',
+              route: 'vendor_wallet',
+              transactionId: event.transactionId,
+              vendorId: event.vendorId,
+              transactionType: normalizedType,
+              amount: String(event.amount),
+              newBalance: String(event.newBalance),
+              ...(trimmedNote ? { note: trimmedNote } : {}),
+            },
+          },
+          `vendor_wallet_adjusted_${event.transactionId}_${userId}`,
+          `vendor wallet adjustment notification for tx ${event.transactionId}`,
+          true,
+        ),
+      ),
     );
   }
 }

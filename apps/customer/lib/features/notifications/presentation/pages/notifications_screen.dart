@@ -1,6 +1,12 @@
+import 'dart:async' show unawaited;
+
 import 'package:api/api.dart';
 import 'package:core/core.dart'
-    show BilingualHelper, OrderTypeHelper, ParsedNotificationPayload;
+    show
+        BilingualHelper,
+        OrderTypeHelper,
+        ParsedNotificationPayload,
+        pushNotificationServiceProvider;
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -299,11 +305,16 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     if (!item.isRead) {
       _handleMarkOneRead(item.id);
     }
+    try {
+      unawaited(
+        ref.read(pushNotificationServiceProvider).cancelChatNotification(convoId),
+      );
+    } catch (_) {}
     final chatType = _resolveChatType(parsed);
     final localizedTitle = BilingualHelper.getTitle(
       context,
-      title: parsed.senderName ?? item.title,
-      titleAr: item.titleAr,
+      title: parsed.senderTitle ?? parsed.senderName ?? item.title,
+      titleAr: parsed.senderTitleAr ?? item.titleAr,
     );
     context.push(
       '/chat/$chatType/$convoId',
@@ -324,8 +335,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
     final title = BilingualHelper.getTitle(
       context,
-      title: parsed.senderName ?? item.title,
-      titleAr: item.titleAr,
+      title: parsed.senderTitle ?? parsed.senderName ?? item.title,
+      titleAr: parsed.senderTitleAr ?? item.titleAr,
     );
     final preview = BilingualHelper.getBody(
       context,
@@ -389,6 +400,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   .markAsRead(item.id);
             } catch (_) {}
           }
+          try {
+            unawaited(
+              ref
+                  .read(pushNotificationServiceProvider)
+                  .cancelChatNotification(convoId),
+            );
+          } catch (_) {}
           ref.invalidate(
             sharedChatProvider(
               SharedChatArgs(id: convoId, type: _resolveChatType(parsed)),
@@ -417,6 +435,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     if (!item.isRead) {
       _handleMarkOneRead(item.id);
     }
+    try {
+      unawaited(
+        ref
+            .read(pushNotificationServiceProvider)
+            .cancelOrderNotification(orderId),
+      );
+    } catch (_) {}
 
     final ordersState = ref.read(ordersProvider);
     Map<String, dynamic>? matchedOrder;

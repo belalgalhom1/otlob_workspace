@@ -19,6 +19,7 @@ import 'package:core/core.dart'
         lerpBearingDegrees,
         orderRevisionOf,
         orderRevisionTrackerProvider,
+        pushNotificationServiceProvider,
         trimRouteToDriverPosition;
 import '../../../../core/utils/image_utils.dart';
 import 'package:go_router/go_router.dart';
@@ -430,6 +431,13 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
   @override
   void initState() {
     super.initState();
+    try {
+      unawaited(
+        ref
+            .read(pushNotificationServiceProvider)
+            .cancelOrderNotification(widget.orderId),
+      );
+    } catch (_) {}
     unawaited(CustomerPaymentPreferenceStore.ensureLoaded().then((_) {
       if (mounted) setState(() {});
     }));

@@ -17,6 +17,7 @@ export class ChatMessageSentEvent {
     public readonly senderTitleAr?: string | null,
     public readonly orderId?: string | null,
     public readonly senderAvatar?: string | null,
+    public readonly orderNumber?: string | null,
   ) {}
 }
 

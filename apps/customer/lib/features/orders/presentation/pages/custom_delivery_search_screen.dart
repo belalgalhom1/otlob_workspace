@@ -1,7 +1,12 @@
+import 'dart:async' show unawaited;
 import 'dart:ui' show lerpDouble;
 
 import 'package:core/core.dart'
-    show ApiErrorMapper, OrderTypeHelper, VehicleTypeHelper;
+    show
+        ApiErrorMapper,
+        OrderTypeHelper,
+        VehicleTypeHelper,
+        pushNotificationServiceProvider;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -91,6 +96,13 @@ class _CustomDeliverySearchScreenState
   @override
   void initState() {
     super.initState();
+    try {
+      unawaited(
+        ref
+            .read(pushNotificationServiceProvider)
+            .cancelOrderNotification(widget.orderId),
+      );
+    } catch (_) {}
     _cameraAnimController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 520),

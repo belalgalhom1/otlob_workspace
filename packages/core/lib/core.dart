@@ -3,6 +3,7 @@ library;
 export 'src/network/dio_client.dart';
 export 'src/network/auth_interceptor.dart';
 export 'src/network/notification_payload.dart';
+export 'src/network/notification_style_helper.dart';
 export 'src/network/push_action_executor.dart';
 export 'src/network/push_notification_service.dart';
 export 'src/network/connectivity_service.dart';

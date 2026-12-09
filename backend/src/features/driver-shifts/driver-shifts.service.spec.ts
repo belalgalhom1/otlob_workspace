@@ -15,6 +15,7 @@ import { DriverErrors } from 'src/common/constants/response.constants';
 import {
   DriverStatusChangedEvent,
   ShiftDisabledEvent,
+  ShiftSwapAcceptedEvent,
 } from 'src/common/events';
 import { EVENTS } from 'src/common/events/event-names';
 import type { JwtAccessPayload } from 'src/common/interfaces/jwt-payload.interface';
@@ -23,6 +24,7 @@ import type { PlatformSettingsService } from '../platform-settings/platform-sett
 import type { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { EVENT_JOBS } from 'src/infrastructure/queue/queues.constants';
 import { DriverShiftsService } from './driver-shifts.service';
+import { DriverShiftSwapWaitlistService } from './driver-shift-swap-waitlist.service';
 
 interface MockNotifyJobPayload {
   dto: {
@@ -491,6 +493,112 @@ describe('ShiftListener.handleShiftDisabled', () => {
     expect(payload.dto.data).toEqual({
       shiftId: 's1',
       type: 'SHIFT_REMOVED',
+    });
+  });
+});
+
+describe('DriverShiftSwapWaitlistService.acceptSwap & ShiftListener.handleShiftSwapAccepted', () => {
+  it('emits SHIFT_SWAP_ACCEPTED and enqueues localized SYSTEM shift notification to the offering driver', async () => {
+    const emit = jest.fn();
+    const tx = {
+      $executeRaw: jest.fn().mockResolvedValue(1),
+      shiftSwapRequest: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'swap-1',
+          offeredByDriverId: 'drv-offer',
+          driverShiftId: 'sh-1',
+          status: SwapRequestStatus.PENDING,
+          driverShift: {
+            id: 'sh-1',
+            shiftPoolId: 'pool-1',
+            status: DriverShiftStatus.SCHEDULED,
+            startTime: new Date(Date.now() + 2 * 60 * 60 * 1000),
+            endTime: new Date(Date.now() + 6 * 60 * 60 * 1000),
+            driver: {
+              id: 'drv-offer',
+              userId: 'u-offer',
+              vehicleType: 'MOTORCYCLE',
+            },
+            zone: {
+              name: 'Nasr City',
+              nameAr: 'مدينة نصر',
+            },
+          },
+        }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      driverShift: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        update: jest.fn().mockResolvedValue({
+          id: 'sh-1',
+          driverId: 'drv-accept',
+          startTime: new Date('2026-12-10T10:00:00.000Z'),
+        }),
+      },
+      shiftPoolWaitlist: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+    };
+    const prisma = {
+      driver: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'drv-accept',
+          userId: 'u-accept',
+          name: 'Karim',
+          vehicleType: 'MOTORCYCLE',
+          isApproved: true,
+          status: DriverStatus.OFFLINE,
+        }),
+      },
+      $transaction: jest.fn(async (fn: (client: typeof tx) => unknown) =>
+        fn(tx),
+      ),
+    };
+
+    const waitlistService = new DriverShiftSwapWaitlistService(
+      prisma as unknown as PrismaService,
+      {
+        getSettings: jest
+          .fn()
+          .mockResolvedValue({ driverShiftsEnabled: true }),
+      } as unknown as PlatformSettingsService,
+      { emit } as unknown as EventEmitter2,
+    );
+
+    const updatedShift = await waitlistService.acceptSwap('u-accept', 'swap-1');
+    expect(updatedShift.driverId).toBe('drv-accept');
+    expect(emit).toHaveBeenCalledWith(
+      EVENTS.SHIFT_SWAP_ACCEPTED,
+      expect.objectContaining({
+        offeringDriverUserId: 'u-offer',
+        shiftId: 'sh-1',
+        acceptedByDriverName: 'Karim',
+        zoneName: 'Nasr City',
+        zoneNameAr: 'مدينة نصر',
+      }),
+    );
+
+    const event = emit.mock.calls[0][1] as ShiftSwapAcceptedEvent;
+    const addMock = jest
+      .fn<Promise<unknown>, [string, MockNotifyJobPayload]>()
+      .mockResolvedValue({});
+    const listener = new ShiftListener({
+      add: addMock,
+    } as unknown as Queue);
+
+    await listener.handleShiftSwapAccepted(event);
+    expect(addMock).toHaveBeenCalledTimes(1);
+    const [jobName, payload] = addMock.mock.calls[0];
+    expect(jobName).toBe(EVENT_JOBS.NOTIFY);
+    expect(payload.dto.userId).toBe('u-offer');
+    expect(payload.dto.title).toBe('Shift Swap Accepted');
+    expect(payload.dto.body).toContain('Karim accepted your shift swap');
+    expect(payload.dto.body).toContain('Nasr City');
+    expect(payload.dto.bodyAr).toContain('مدينة نصر');
+    expect(payload.dto.data).toEqual({
+      shiftId: 'sh-1',
+      type: 'SHIFT_SWAP_ACCEPTED',
+      route: '/shifts',
     });
   });
 });

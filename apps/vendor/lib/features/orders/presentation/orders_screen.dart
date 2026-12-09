@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -56,6 +58,13 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
     if (targetId != null && targetId.isNotEmpty) {
       _expandedOrders[targetId] = true;
       _fetchPinnedOrder(targetId);
+      try {
+        unawaited(
+          ref
+              .read(pushNotificationServiceProvider)
+              .cancelOrderNotification(targetId),
+        );
+      } catch (_) {}
     }
     _checkPermissions();
     // Real-time updates (order.new / order.status / order.cancelled),
@@ -74,6 +83,13 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
         _expandedOrders[nextId] = true;
       });
       _fetchPinnedOrder(nextId);
+      try {
+        unawaited(
+          ref
+              .read(pushNotificationServiceProvider)
+              .cancelOrderNotification(nextId),
+        );
+      } catch (_) {}
     }
   }
 

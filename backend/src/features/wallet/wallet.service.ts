@@ -28,6 +28,8 @@ import { StorageService } from '../../infrastructure/storage/storage.service';
 import { CommonSuccess } from 'src/common/constants/response.constants';
 import {
   DriverStatusChangedEvent,
+  DriverWalletAdjustedEvent,
+  VendorWalletAdjustedEvent,
   WalletTopUpReviewedEvent,
   WalletTopUpSubmittedEvent,
 } from 'src/common/events';
@@ -525,7 +527,7 @@ export class WalletService {
       }
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const txResult = await this.prisma.$transaction(async (tx) => {
       // Explicit row lock first to serialize concurrent manual adjustments and retries.
       const lockedRows: any = await tx.$queryRaw`
         SELECT "walletBalance" FROM "vendors" WHERE "id" = ${vendorId} FOR UPDATE
@@ -564,19 +566,42 @@ export class WalletService {
         throw new BadRequestException(WalletErrors.NEGATIVE_BALANCE_EXCEEDED);
       }
 
+      const trimmedNote = (dto.note ?? dto.description)?.trim() || null;
+
       return tx.vendorWalletTransaction.create({
         data: {
           vendorId,
           type: type as VendorTransactionType,
           amount: dto.amount,
           balanceAfter: updatedVendor.walletBalance,
-          description: dto.description || 'Manual Admin Transaction',
+          description: trimmedNote || 'Manual Admin Transaction',
           orderId,
           referenceId,
           idempotencyKey: effectiveIdempotencyKey,
         },
       });
     });
+
+    if (
+      txResult &&
+      typeof txResult === 'object' &&
+      'vendorId' in txResult &&
+      'id' in txResult
+    ) {
+      this.eventEmitter?.emit?.(
+        EVENTS.VENDOR_WALLET_ADJUSTED,
+        new VendorWalletAdjustedEvent(
+          vendorId,
+          txResult.id,
+          type,
+          dto.amount,
+          Number(txResult.balanceAfter ?? 0),
+          (dto.note ?? dto.description)?.trim() || null,
+        ),
+      );
+    }
+
+    return txResult;
   }
 
   async processDriverTransaction(
@@ -813,7 +838,7 @@ export class WalletService {
           idempotencyKey: effectiveIdempotencyKey,
         },
       });
-      return { createdTx };
+      return { createdTx, driverUserId, newBalance };
     });
 
     if ('earlyReturn' in txRecord && txRecord.earlyReturn) {
@@ -822,6 +847,21 @@ export class WalletService {
 
     if (statusChangeEvent) {
       this.eventEmitter?.emit?.(EVENTS.DRIVER_STATUS_CHANGED, statusChangeEvent);
+    }
+
+    if (txRecord.driverUserId) {
+      this.eventEmitter?.emit?.(
+        EVENTS.DRIVER_WALLET_ADJUSTED,
+        new DriverWalletAdjustedEvent(
+          driverId,
+          txRecord.driverUserId,
+          txRecord.createdTx.id,
+          type,
+          dto.amount,
+          txRecord.newBalance,
+          txRecord.createdTx.note ?? null,
+        ),
+      );
     }
 
     return txRecord.createdTx;

@@ -84,6 +84,17 @@ export class ShiftSwapCancelledEvent {
   ) {}
 }
 
+export class ShiftSwapAcceptedEvent {
+  constructor(
+    public readonly offeringDriverUserId: string,
+    public readonly shiftId: string,
+    public readonly acceptedByDriverName?: string | null,
+    public readonly zoneName?: string | null,
+    public readonly zoneNameAr?: string | null,
+    public readonly startTime?: Date | string | null,
+  ) {}
+}
+
 export class ShiftDisabledEvent {
   constructor(
     public readonly driverUserId: string,

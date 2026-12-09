@@ -396,6 +396,17 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen>
       } catch (_) {}
     });
     _initLocationTracking();
+    final initialOrder = ref.read(orderExecutionProvider).value;
+    final initialOrderId = initialOrder is Map ? initialOrder['id']?.toString() : null;
+    if (initialOrderId != null && initialOrderId.isNotEmpty) {
+      try {
+        unawaited(
+          ref
+              .read(pushNotificationServiceProvider)
+              .cancelOrderNotification(initialOrderId),
+        );
+      } catch (_) {}
+    }
     // Use listenManual in initState so Riverpod's debugDoingBuild assertion
     // passes and subscription cleanup is explicit in dispose().
     _orderExecSub = ref.listenManual<AsyncValue<dynamic>>(
@@ -403,6 +414,15 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen>
       (previous, state) {
         final prevId = previous?.value is Map ? previous!.value['id']?.toString() : null;
         final nextId = state.value is Map ? state.value['id']?.toString() : null;
+        if (nextId != null && nextId.isNotEmpty && nextId != prevId) {
+          try {
+            unawaited(
+              ref
+                  .read(pushNotificationServiceProvider)
+                  .cancelOrderNotification(nextId),
+            );
+          } catch (_) {}
+        }
         if (prevId != null && nextId != null && prevId != nextId && mounted) {
           _routeCancelToken?.cancel('order_switched');
           setState(() {

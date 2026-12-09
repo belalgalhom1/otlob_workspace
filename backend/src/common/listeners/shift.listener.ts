@@ -9,6 +9,7 @@ import {
   ShiftMissedEvent,
   ShiftReminderEvent,
   ShiftSpotAvailableEvent,
+  ShiftSwapAcceptedEvent,
   ShiftSwapCancelledEvent,
 } from '../events';
 import { EVENTS } from '../events/event-names';
@@ -175,6 +176,41 @@ export class ShiftListener {
       collapseKey: `shift_waitlist_${event.shiftPoolId}`,
       tag: `shift_waitlist_${event.shiftPoolId}`,
       data: { shiftPoolId: event.shiftPoolId, type: 'WAITLIST_PROMOTED' },
+    });
+  }
+
+  @OnEvent(EVENTS.SHIFT_SWAP_ACCEPTED, { async: true })
+  async handleShiftSwapAccepted(event: ShiftSwapAcceptedEvent) {
+    if (!event.offeringDriverUserId) return;
+
+    const acceptedBy = event.acceptedByDriverName?.trim();
+    const zoneEn = event.zoneName?.trim();
+    const zoneAr = (event.zoneNameAr ?? event.zoneName)?.trim();
+    const zoneSuffixEn = zoneEn ? ` (${zoneEn})` : '';
+    const zoneSuffixAr = zoneAr ? ` (${zoneAr})` : '';
+
+    const body = acceptedBy
+      ? `${acceptedBy} accepted your shift swap${zoneSuffixEn}. Your schedule has been updated.`
+      : `Another driver accepted your shift swap${zoneSuffixEn}. Your schedule has been updated.`;
+    const bodyAr = acceptedBy
+      ? `وافق السائق ${acceptedBy} على تبديل ورديتك${zoneSuffixAr}. تم تحديث جدولك.`
+      : `وافق سائق آخر على تبديل ورديتك${zoneSuffixAr}. تم تحديث جدولك.`;
+
+    await this.enqueueNotification({
+      userId: event.offeringDriverUserId,
+      title: 'Shift Swap Accepted',
+      titleAr: 'تم قبول تبديل الوردية',
+      body,
+      bodyAr,
+      type: NotificationType.SYSTEM,
+      dedupeKey: `shift_swap_accepted:${event.shiftId}:${event.offeringDriverUserId}`,
+      collapseKey: `shift_${event.shiftId}`,
+      tag: `shift_${event.shiftId}`,
+      data: {
+        shiftId: event.shiftId,
+        type: 'SHIFT_SWAP_ACCEPTED',
+        route: '/shifts',
+      },
     });
   }
 }

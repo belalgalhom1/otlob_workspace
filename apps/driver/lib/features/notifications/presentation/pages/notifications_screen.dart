@@ -344,10 +344,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     if (!item.isRead) {
       unawaited(_markOneRead(item.id));
     }
+    try {
+      unawaited(
+        ref
+            .read(pushNotificationServiceProvider)
+            .cancelChatNotification(parsed.conversationId ?? threadId),
+      );
+    } catch (_) {}
     final localizedTitle = BilingualHelper.getTitle(
       context,
-      title: parsed.senderName ?? item.title,
-      titleAr: item.titleAr,
+      title: parsed.senderTitle ?? parsed.senderName ?? item.title,
+      titleAr: parsed.senderTitleAr ?? item.titleAr,
     );
     context.push(
       '/chat/$threadId',
@@ -369,8 +376,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
     final title = BilingualHelper.getTitle(
       context,
-      title: parsed.senderName ?? item.title,
-      titleAr: item.titleAr,
+      title: parsed.senderTitle ?? parsed.senderName ?? item.title,
+      titleAr: parsed.senderTitleAr ?? item.titleAr,
     );
     final preview = BilingualHelper.getBody(
       context,
@@ -432,6 +439,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   .markAsRead(item.id);
             } catch (_) {}
           }
+          try {
+            unawaited(
+              ref
+                  .read(pushNotificationServiceProvider)
+                  .cancelChatNotification(convoId),
+            );
+          } catch (_) {}
           ref.read(sharedInboxProvider.notifier).refresh();
           ref.invalidate(
             sharedChatProvider(
@@ -523,6 +537,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
 
     if (parsed.orderId != null && parsed.orderId!.isNotEmpty) {
+      try {
+        unawaited(
+          ref
+              .read(pushNotificationServiceProvider)
+              .cancelOrderNotification(parsed.orderId),
+        );
+      } catch (_) {}
       if (ref.read(orderExecutionProvider).value != null) {
         context.push('/order-execution');
       }

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'notification_payload.dart';
+import 'notification_style_helper.dart';
 import 'push_action_executor.dart';
 
 class PushNotificationService {
@@ -26,6 +27,11 @@ class PushNotificationService {
   static const String dispatchAndroidChannelName = 'Delivery & Assist Requests';
   static const String dispatchAndroidChannelDescription =
       'Urgent driver dispatch and assist offers with instant response actions.';
+
+  static const String ordersAndroidChannelId = 'otlob_orders_v1';
+  static const String ordersAndroidChannelName = 'Order Status & Updates';
+  static const String ordersAndroidChannelDescription =
+      'Live order progress, driver updates, and delivery alerts.';
 
   static const String _legacyAndroidChannelId = 'high_importance_channel';
   static const String _pushActionsChannelName = 'com.otlobegy/push_actions';
@@ -63,12 +69,25 @@ class PushNotificationService {
     audioAttributesUsage: AudioAttributesUsage.notification,
   );
 
+  static const AndroidNotificationChannel ordersAndroidChannel =
+      AndroidNotificationChannel(
+    ordersAndroidChannelId,
+    ordersAndroidChannelName,
+    description: ordersAndroidChannelDescription,
+    importance: Importance.max,
+    playSound: true,
+    enableVibration: true,
+    audioAttributesUsage: AudioAttributesUsage.notification,
+  );
+
   final FirebaseMessaging? _messagingOverride;
   final FlutterLocalNotificationsPlugin? _localNotificationsOverride;
   final Stream<RemoteMessage>? _onMessageOverride;
   final Stream<RemoteMessage>? _onMessageOpenedAppOverride;
   final PushActionExecutor _actionExecutor;
   final String? _apiBaseUrl;
+  final NotificationImageFetcher? _imageFetcherOverride;
+  final ActiveMessagingStyleLookup? _activeMessagingStyleLookupOverride;
   FlutterLocalNotificationsPlugin? _localNotificationsLazy;
 
   FirebaseMessaging get _messaging =>
@@ -119,6 +138,8 @@ class PushNotificationService {
     Future<bool> Function()? hasActiveSession,
     PushActionExecutor? actionExecutor,
     String? apiBaseUrl,
+    NotificationImageFetcher? imageFetcher,
+    ActiveMessagingStyleLookup? activeMessagingStyleLookup,
   })  : _usersApi = usersApi,
         _messagingOverride = messaging,
         _localNotificationsOverride = localNotifications,
@@ -126,6 +147,8 @@ class PushNotificationService {
         _onMessageOpenedAppOverride = onMessageOpenedAppStream,
         _hasActiveSession = hasActiveSession,
         _apiBaseUrl = apiBaseUrl,
+        _imageFetcherOverride = imageFetcher,
+        _activeMessagingStyleLookupOverride = activeMessagingStyleLookup,
         _actionExecutor = actionExecutor ??
             PushActionExecutor(
               localNotifications: localNotifications,
@@ -455,10 +478,16 @@ class PushNotificationService {
 
   Future<void> _handleBridgedIosAction(Map<String, dynamic> args) async {
     final actionId = args['actionId']?.toString();
-    if (actionId == null || !PushActionIds.isKnown(actionId)) return;
     final rawPayload = args['payload'] is Map
         ? Map<String, dynamic>.from(args['payload'] as Map)
         : <String, dynamic>{};
+    if (PushActionIds.isNavigationAction(actionId)) {
+      if (rawPayload.isNotEmpty) {
+        _emitOpenedApp(RemoteMessage(data: rawPayload));
+      }
+      return;
+    }
+    if (actionId == null || !PushActionIds.isKnown(actionId)) return;
     final input = args['input']?.toString();
     final outcome = await _actionExecutor.execute(
       actionId: actionId,
@@ -712,6 +741,22 @@ class PushNotificationService {
     } catch (_) {}
   }
 
+  /// Clears any stacked chat OS notification for [conversationId] once the user
+  /// opens or reads that conversation inside the app.
+  Future<void> cancelChatNotification(String? conversationId) async {
+    final clean = conversationId?.trim();
+    if (clean == null || clean.isEmpty) return;
+    await cancelNotificationByTag('chat_$clean');
+  }
+
+  /// Clears any active order OS notification for [orderId] once the user
+  /// opens the corresponding order tracking or details screen inside the app.
+  Future<void> cancelOrderNotification(String? orderId) async {
+    final clean = orderId?.trim();
+    if (clean == null || clean.isEmpty) return;
+    await cancelNotificationByTag('order_$clean');
+  }
+
   void showLocalNotification({
     required String title,
     required String body,
@@ -719,7 +764,12 @@ class PushNotificationService {
     Map<String, dynamic>? data,
   }) {
     final parsed = ParsedNotificationPayload.fromMap(data ?? const {});
-    final details = buildNotificationDetails(parsed, localeCode: _localeCode);
+    final details = buildNotificationDetails(
+      parsed,
+      localeCode: _localeCode,
+      title: title,
+      body: body,
+    );
 
     _localNotifications.show(
       id: id ?? parsed.localNotificationId(),
@@ -786,11 +836,85 @@ class PushNotificationService {
     if (copy.title.isEmpty && copy.body.isEmpty) return;
 
     final parsed = ParsedNotificationPayload.fromMap(message.data);
-    showLocalNotification(
-      title: copy.title,
-      body: copy.body,
-      id: parsed.localNotificationId(message.messageId),
-      data: message.data,
+    final notificationId = parsed.localNotificationId(message.messageId);
+    final hasRemoteVisuals = NotificationStyleHelper.resolveImageUrl(
+              parsed.senderAvatar,
+              apiBaseUrl: _apiBaseUrl,
+            ) !=
+            null ||
+        (parsed.isImageMessage &&
+            NotificationStyleHelper.resolveImageUrl(
+                  parsed.mediaUrl,
+                  apiBaseUrl: _apiBaseUrl,
+                ) !=
+                null);
+    final needsAsyncEnrichment = _imageFetcherOverride != null ||
+        _activeMessagingStyleLookupOverride != null ||
+        (!kIsWeb && Platform.isAndroid && (parsed.isChat || hasRemoteVisuals));
+
+    if (!needsAsyncEnrichment) {
+      showLocalNotification(
+        title: copy.title,
+        body: copy.body,
+        id: notificationId,
+        data: message.data,
+      );
+      return;
+    }
+
+    unawaited(
+      showEnrichedLocalNotification(
+        plugin: _localNotifications,
+        parsed: parsed,
+        notificationId: notificationId,
+        title: copy.title,
+        body: copy.body,
+        localeCode: _localeCode,
+        data: message.data,
+        apiBaseUrl: _apiBaseUrl,
+        imageFetcher: _imageFetcherOverride,
+        activeMessagingStyleLookup: _activeMessagingStyleLookupOverride,
+      ),
+    );
+  }
+
+  static Future<void> showEnrichedLocalNotification({
+    required FlutterLocalNotificationsPlugin plugin,
+    required ParsedNotificationPayload parsed,
+    required int notificationId,
+    required String title,
+    required String body,
+    required String localeCode,
+    required Map<String, dynamic> data,
+    String? apiBaseUrl,
+    NotificationImageFetcher? imageFetcher,
+    ActiveMessagingStyleLookup? activeMessagingStyleLookup,
+  }) async {
+    final assets = await NotificationStyleHelper.loadRichAssets(
+      plugin: plugin,
+      parsed: parsed,
+      notificationId: notificationId,
+      apiBaseUrl: apiBaseUrl,
+      imageFetcher: imageFetcher,
+      activeMessagingStyleLookup: activeMessagingStyleLookup,
+    );
+
+    final details = buildNotificationDetails(
+      parsed,
+      localeCode: localeCode,
+      title: title,
+      body: body,
+      avatarBytes: assets.avatarBytes,
+      mediaBytes: assets.mediaBytes,
+      existingMessagingStyle: assets.existingMessagingStyle,
+    );
+
+    await plugin.show(
+      id: notificationId,
+      title: title,
+      body: body,
+      notificationDetails: details,
+      payload: data.isNotEmpty ? jsonEncode(data) : null,
     );
   }
 
@@ -904,12 +1028,27 @@ class PushNotificationService {
           ),
         ],
       ),
+      DarwinNotificationCategory(
+        OtlobNotificationCategory.order.wireValue,
+        actions: [
+          DarwinNotificationAction.plain(
+            PushActionIds.orderView,
+            isAr ? 'عرض الطلب' : 'View Order',
+            options: const {DarwinNotificationActionOption.foreground},
+          ),
+        ],
+      ),
     ];
   }
 
   static NotificationDetails buildNotificationDetails(
     ParsedNotificationPayload parsed, {
     required String localeCode,
+    String? title,
+    String? body,
+    Uint8List? avatarBytes,
+    Uint8List? mediaBytes,
+    MessagingStyleInformation? existingMessagingStyle,
   }) {
     final isAr = localeCode == 'ar';
     String channelId = defaultAndroidChannelId;
@@ -980,9 +1119,37 @@ class PushNotificationService {
           cancelNotification: true,
         ),
       ];
+    } else if (parsed.category == OtlobNotificationCategory.order) {
+      channelId = ordersAndroidChannelId;
+      channelName = ordersAndroidChannelName;
+      channelDescription = ordersAndroidChannelDescription;
+      if (parsed.orderId != null && parsed.orderId!.isNotEmpty) {
+        final actionLabel = parsed.isActiveTrackableOrder
+            ? (isAr ? 'تتبع الطلب' : 'Track Order')
+            : (isAr ? 'عرض الطلب' : 'View Order');
+        actions = [
+          AndroidNotificationAction(
+            PushActionIds.orderView,
+            actionLabel,
+            showsUserInterface: true,
+            cancelNotification: true,
+          ),
+        ];
+      }
     }
 
     final tag = parsed.notificationTag();
+    final subText = NotificationStyleHelper.subTextFor(parsed);
+    final orderProg = NotificationStyleHelper.androidProgressFor(parsed);
+    final styleInformation = NotificationStyleHelper.buildStyleInformation(
+      parsed: parsed,
+      localeCode: localeCode,
+      title: title,
+      body: body,
+      avatarBytes: avatarBytes,
+      mediaBytes: mediaBytes,
+      existingMessagingStyle: existingMessagingStyle,
+    );
     final androidDetails = AndroidNotificationDetails(
       channelId,
       channelName,
@@ -992,6 +1159,14 @@ class PushNotificationService {
       playSound: true,
       enableVibration: true,
       audioAttributesUsage: AudioAttributesUsage.notification,
+      styleInformation: styleInformation,
+      largeIcon:
+          avatarBytes != null ? ByteArrayAndroidBitmap(avatarBytes) : null,
+      showProgress: orderProg != null,
+      maxProgress: orderProg?.maxProgress ?? 0,
+      progress: orderProg?.progress ?? 0,
+      groupKey: NotificationStyleHelper.androidGroupKeyFor(parsed),
+      subText: subText,
       tag: tag,
       timeoutAfter: timeoutAfter,
       actions: actions,
@@ -1003,6 +1178,7 @@ class PushNotificationService {
       presentSound: true,
       presentBanner: true,
       presentList: true,
+      subtitle: subText,
       categoryIdentifier: parsed.category.wireValue,
       threadIdentifier: tag,
     );
@@ -1100,15 +1276,23 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
           firebaseMessagingBackgroundNotificationResponse,
     );
     await _createAndroidNotificationChannels(plugin);
-    await plugin.show(
-      id: parsed.localNotificationId(message.messageId),
+    final needsRelativeBaseUrl =
+        (parsed.senderAvatar != null &&
+            parsed.senderAvatar!.trim().startsWith('/')) ||
+        (parsed.isImageMessage &&
+            parsed.mediaUrl != null &&
+            parsed.mediaUrl!.trim().startsWith('/'));
+    final baseUrl =
+        needsRelativeBaseUrl ? await PushActionExecutor.resolveBaseUrl() : null;
+    await PushNotificationService.showEnrichedLocalNotification(
+      plugin: plugin,
+      parsed: parsed,
+      notificationId: parsed.localNotificationId(message.messageId),
       title: copy.title,
       body: copy.body,
-      notificationDetails: PushNotificationService.buildNotificationDetails(
-        parsed,
-        localeCode: localeCode,
-      ),
-      payload: jsonEncode(message.data),
+      localeCode: localeCode,
+      data: message.data,
+      apiBaseUrl: baseUrl,
     );
   } catch (e) {
     debugPrint('FCM background data-only render warning: $e');
@@ -1131,6 +1315,7 @@ Future<void> _createAndroidNotificationChannels(
     PushNotificationService.defaultAndroidChannel,
     PushNotificationService.chatAndroidChannel,
     PushNotificationService.dispatchAndroidChannel,
+    PushNotificationService.ordersAndroidChannel,
   ]) {
     await androidPlugin
         .createNotificationChannel(channel)

@@ -87,6 +87,7 @@ export class OrderSettledEvent {
     public readonly commissionRate: number,
     public readonly taxRate: number,
     public readonly customerUserId?: string | null,
+    public readonly coinsEarned: number = 0,
   ) {}
 }
 

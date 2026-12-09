@@ -35,6 +35,7 @@ export class ChatListener {
       id: event.messageId,
       conversationId: event.conversationId,
       orderId: event.orderId ?? null,
+      orderNumber: event.orderNumber ?? null,
       senderId: event.senderId,
       senderName: event.senderName,
       senderAvatar: event.senderAvatar ?? null,
@@ -101,7 +102,17 @@ export class ChatListener {
       data: {
         conversationId: event.conversationId,
         orderId: event.orderId ?? null,
+        orderNumber: event.orderNumber ?? null,
         messageId: event.messageId,
+        messageType: event.type ?? null,
+        mediaUrl:
+          event.type === MessageType.IMAGE && event.mediaUrl
+            ? event.mediaUrl
+            : null,
+        sentAt:
+          event.createdAt instanceof Date
+            ? event.createdAt.toISOString()
+            : new Date().toISOString(),
         senderId: event.senderId,
         senderName: event.senderName ?? null,
         senderTitle: event.senderTitle ?? null,
@@ -207,11 +218,14 @@ export class ChatListener {
     );
   }
 
+  private truncatePreview(text: string): string {
+    const maxChars = 220;
+    return text.length > maxChars ? `${text.slice(0, maxChars - 1)}…` : text;
+  }
+
   private buildPreview(event: ChatMessageSentEvent): string {
     if (event.text) {
-      return event.text.length > 80
-        ? event.text.slice(0, 80) + '…'
-        : event.text;
+      return this.truncatePreview(event.text);
     }
 
     switch (event.type as MessageType) {
@@ -236,9 +250,7 @@ export class ChatListener {
 
   private buildPreviewAr(event: ChatMessageSentEvent): string {
     if (event.text) {
-      return event.text.length > 80
-        ? event.text.slice(0, 80) + '…'
-        : event.text;
+      return this.truncatePreview(event.text);
     }
 
     switch (event.type as MessageType) {

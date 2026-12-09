@@ -134,6 +134,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     try {
       _pushService = ref.read(pushNotificationServiceProvider);
       _pushService?.shouldSuppressForeground = _suppressPredicate;
+      unawaited(_pushService?.cancelChatNotification(widget.conversationId));
     } catch (_) {}
     _loadOrderDetails();
     _focusNode.addListener(_onFocusChange);
@@ -146,6 +147,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         oldWidget.type != widget.type ||
         oldWidget.orderId != widget.orderId) {
       _suppressedConversationId = widget.conversationId;
+      try {
+        unawaited(_pushService?.cancelChatNotification(widget.conversationId));
+      } catch (_) {}
       _hasPoppedForClosed = false;
       _replyingTo = null;
       _orderData = null;

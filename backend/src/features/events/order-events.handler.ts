@@ -139,9 +139,11 @@ export class OrderEventsHandler {
         collapseKey: `order_${event.orderId}`,
         tag: `order_${event.orderId}`,
         data: {
+          kind: 'order',
           orderId: event.orderId,
           orderNumber: event.orderNumber,
           orderType: event.orderType,
+          status: OrderStatus.PENDING,
           eventType: 'ORDER_NEW',
           ...(fulfillmentId ? { fulfillmentId } : {}),
         },
@@ -320,12 +322,17 @@ export class OrderEventsHandler {
     }> = [];
 
     if (customerMsg && customerUserId) {
+      const storeLabelEn = resolved.vendorName?.trim();
+      const storeLabelAr =
+        resolved.vendorNameAr?.trim() || resolved.vendorName?.trim();
+      const customerBodyEn = storeLabelEn ? `${refEn} • ${storeLabelEn}` : refEn;
+      const customerBodyAr = storeLabelAr ? `${refAr} • ${storeLabelAr}` : refAr;
       statusNotifications.push({
         userId: customerUserId,
         title: customerMsg.en,
         titleAr: customerMsg.ar,
-        body: refEn,
-        bodyAr: refAr,
+        body: customerBodyEn,
+        bodyAr: customerBodyAr,
         type: NotificationType.ORDER_UPDATE,
         collapseKey: `order_${event.orderId}`,
         tag: `order_${event.orderId}`,
@@ -335,6 +342,8 @@ export class OrderEventsHandler {
           orderNumber: event.orderNumber,
           orderType,
           status: event.newStatus,
+          ...(storeLabelEn ? { vendorName: storeLabelEn } : {}),
+          ...(storeLabelAr ? { vendorNameAr: storeLabelAr } : {}),
         },
       });
     }
@@ -1024,6 +1033,8 @@ export class OrderEventsHandler {
     customerUserId: string | null;
     vendorUserIds: string[];
     driverUserId: string | null;
+    vendorName: string | null;
+    vendorNameAr: string | null;
   }> {
     try {
       const order = await this.prisma.order.findUnique({
@@ -1033,7 +1044,11 @@ export class OrderEventsHandler {
           customerId: true,
           customer: { select: { userId: true } },
           vendorFulfillments: {
-            select: { vendorId: true, vendorBranchId: true },
+            select: {
+              vendorId: true,
+              vendorBranchId: true,
+              vendor: { select: { storeName: true, storeNameAr: true } },
+            },
           },
           deliveryGroups: {
             where: { status: { not: DeliveryGroupStatus.CANCELLED } },
@@ -1051,8 +1066,33 @@ export class OrderEventsHandler {
           customerUserId: null,
           vendorUserIds: [],
           driverUserId: null,
+          vendorName: null,
+          vendorNameAr: null,
         };
       }
+
+      const vendorFulfillments = Array.isArray(order.vendorFulfillments)
+        ? order.vendorFulfillments
+        : [];
+      const distinctVendorNames = new Map<
+        string,
+        { en: string; ar: string | null }
+      >();
+      for (const f of vendorFulfillments) {
+        const en = (
+          f as { vendor?: { storeName?: string; storeNameAr?: string | null } }
+        ).vendor?.storeName?.trim();
+        const ar = (
+          f as { vendor?: { storeName?: string; storeNameAr?: string | null } }
+        ).vendor?.storeNameAr?.trim();
+        if (en) {
+          distinctVendorNames.set(f.vendorId, { en, ar: ar || null });
+        }
+      }
+      const singleVendor =
+        distinctVendorNames.size === 1
+          ? Array.from(distinctVendorNames.values())[0]
+          : undefined;
 
       const customerUserId = order.customer?.userId || order.customerId;
       const driverUserId =
@@ -1061,8 +1101,8 @@ export class OrderEventsHandler {
           .find((uid): uid is string => Boolean(uid)) ?? null;
 
       let vendorUserIds: string[] = [];
-      if (order.vendorFulfillments.length > 0) {
-        const orClauses = order.vendorFulfillments.map((f) => ({
+      if (vendorFulfillments.length > 0) {
+        const orClauses = vendorFulfillments.map((f) => ({
           vendorId: f.vendorId,
           ...(f.vendorBranchId
             ? {
@@ -1086,6 +1126,8 @@ export class OrderEventsHandler {
         customerUserId,
         vendorUserIds,
         driverUserId,
+        vendorName: singleVendor?.en ?? null,
+        vendorNameAr: singleVendor?.ar ?? singleVendor?.en ?? null,
       };
     } catch (err) {
       this.logger.error(
@@ -1098,6 +1140,8 @@ export class OrderEventsHandler {
         customerUserId: null,
         vendorUserIds: [],
         driverUserId: null,
+        vendorName: null,
+        vendorNameAr: null,
       };
     }
   }

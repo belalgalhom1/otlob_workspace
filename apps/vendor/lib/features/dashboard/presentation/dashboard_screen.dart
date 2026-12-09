@@ -29,6 +29,7 @@ import 'package:vendor/features/promotions/presentation/promotions_screen.dart';
 import 'package:vendor/features/wallet/data/wallet_providers.dart';
 import 'package:vendor/features/wallet/presentation/topup_details_screen.dart';
 import 'package:vendor/features/wallet/presentation/wallet_dashboard_screen.dart';
+import 'package:vendor/features/wallet/presentation/vendor_wallet_provider.dart';
 import 'package:vendor/features/audit_logs/presentation/audit_logs_screen.dart';
 import 'package:vendor/features/audit_logs/data/audit_logs_provider.dart';
 import 'package:vendor/features/users/presentation/user_provider.dart';
@@ -165,7 +166,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
         );
       }
-    } else if (pending.kind == 'driver_manager_wallet') {
+    } else if (pending.kind == 'driver_manager_wallet' ||
+        pending.kind == 'vendor_wallet') {
+      if (pending.kind == 'vendor_wallet') {
+        ref.invalidate(vendorWalletDataProvider);
+      }
       _dismissOverlaysToDashboardRoot();
       setState(() {
         _walletInitialTabIndex = 0;

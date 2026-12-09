@@ -1,18 +1,33 @@
-import { DevicePlatform, Language, NotificationType } from '@prisma/client';
+import {
+  DevicePlatform,
+  Language,
+  MessageType,
+  NotificationType,
+  OrderStatus,
+  OrderType,
+  OrderVendorFulfillmentStatus,
+} from '@prisma/client';
 import { PushService } from '../../infrastructure/push/push.service';
 import { PushProcessor } from '../../infrastructure/push/push.processor';
 import { NotificationsService, SOCKET_EVENTS } from './notifications.service';
 import { EventsProcessor } from '../events/events.processor';
 import { ChatListener } from '../../common/listeners/chat.listener';
 import { DriverListener } from '../../common/listeners/driver.listener';
+import { OrderListener } from '../../common/listeners/order.listener';
 import { ShiftListener } from '../../common/listeners/shift.listener';
 import { DispatchEventsHandler } from '../events/dispatch-events.handler';
 import { OrderEventsHandler } from '../events/order-events.handler';
 import {
   ChatMessageReadEvent,
+  ChatMessageSentEvent,
   DriverAssistRequestedEvent,
   DriverBreakDecidedEvent,
   OrderCancelledEvent,
+  OrderCreatedEvent,
+  OrderFulfillmentDecidedEvent,
+  OrderSettledEvent,
+  OrderStatusChangedEvent,
+  OrderVendorRejectedEvent,
   ShiftReminderEvent,
 } from '../../common/events';
 import {
@@ -1082,6 +1097,447 @@ describe('Notifications Hardening & Enterprise Guarantees', () => {
         'u-reader',
         SOCKET_EVENTS.NOTIFICATION_READ,
         { ids: ['notif-chat-1', 'notif-chat-2'] },
+      );
+    });
+
+    it('preserves 220-char chat previews, attaches orderNumber/mediaUrl/sentAt, and appends orderNumber to OS pushTitle', async () => {
+      const socketService: any = {
+        emitToUser: jest.fn().mockResolvedValue(undefined),
+      };
+      const eventsQueue: any = { add: jest.fn().mockResolvedValue(undefined) };
+      const listener = new ChatListener(socketService, eventsQueue);
+      const longMsg = 'A'.repeat(180);
+
+      await listener.handleMessageSent(
+        new ChatMessageSentEvent(
+          'msg-long',
+          'conv-ord',
+          'u-sender',
+          'Mona',
+          'CUSTOMER',
+          ['u-sender', 'u-driver'],
+          longMsg,
+          MessageType.IMAGE,
+          'https://cdn.example.com/photo.jpg',
+          null,
+          new Date('2026-12-09T01:00:00Z'),
+          'ORDER',
+          null,
+          'Customer Mona',
+          'العميلة منى',
+          'ord-1',
+          'https://cdn.example.com/avatar.jpg',
+          'OTL-1042',
+        ),
+      );
+
+      expect(eventsQueue.add).toHaveBeenCalledWith(
+        EVENT_JOBS.CHAT_NOTIFICATIONS,
+        expect.objectContaining({
+          dtos: expect.arrayContaining([
+            expect.objectContaining({
+              userId: 'u-driver',
+              title: 'Customer Mona',
+              titleAr: 'العميلة منى',
+              body: longMsg,
+              bodyAr: longMsg,
+              data: expect.objectContaining({
+                orderNumber: 'OTL-1042',
+                messageType: MessageType.IMAGE,
+                mediaUrl: 'https://cdn.example.com/photo.jpg',
+                senderAvatar: 'https://cdn.example.com/avatar.jpg',
+                sentAt: '2026-12-09T01:00:00.000Z',
+              }),
+            }),
+          ]),
+        }),
+        expect.anything(),
+      );
+
+      const prisma: any = {
+        notification: {
+          create: jest.fn().mockResolvedValue({
+            id: 'notif-rich-1',
+            userId: 'u-driver',
+            title: 'Customer Mona',
+            titleAr: 'العميلة منى',
+            body: longMsg,
+            bodyAr: longMsg,
+            type: NotificationType.CHAT_MESSAGE,
+            data: { conversationId: 'conv-ord', orderNumber: 'OTL-1042' },
+            isRead: false,
+            createdAt: new Date(),
+          }),
+        },
+        user: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'u-driver',
+            isBanned: false,
+            deletedAt: null,
+            language: Language.EN,
+            devices: [{ token: 'tok-ios', platform: DevicePlatform.IOS }],
+            notificationSettings: null,
+          }),
+        },
+      };
+      const pushService: any = {
+        sendToDevices: jest.fn().mockResolvedValue(undefined),
+      };
+      const service = new NotificationsService(
+        prisma,
+        pushService,
+        socketService,
+      );
+
+      await service.create({
+        userId: 'u-driver',
+        title: 'Customer Mona',
+        titleAr: 'العميلة منى',
+        body: longMsg,
+        bodyAr: longMsg,
+        type: NotificationType.CHAT_MESSAGE,
+        data: {
+          conversationId: 'conv-ord',
+          orderNumber: 'OTL-1042',
+          mediaUrl: 'https://cdn.example.com/' + 'x'.repeat(3200),
+          senderAvatar: 'https://cdn.example.com/avatar.jpg',
+        },
+      });
+
+      expect(pushService.sendToDevices).toHaveBeenCalledWith(
+        ['tok-ios'],
+        'Customer Mona • #OTL-1042',
+        longMsg,
+        expect.not.objectContaining({
+          mediaUrl: expect.any(String),
+        }),
+        expect.objectContaining({ category: 'OTLOB_CHAT' }),
+      );
+    });
+
+    it('routes OTLOB_ORDER as dataOnly on Android and enriches order status & listener notifications with store name and orderNumber', async () => {
+      const socketService: any = {
+        emitToUser: jest.fn().mockResolvedValue(undefined),
+      };
+      const prisma: any = {
+        notification: {
+          create: jest.fn().mockResolvedValue({
+            id: 'notif-ord-1',
+            userId: 'u-cust',
+            title: 'Your order is being prepared',
+            titleAr: 'جاري تحضير طلبك',
+            body: 'Order ORD-1042 • Burger House',
+            bodyAr: 'طلب ORD-1042 • برجر هاوس',
+            type: NotificationType.ORDER_UPDATE,
+            data: {
+              kind: 'order',
+              orderId: 'ord-1042',
+              orderNumber: 'ORD-1042',
+              status: OrderStatus.PREPARING,
+            },
+            isRead: false,
+            createdAt: new Date(),
+          }),
+        },
+        user: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'u-cust',
+            isBanned: false,
+            deletedAt: null,
+            language: Language.EN,
+            devices: [
+              { token: 'tok-ord-and', platform: DevicePlatform.ANDROID },
+              { token: 'tok-ord-ios', platform: DevicePlatform.IOS },
+            ],
+            notificationSettings: null,
+          }),
+        },
+        order: {
+          findUnique: jest.fn().mockResolvedValue({
+            type: OrderType.STANDARD,
+            customerId: 'c-1',
+            customer: { userId: 'u-cust' },
+            vendorFulfillments: [
+              {
+                vendorId: 'v-1',
+                vendorBranchId: null,
+                vendor: { storeName: 'Burger House', storeNameAr: 'برجر هاوس' },
+              },
+            ],
+            deliveryGroups: [],
+          }),
+        },
+        orderVendorFulfillment: {
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        vendorMember: {
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        orderDeliveryGroup: {
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        conversation: {
+          findFirst: jest.fn().mockResolvedValue(null),
+        },
+      };
+      const pushService: any = {
+        sendToDevices: jest.fn().mockResolvedValue(undefined),
+      };
+      const notificationsService = new NotificationsService(
+        prisma,
+        pushService,
+        socketService,
+      );
+
+      await notificationsService.create({
+        userId: 'u-cust',
+        title: 'Your order is being prepared',
+        titleAr: 'جاري تحضير طلبك',
+        body: 'Order ORD-1042 • Burger House',
+        bodyAr: 'طلب ORD-1042 • برجر هاوس',
+        type: NotificationType.ORDER_UPDATE,
+        collapseKey: 'order_ord-1042',
+        tag: 'order_ord-1042',
+        data: {
+          kind: 'order',
+          orderId: 'ord-1042',
+          orderNumber: 'ORD-1042',
+          status: OrderStatus.PREPARING,
+        },
+      });
+
+      expect(pushService.sendToDevices).toHaveBeenCalledWith(
+        ['tok-ord-and'],
+        'Your order is being prepared',
+        'Order ORD-1042 • Burger House',
+        expect.objectContaining({
+          category: 'OTLOB_ORDER',
+          orderNumber: 'ORD-1042',
+          status: OrderStatus.PREPARING,
+          lang: Language.EN,
+        }),
+        expect.objectContaining({
+          category: 'OTLOB_ORDER',
+          dataOnly: true,
+        }),
+      );
+      expect(pushService.sendToDevices).toHaveBeenCalledWith(
+        ['tok-ord-ios'],
+        'Your order is being prepared',
+        'Order ORD-1042 • Burger House',
+        expect.objectContaining({
+          category: 'OTLOB_ORDER',
+          orderNumber: 'ORD-1042',
+        }),
+        expect.objectContaining({ category: 'OTLOB_ORDER' }),
+      );
+      const iosOrderOptions = pushService.sendToDevices.mock.calls[1][4];
+      expect(iosOrderOptions.dataOnly).toBeUndefined();
+
+      const captureNotif = {
+        create: jest.fn().mockResolvedValue({}),
+        createMany: jest.fn().mockResolvedValue([]),
+      };
+      const orderHandler = new OrderEventsHandler(
+        socketService,
+        captureNotif as any,
+        { recordOrderCreated: jest.fn() } as any,
+        {
+          createSystemOrderConversation: jest.fn().mockResolvedValue(undefined),
+          closeSystemOrderConversation: jest.fn().mockResolvedValue(undefined),
+        } as any,
+        prisma,
+        { syncDriverActiveOrders: jest.fn().mockResolvedValue(undefined) } as any,
+      );
+
+      await orderHandler.handleOrderCreated(
+        new OrderCreatedEvent(
+          'ord-1042',
+          'ORD-1042',
+          'c-1',
+          'u-cust',
+          'v-1',
+          ['u-v1'],
+          150,
+          'CASH',
+          OrderType.STANDARD,
+          1,
+        ),
+      );
+      expect(captureNotif.createMany).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            userId: 'u-v1',
+            data: expect.objectContaining({
+              kind: 'order',
+              orderNumber: 'ORD-1042',
+              status: OrderStatus.PENDING,
+              eventType: 'ORDER_NEW',
+            }),
+          }),
+        ]),
+      );
+
+      captureNotif.createMany.mockClear();
+      await orderHandler.handleOrderStatusChanged(
+        new OrderStatusChangedEvent(
+          'ord-1042',
+          'ORD-1042',
+          OrderStatus.ACCEPTED,
+          OrderStatus.PREPARING,
+          'c-1',
+          'u-cust',
+          'v-1',
+          ['u-v1'],
+        ),
+      );
+      expect(captureNotif.createMany).toHaveBeenCalledWith([
+        expect.objectContaining({
+          userId: 'u-cust',
+          body: 'Order ORD-1042 • Burger House',
+          bodyAr: 'طلب ORD-1042 • برجر هاوس',
+          data: expect.objectContaining({
+            orderNumber: 'ORD-1042',
+            vendorName: 'Burger House',
+            vendorNameAr: 'برجر هاوس',
+            status: OrderStatus.PREPARING,
+          }),
+        }),
+      ]);
+
+      const queueAdd = jest.fn().mockResolvedValue(undefined);
+      const orderListener = new OrderListener(
+        socketService,
+        { add: queueAdd } as any,
+        {} as any,
+        {} as any,
+      );
+      await orderListener.handleOrderFulfillmentDecided(
+        new OrderFulfillmentDecidedEvent(
+          'ord-1042',
+          'ORD-1042',
+          'c-1',
+          'u-cust',
+          'ff-1',
+          'v-1',
+          ['u-v1'],
+          OrderVendorFulfillmentStatus.ACCEPTED,
+          'u-v1',
+          [],
+          OrderStatus.LOOKING_FOR_DRIVER,
+          2,
+          1,
+        ),
+      );
+      await orderListener.handleOrderVendorRejected(
+        new OrderVendorRejectedEvent(
+          'ord-1042',
+          'ORD-1042',
+          'c-1',
+          'u-cust',
+          'ff-1',
+          'v-1',
+          'Burger House',
+          'برجر هاوس',
+          'OUT_OF_STOCK',
+          'Out of stock',
+          'نفدت الكمية',
+          ['Burger'],
+          50,
+          false,
+          'u-v1',
+        ),
+      );
+      expect(queueAdd).toHaveBeenNthCalledWith(
+        1,
+        EVENT_JOBS.NOTIFY,
+        expect.objectContaining({
+          dto: expect.objectContaining({
+            data: expect.objectContaining({
+              orderNumber: 'ORD-1042',
+              type: 'FULFILLMENT_ACCEPTED',
+            }),
+          }),
+        }),
+      );
+      expect(queueAdd).toHaveBeenNthCalledWith(
+        2,
+        EVENT_JOBS.NOTIFY,
+        expect.objectContaining({
+          dto: expect.objectContaining({
+            data: expect.objectContaining({
+              orderNumber: 'ORD-1042',
+              type: 'VENDOR_PORTION_REJECTED',
+              vendorName: 'Burger House',
+              vendorNameAr: 'برجر هاوس',
+            }),
+          }),
+        }),
+      );
+    });
+
+    it('OrderListener.handleOrderSettled notifies customer of earned coins only when coinsEarned > 0', async () => {
+      const queueAdd = jest.fn().mockResolvedValue(undefined);
+      const orderListener = new OrderListener(
+        { emitToUser: jest.fn().mockResolvedValue(undefined) } as any,
+        { add: queueAdd } as any,
+        {} as any,
+        {} as any,
+      );
+
+      await orderListener.handleOrderSettled(
+        new OrderSettledEvent(
+          'ord-0',
+          'ORD-0',
+          null,
+          'd-1',
+          null,
+          120,
+          20,
+          10,
+          0,
+          'u-cust-1',
+          0,
+        ),
+      );
+      expect(queueAdd).not.toHaveBeenCalled();
+
+      await orderListener.handleOrderSettled(
+        new OrderSettledEvent(
+          'ord-99',
+          'ORD-99',
+          null,
+          'd-1',
+          null,
+          250,
+          25,
+          10,
+          0,
+          'u-cust-1',
+          35,
+        ),
+      );
+      expect(queueAdd).toHaveBeenCalledTimes(1);
+      expect(queueAdd).toHaveBeenCalledWith(
+        EVENT_JOBS.NOTIFY,
+        expect.objectContaining({
+          dto: expect.objectContaining({
+            userId: 'u-cust-1',
+            type: NotificationType.PAYMENT,
+            title: 'Coins Earned!',
+            dedupeKey: 'order_coins_earned:ord-99:u-cust-1',
+            data: {
+              kind: 'coins',
+              route: '/coin-history',
+              orderId: 'ord-99',
+              orderNumber: 'ORD-99',
+              coinsEarned: '35',
+            },
+          }),
+        }),
+        expect.objectContaining({
+          jobId: 'notify_order_coins_ord-99_u-cust-1',
+        }),
       );
     });
   });
