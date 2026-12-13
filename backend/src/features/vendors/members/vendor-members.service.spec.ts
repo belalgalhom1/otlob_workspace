@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { Language, Role, VendorMemberRole } from '@prisma/client';
 import { VendorMembersService } from './vendor-members.service';
 import {
@@ -324,5 +324,82 @@ describe('VendorMembersService (job title, invites & role hierarchy)', () => {
         titleAr: 'مدير عمليات',
       },
     });
+  });
+
+  it('allows SUPER_ADMIN to remove the sole OWNER of a vendor while still blocking non-SUPER_ADMIN', async () => {
+    const prisma = makePrisma();
+    prisma._tx.vendorMember.findFirst.mockResolvedValue({
+      id: 'owner-member-1',
+      vendorId: 'vendor-1',
+      userId: 'owner-user-1',
+      role: VendorMemberRole.OWNER,
+    });
+    prisma._tx.vendorMember.delete = jest.fn().mockResolvedValue({});
+    prisma._tx.vendorMember.count = jest.fn().mockResolvedValue(0);
+    prisma._tx.conversation = { findMany: jest.fn().mockResolvedValue([]) };
+
+    const service = new VendorMembersService(prisma as any);
+
+    // Regular ADMIN still cannot remove the last owner
+    await expect(
+      service.removeMember(
+        'vendor-1',
+        'owner-member-1',
+        'admin-user-1',
+        undefined,
+        Role.ADMIN,
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    // SUPER_ADMIN can remove the sole owner
+    await expect(
+      service.removeMember(
+        'vendor-1',
+        'owner-member-1',
+        'super-admin-1',
+        undefined,
+        Role.SUPER_ADMIN,
+      ),
+    ).resolves.toEqual({ message: 'common.success.resource_deleted' });
+    expect(prisma._tx.vendorMember.delete).toHaveBeenCalledWith({
+      where: { id: 'owner-member-1' },
+    });
+  });
+
+  it('allows SUPER_ADMIN to demote the sole OWNER of a vendor while still blocking non-SUPER_ADMIN', async () => {
+    const prisma = makePrisma();
+    prisma._tx.vendorMember.findFirst.mockResolvedValue({
+      id: 'owner-member-1',
+      vendorId: 'vendor-1',
+      userId: 'owner-user-1',
+      role: VendorMemberRole.OWNER,
+    });
+    prisma._tx.vendorMember.update.mockResolvedValue({
+      id: 'owner-member-1',
+      role: VendorMemberRole.MANAGER,
+      user: { id: 'owner-user-1', name: 'Owner' },
+    });
+    prisma._tx.vendorMember.count = jest.fn().mockResolvedValue(0);
+
+    const service = new VendorMembersService(prisma as any);
+
+    await expect(
+      service.updateRole(
+        'vendor-1',
+        'owner-member-1',
+        { role: VendorMemberRole.MANAGER },
+        undefined,
+        Role.ADMIN,
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    const updated = await service.updateRole(
+      'vendor-1',
+      'owner-member-1',
+      { role: VendorMemberRole.MANAGER },
+      undefined,
+      Role.SUPER_ADMIN,
+    );
+    expect(updated.role).toBe(VendorMemberRole.MANAGER);
   });
 });

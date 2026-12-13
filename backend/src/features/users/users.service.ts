@@ -883,7 +883,10 @@ export class UsersService {
       });
 
       const newRole = dto.role ?? u.role;
-      if (newRole !== Role.VENDOR_MEMBER || dto.vendorId) {
+      if (
+        actor.role !== Role.SUPER_ADMIN &&
+        (newRole !== Role.VENDOR_MEMBER || dto.vendorId)
+      ) {
         const memberships = await tx.vendorMember.findMany({
           where: { userId },
         });
@@ -1077,19 +1080,23 @@ export class UsersService {
 
     await this.prisma.$transaction(async (tx) => {
       const memberships = await tx.vendorMember.findMany({ where: { userId } });
-      for (const membership of memberships) {
-        if (membership.role === VendorMemberRole.OWNER) {
-          await tx.$executeRaw`SELECT 1 FROM vendors WHERE id = ${membership.vendorId} FOR UPDATE`;
-          const ownerCount = await tx.vendorMember.count({
-            where: {
-              vendorId: membership.vendorId,
-              role: VendorMemberRole.OWNER,
-            },
-          });
-          if (ownerCount <= 1) {
-            throw new BadRequestException(UserErrors.LAST_OWNER_OF_VENDOR);
+      if (actor.role !== Role.SUPER_ADMIN) {
+        for (const membership of memberships) {
+          if (membership.role === VendorMemberRole.OWNER) {
+            await tx.$executeRaw`SELECT 1 FROM vendors WHERE id = ${membership.vendorId} FOR UPDATE`;
+            const ownerCount = await tx.vendorMember.count({
+              where: {
+                vendorId: membership.vendorId,
+                role: VendorMemberRole.OWNER,
+              },
+            });
+            if (ownerCount <= 1) {
+              throw new BadRequestException(UserErrors.LAST_OWNER_OF_VENDOR);
+            }
           }
         }
+      } else if (memberships.length > 0) {
+        await tx.vendorMember.deleteMany({ where: { userId } });
       }
 
       await tx.session.deleteMany({ where: { userId } });

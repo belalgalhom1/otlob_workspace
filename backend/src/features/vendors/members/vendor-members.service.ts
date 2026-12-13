@@ -469,6 +469,7 @@ export class VendorMembersService {
     memberId: string,
     dto: UpdateVendorMemberRoleDto,
     actorVendorRole?: VendorMemberRole,
+    actorPlatformRole?: Role,
   ) {
     this.assertActorCanManageRoles(actorVendorRole, [dto.role]);
 
@@ -519,7 +520,8 @@ export class VendorMembersService {
 
         if (
           member.role === VendorMemberRole.OWNER &&
-          dto.role !== VendorMemberRole.OWNER
+          dto.role !== VendorMemberRole.OWNER &&
+          actorPlatformRole !== Role.SUPER_ADMIN
         ) {
           const ownerCount = await tx.vendorMember.count({
             where: { vendorId, role: VendorMemberRole.OWNER },
@@ -566,6 +568,7 @@ export class VendorMembersService {
     memberId: string,
     actorUserId: string,
     actorVendorRole?: VendorMemberRole,
+    actorPlatformRole?: Role,
   ) {
     this.assertActorCanManageRoles(actorVendorRole, []);
 
@@ -587,7 +590,10 @@ export class VendorMembersService {
 
         await tx.vendorMember.delete({ where: { id: memberId } });
 
-        if (member.role === VendorMemberRole.OWNER) {
+        if (
+          member.role === VendorMemberRole.OWNER &&
+          actorPlatformRole !== Role.SUPER_ADMIN
+        ) {
           const ownerCount = await tx.vendorMember.count({
             where: { vendorId, role: VendorMemberRole.OWNER },
           });

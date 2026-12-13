@@ -66,6 +66,7 @@ export class VendorMembersController {
     @Param('vendorId') vendorId: string,
     @Param('memberId') memberId: string,
     @Body() dto: UpdateVendorMemberRoleDto,
+    @CurrentUser() actor: JwtAccessPayload,
     @Req() req: VendorMemberRequest,
   ) {
     return this.service.updateRole(
@@ -73,6 +74,7 @@ export class VendorMembersController {
       memberId,
       dto,
       req.vendorMemberRole,
+      actor.role,
     );
   }
 
@@ -93,6 +95,7 @@ export class VendorMembersController {
       memberId,
       actor.sub,
       req.vendorMemberRole,
+      actor.role,
     );
   }
 
@@ -123,6 +126,12 @@ export class VendorMembersController {
     @Param('memberId') memberId: string,
     @CurrentUser() actor: JwtAccessPayload,
   ) {
-    return this.service.removeMember(vendorId, memberId, actor.sub);
+    return this.service.removeMember(
+      vendorId,
+      memberId,
+      actor.sub,
+      undefined,
+      actor.role,
+    );
   }
 }
