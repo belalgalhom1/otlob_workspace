@@ -1161,8 +1161,12 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen>
     }
 
     final status = order['status'] ?? '';
-    final isCashOnDelivery = order['paymentMethod'] == 'CASH_ON_DELIVERY';
-    final isMobileWallet = order['paymentMethod'] == 'MOBILE_WALLET';
+    final rawPaymentMethod =
+        (order['paymentMethod']?.toString() ?? '').toUpperCase();
+    final isCashOnDelivery = rawPaymentMethod == 'CASH_ON_DELIVERY';
+    final isMobileWallet =
+        rawPaymentMethod.startsWith('MOBILE_WALLET') ||
+        rawPaymentMethod == 'INSTAPAY';
     final isDelivering = status == 'PICKED_UP';
 
     // Clamp current stop index and auto-advance past stops already marked PICKED_UP
@@ -2622,9 +2626,11 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen>
   }
 
   bool _awaitsMobileWalletOnArrival(Map<String, dynamic> order) {
+    final rawPaymentMethod =
+        (order['paymentMethod']?.toString() ?? '').toUpperCase();
     final isMobileWallet =
-        (order['paymentMethod']?.toString() ?? '').toUpperCase() ==
-            'MOBILE_WALLET';
+        rawPaymentMethod.startsWith('MOBILE_WALLET') ||
+        rawPaymentMethod == 'INSTAPAY';
     if (!isMobileWallet) return false;
     final upfront =
         double.tryParse(order['upfrontAmount']?.toString() ?? '0') ?? 0.0;
@@ -2709,8 +2715,8 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen>
                 const SizedBox(height: 3),
                 Text(
                   isAr
-                      ? 'عند وصولك للعميل، اضغط على «وصلت للعميل» واطلب منه تحويل مبلغ $formattedAmount $currency إلى محفظتك الإلكترونية، ثم أكد الاستلام قبل تسليم الطلب.'
-                      : 'When you arrive at the customer, tap "I Have Arrived" and ask them to transfer $formattedAmount $currency to your mobile wallet, then confirm receipt before handing over the order.',
+                      ? 'عند وصولك للعميل، اضغط على «وصلت للعميل» واطلب منه تحويل مبلغ $formattedAmount $currency إلى محفظتك الإلكترونية أو حساب إنستا باي، ثم أكد الاستلام قبل تسليم الطلب.'
+                      : 'When you arrive at the customer, tap "I Have Arrived" and ask them to transfer $formattedAmount $currency to your mobile wallet or InstaPay account, then confirm receipt before handing over the order.',
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.4,

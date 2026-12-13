@@ -746,15 +746,36 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   if (_selectedPayment.startsWith('MOBILE_WALLET'))
                     Padding(
                       padding: const EdgeInsets.only(top: 8.0, left: 8.0, right: 8.0),
-                      child: Text(
-                        _selectedPayment == 'MOBILE_WALLET_INSTAPAY'
-                            ? (s.isArabic
-                                ? 'ملاحظة: سيتم عرض حساب إنستا باي الخاص بالمندوب لتحويل المبلغ إليه بعد تأكيد الطلب.'
-                                : 'Note: You will be shown the driver\'s InstaPay account to transfer the amount after placing the order.')
-                            : (s.isArabic
-                                ? 'ملاحظة: سيتم عرض رقم محفظة المندوب لتحويل المبلغ إليه بعد تأكيد الطلب.'
-                                : 'Note: You will be shown the driver\'s wallet number to transfer the amount after placing the order.'),
-                        style: const TextStyle(fontSize: 12, color: Colors.grey, fontStyle: FontStyle.italic),
+                      child: Builder(
+                        builder: (_) {
+                          final hasUpfront =
+                              ((_estimate?['upfrontAmount'] as num?)?.toDouble() ?? 0.0) > 0;
+                          final isInstaPay =
+                              _selectedPayment == 'MOBILE_WALLET_INSTAPAY';
+                          final note = hasUpfront
+                              ? (isInstaPay
+                                  ? (s.isArabic
+                                      ? 'ملاحظة: سيتم عرض حساب إنستا باي الخاص بالمندوب لتحويل الدفعة المقدمة بعد قبول المندوب للطلب.'
+                                      : 'Note: You will be shown the driver\'s InstaPay account to transfer the upfront amount once a driver is assigned.')
+                                  : (s.isArabic
+                                      ? 'ملاحظة: سيتم عرض رقم محفظة المندوب لتحويل الدفعة المقدمة بعد قبول المندوب للطلب.'
+                                      : 'Note: You will be shown the driver\'s wallet number to transfer the upfront amount once a driver is assigned.'))
+                              : (isInstaPay
+                                  ? (s.isArabic
+                                      ? 'ملاحظة: سيتم عرض حساب إنستا باي الخاص بالمندوب عند وصوله إليك لتحويل المبلغ أثناء الاستلام.'
+                                      : 'Note: You will be shown the driver\'s InstaPay account when the driver arrives to transfer the amount upon delivery.')
+                                  : (s.isArabic
+                                      ? 'ملاحظة: سيتم عرض رقم محفظة المندوب عند وصوله إليك لتحويل المبلغ أثناء الاستلام.'
+                                      : 'Note: You will be shown the driver\'s wallet number when the driver arrives to transfer the amount upon delivery.'));
+                          return Text(
+                            note,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          );
+                        },
                       ),
                     ),
                 ]),

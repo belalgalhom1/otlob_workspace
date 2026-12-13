@@ -4303,14 +4303,15 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
     String nextStatus = '';
     IconData icon = LucideIcons.check;
 
-    final isMobileWallet =
-        (order['paymentMethod']?.toString() ?? '') == 'MOBILE_WALLET';
     final upfrontAmount =
         double.tryParse(order['upfrontAmount']?.toString() ?? '0') ?? 0.0;
     final isPaymentCompleted =
         (order['paymentStatus']?.toString() ?? '') == 'COMPLETED';
+    // Only pre-pickup upfront deposits or an explicit backend PENDING_PAYMENT
+    // status hold preparation; pay-on-arrival MOBILE_WALLET orders proceed to
+    // preparation immediately once a driver is assigned.
     final isAwaitingPayment =
-        (status == 'PENDING_PAYMENT' || isMobileWallet || upfrontAmount > 0) &&
+        (status == 'PENDING_PAYMENT' || upfrontAmount > 0) &&
             !isPaymentCompleted;
 
     if (status == 'PENDING') {
@@ -4321,8 +4322,6 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
         status == 'LOOKING_FOR_DRIVER' ||
         status == 'DRIVER_ASSIGNED' ||
         status == 'PENDING_PAYMENT') {
-      // Mobile-wallet and upfront-payment orders must be paid first: the button
-      // stays disabled until payment is completed (paymentStatus == COMPLETED).
       if (isAwaitingPayment) {
         mainButtonText = isArabic ? 'بانتظار الدفع' : 'Waiting for Payment';
         icon = LucideIcons.clock;

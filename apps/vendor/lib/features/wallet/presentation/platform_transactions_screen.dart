@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' hide TextDirection;
@@ -5,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui_kit/ui_kit.dart';
 import 'package:vendor/core/providers.dart';
 import 'package:vendor/core/utils/error_utils.dart';
+import 'package:vendor/core/widgets/dashboard_search_bar.dart';
 
 import '../data/wallet_localization.dart';
 
@@ -24,6 +27,7 @@ class _PlatformTransactionsScreenState
   static final _intFmt = NumberFormat('#,##0', 'en_US');
 
   final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
 
   String _source = 'ALL';
   String _type = 'ALL';
@@ -51,8 +55,16 @@ class _PlatformTransactionsScreenState
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String _) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) _fetch(reset: true);
+    });
   }
 
   static double _asDouble(dynamic v) {
@@ -399,50 +411,18 @@ class _PlatformTransactionsScreenState
                         Row(
                           children: [
                             Expanded(
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.surface,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: borderColor),
-                                ),
-                                child: TextField(
-                                  controller: _searchController,
-                                  onSubmitted: (_) => _fetch(reset: true),
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: theme.colorScheme.onSurface,
-                                  ),
-                                  decoration: InputDecoration(
-                                    hintText: ar
-                                        ? 'ابحث برقم الطلب أو الاسم أو الهاتف...'
-                                        : 'Search order #, name, or phone...',
-                                    hintStyle: TextStyle(
-                                      fontSize: 12.5,
-                                      color: theme.colorScheme.onSurface
-                                          .withValues(alpha: 0.45),
-                                    ),
-                                    prefixIcon: Icon(
-                                      LucideIcons.search,
-                                      size: 16,
-                                      color: theme.colorScheme.onSurface
-                                          .withValues(alpha: 0.5),
-                                    ),
-                                    suffixIcon: _searchController.text.isNotEmpty
-                                        ? IconButton(
-                                            icon: const Icon(LucideIcons.x, size: 15),
-                                            onPressed: () {
-                                              _searchController.clear();
-                                              _fetch(reset: true);
-                                            },
-                                          )
-                                        : null,
-                                    border: InputBorder.none,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      vertical: 11,
-                                      horizontal: 8,
-                                    ),
-                                  ),
-                                ),
+                              child: DashboardSearchBar(
+                                controller: _searchController,
+                                height: 46,
+                                hintText: ar
+                                    ? 'ابحث برقم الطلب أو الاسم أو الهاتف...'
+                                    : 'Search order #, name, or phone...',
+                                onChanged: _onSearchChanged,
+                                onClear: () {
+                                  _searchDebounce?.cancel();
+                                  _searchController.clear();
+                                  _fetch(reset: true);
+                                },
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -796,15 +776,15 @@ class _PlatformTransactionsScreenState
       message: tooltip,
       child: InkWell(
         onTap: loading ? null : onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         child: Container(
-          width: 44,
-          height: 44,
+          width: 46,
+          height: 46,
           decoration: BoxDecoration(
             color: active
                 ? AppColors.primary.withValues(alpha: 0.14)
                 : theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: active ? AppColors.primary : borderColor,
             ),

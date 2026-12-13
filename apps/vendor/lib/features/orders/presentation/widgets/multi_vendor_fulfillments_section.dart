@@ -648,7 +648,6 @@ class MultiVendorFulfillmentsSection extends StatelessWidget {
             else if ((fStatus == 'ACCEPTED' ||
                     fStatus == 'LOOKING_FOR_DRIVER') &&
                 !(((order['status'] == 'PENDING_PAYMENT' ||
-                        order['paymentMethod'] == 'MOBILE_WALLET' ||
                         (double.tryParse(
                                   order['upfrontAmount']?.toString() ?? '0',
                                 ) ??
