@@ -2258,10 +2258,14 @@ class _VendorsScreenState extends ConsumerState<VendorsScreen> {
 
   Future<void> _confirmDelete(BuildContext context, dynamic v) async {
     final l10n = AppLocalizations.of(context)!;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final displayName = _primaryVendorName(v, isArabic);
     final confirmed = await AppConfirmDialog.show(
       context,
       title: l10n.deleteConfirmTitle,
-      message: l10n.deleteConfirmContent(v['storeName'] ?? ''),
+      message: isArabic
+          ? 'هل أنت متأكد من حذف "$displayName" نهائياً مع جميع فروعه ومنتجاته وبياناته؟ لا يمكن التراجع عن هذا الإجراء. (إذا كنت تريد إيقافه مؤقتاً، استخدم حالة "موقوف" بدلاً من الحذف.)'
+          : 'Are you sure you want to permanently delete "$displayName" along with all of its branches, products, and data? This cannot be undone. (Use "Suspended" status to pause temporarily instead.)',
       confirmLabel: l10n.delete,
       cancelLabel: l10n.cancel,
       icon: LucideIcons.trash2,

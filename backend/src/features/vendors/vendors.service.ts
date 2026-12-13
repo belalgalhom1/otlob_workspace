@@ -396,7 +396,7 @@ export class VendorsService {
     const { page = 1, limit = 20 } = dto;
     const skip = (page - 1) * limit;
 
-    const where: Prisma.VendorWhereInput = { deletedAt: undefined }; // Admins can see deleted vendors
+    const where: Prisma.VendorWhereInput = { deletedAt: null };
 
     if (dto.status) where.status = dto.status;
     if (dto.verticalId) where.verticalId = dto.verticalId;
@@ -854,22 +854,115 @@ export class VendorsService {
     ).invalidateVendorDetails(id, slug);
   }
 
-  // ─── Admin: soft delete ───────────────────────────────────────────────────
+  // ─── Admin: permanent delete ──────────────────────────────────────────────
 
   async remove(id: string) {
     const vendor = await this.prisma.vendor.findUnique({
       where: { id },
-      select: { deletedAt: true, slug: true },
+      select: {
+        id: true,
+        slug: true,
+        logo: true,
+        coverImage: true,
+        products: {
+          select: {
+            id: true,
+            imageUrl: true,
+            variants: { select: { id: true } },
+          },
+        },
+      },
     });
-    if (!vendor || vendor.deletedAt)
+    if (!vendor) {
       throw new NotFoundException(VendorErrors.NOT_FOUND);
+    }
 
-    await this.prisma.vendor.update({
-      where: { id },
-      data: { deletedAt: new Date() },
+    const productIds = vendor.products.map((p) => p.id);
+    const variantIds = vendor.products.flatMap((p) =>
+      p.variants.map((v) => v.id),
+    );
+    const productImages = vendor.products
+      .map((p) => p.imageUrl)
+      .filter((img): img is string => Boolean(img && img.trim()));
+
+    await this.prisma.$transaction(async (tx) => {
+      // Unlink historical OrderItem references before deleting products/variants
+      if (productIds.length > 0 || variantIds.length > 0) {
+        await tx.orderItem.updateMany({
+          where: {
+            OR: [
+              ...(productIds.length > 0
+                ? [{ productId: { in: productIds } }]
+                : []),
+              ...(variantIds.length > 0
+                ? [{ variantId: { in: variantIds } }]
+                : []),
+            ],
+          },
+          data: { productId: null, variantId: null },
+        });
+      }
+
+      // Remove non-cascading vendor-owned records
+      await tx.offer.deleteMany({ where: { vendorId: id } });
+      await tx.promotion.deleteMany({
+        where: {
+          OR: [
+            { vendorId: id },
+            ...(productIds.length > 0
+              ? [{ productId: { in: productIds } }]
+              : []),
+          ],
+        },
+      });
+      await tx.orderReview.deleteMany({ where: { vendorId: id } });
+      await tx.orderVendorFulfillment.deleteMany({ where: { vendorId: id } });
+
+      // Detach nullable cross-domain references so history stays intact
+      await tx.conversation.updateMany({
+        where: { vendorId: id },
+        data: { vendorId: null },
+      });
+      await tx.supportTicket.updateMany({
+        where: { vendorId: id },
+        data: { vendorId: null },
+      });
+      await tx.auditLog.updateMany({
+        where: { vendorId: id },
+        data: { vendorId: null },
+      });
+
+      // Remove staff memberships before cascading branches (branchId FK has no onDelete)
+      await tx.vendorMember.deleteMany({ where: { vendorId: id } });
+
+      // Hard-delete vendor (cascades branches, categories, products, carts, favorites, stats, wallet ledger)
+      await tx.vendor.delete({ where: { id } });
     });
 
     await this.invalidateVendorCaches(id, vendor.slug);
+
+    // Best-effort cleanup of uploaded media assets
+    const assetDeletes: Promise<unknown>[] = [];
+    if (vendor.logo) {
+      assetDeletes.push(
+        this.storage.delete(vendor.logo, 'vendors/logos').catch(() => undefined),
+      );
+    }
+    if (vendor.coverImage) {
+      assetDeletes.push(
+        this.storage
+          .delete(vendor.coverImage, 'vendors/covers')
+          .catch(() => undefined),
+      );
+    }
+    for (const img of productImages) {
+      assetDeletes.push(
+        this.storage.delete(img, 'products').catch(() => undefined),
+      );
+    }
+    if (assetDeletes.length > 0) {
+      await Promise.allSettled(assetDeletes);
+    }
 
     return { message: CommonSuccess.RESOURCE_DELETED };
   }
