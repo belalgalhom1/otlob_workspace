@@ -9,7 +9,7 @@ final analyticsRepositoryProvider = Provider<AnalyticsRepository>((ref) {
 
 final topDriversProvider = FutureProvider.autoDispose<List<AnalyticsDriver>>((ref) {
   final repo = ref.watch(analyticsRepositoryProvider);
-  return repo.getTopDrivers(limit: 20);
+  return repo.getTopDrivers(limit: 200);
 });
 
 final topCustomersProvider = FutureProvider.autoDispose<List<AnalyticsCustomer>>((ref) {
@@ -19,7 +19,7 @@ final topCustomersProvider = FutureProvider.autoDispose<List<AnalyticsCustomer>>
 
 final topVendorsProvider = FutureProvider.autoDispose<List<AnalyticsVendor>>((ref) {
   final repo = ref.watch(analyticsRepositoryProvider);
-  return repo.getTopVendors(limit: 20);
+  return repo.getTopVendors(limit: 200);
 });
 
 final topProductsProvider = FutureProvider.autoDispose<List<AnalyticsTopProduct>>((ref) {

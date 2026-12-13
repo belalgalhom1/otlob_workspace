@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:otlob_customer/core/l10n/app_strings.dart';
 import 'package:otlob_customer/features/auth/presentation/providers/auth_controller.dart';
 import 'package:otlob_customer/features/home/presentation/widgets/product_bottom_sheet.dart';
+import 'package:otlob_customer/features/home/presentation/widgets/product_pricing_helper.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _TestAssetLoader extends AssetLoader {
@@ -276,6 +277,132 @@ void main() {
       // Passing initialVariantId='var-third' pre-selects var-third (120 EGP).
       await pumpSheet(initialVariantId: 'var-third');
       expect(find.textContaining('120 '), findsNWidgets(2));
+    },
+  );
+
+  testWidgets(
+    'ProductBottomSheet sorts variants and options lowest-price-first and auto-selects cheapest option and variant',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await EasyLocalization.ensureInitialized();
+
+      final item = <String, dynamic>{
+        'id': 'prod-qashtouta',
+        'name': 'Qashtouta',
+        'nameAr': 'قشطوطة',
+        'imageUrl': 'https://example.com/qashtouta.png',
+        'hasVariants': true,
+        'variants': [
+          {
+            'id': 'var-exp',
+            'name': 'Deluxe',
+            'nameAr': 'ديلوكس',
+            'price': 260,
+            'basePrice': 260,
+          },
+          {
+            'id': 'var-cheap',
+            'name': 'Qashtouta Strong',
+            'nameAr': 'قشطوطه قووي',
+            'price': 200,
+            'basePrice': 200,
+          },
+          {
+            'id': 'var-mid',
+            'name': 'Special',
+            'nameAr': 'سبيشيال',
+            'price': 230,
+            'basePrice': 230,
+          },
+        ],
+        'optionGroups': <dynamic>[
+          {
+            'id': 'grp-size',
+            'name': 'Size',
+            'nameAr': 'الحجم',
+            'isRequired': true,
+            'minSelect': 1,
+            'maxSelect': 1,
+            'options': [
+              {'id': 'opt-l', 'name': 'Large', 'nameAr': 'كبير', 'priceAdded': 15},
+              {'id': 'opt-m', 'name': 'Medium', 'nameAr': 'وسط', 'priceAdded': 10},
+              {'id': 'opt-s', 'name': 'Small', 'nameAr': 'صغير', 'priceAdded': 0},
+            ],
+          },
+        ],
+      };
+
+      final restaurant = <String, dynamic>{
+        'id': 'vend-1',
+        'storeName': 'B.Laban',
+      };
+
+      tester.view.physicalSize = const Size(400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            baseUrlProvider.overrideWithValue('https://example.com'),
+            authControllerProvider.overrideWith(_UnauthController.new),
+            data_providers.sharedAuthRepositoryProvider
+                .overrideWithValue(_FakeAuthRepo()),
+            data_providers.customerCartRepositoryProvider
+                .overrideWithValue(_FakeCartRepo()),
+          ],
+          child: EasyLocalization(
+            supportedLocales: const [Locale('en'), Locale('ar')],
+            path: 'packages/core/assets/translations',
+            fallbackLocale: const Locale('ar'),
+            startLocale: const Locale('ar'),
+            assetLoader: const _TestAssetLoader(),
+            child: Builder(
+              builder: (context) => MaterialApp(
+                locale: context.locale,
+                supportedLocales: context.supportedLocales,
+                localizationsDelegates: context.localizationDelegates,
+                home: Scaffold(
+                  body: Builder(
+                    builder: (innerCtx) => ProductBottomSheet(
+                      item: item,
+                      restaurant: restaurant,
+                      initialUnit: 'package',
+                      s: AppStrings.of(innerCtx),
+                      isDark: true,
+                      isPharmacy: false,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      // Header price immediately starts at 200 (cheapest variant 200 + cheapest required option 0).
+      expect(find.textContaining('200 '), findsNWidgets(2));
+
+      // Variants render from lowest price (200) to highest (260).
+      final cheapVariantY = tester.getTopLeft(find.text('قشطوطه قووي')).dy;
+      final midVariantY = tester.getTopLeft(find.text('سبيشيال')).dy;
+      final expVariantY = tester.getTopLeft(find.text('ديلوكس')).dy;
+      expect(cheapVariantY, lessThan(midVariantY));
+      expect(midVariantY, lessThan(expVariantY));
+
+      // Options inside الحجم render from lowest price (صغير +0) to highest (كبير +15).
+      final smallY = tester.getTopLeft(find.text('صغير')).dy;
+      final mediumY = tester.getTopLeft(find.text('وسط')).dy;
+      final largeY = tester.getTopLeft(find.text('كبير')).dy;
+      expect(smallY, lessThan(mediumY));
+      expect(mediumY, lessThan(largeY));
+
+      // Card helper returns exact matching starting price & shows "Starts from" prefix.
+      expect(computeProductCardPrice(item).price, 200);
+      expect(shouldShowStartsFromPrefix(item), isTrue);
     },
   );
 }

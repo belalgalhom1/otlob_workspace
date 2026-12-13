@@ -66,6 +66,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   bool _hasPoppedForClosed = false;
 
   Map<String, dynamic>? _orderData;
+  String? _conversationVendorId;
   Message? _replyingTo;
   final FocusNode _focusNode = FocusNode();
   PushNotificationService? _pushService;
@@ -153,14 +154,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _hasPoppedForClosed = false;
       _replyingTo = null;
       _orderData = null;
+      _conversationVendorId = null;
       _loadOrderDetails();
     }
   }
 
   Future<void> _loadOrderDetails() async {
     String? effectiveOrderId = widget.orderId;
-    if ((effectiveOrderId == null || effectiveOrderId.isEmpty) &&
-        widget.type.toLowerCase() == 'order') {
+    final lowerType = widget.type.toLowerCase();
+    if (((effectiveOrderId == null || effectiveOrderId.isEmpty) &&
+            lowerType == 'order') ||
+        lowerType == 'vendor') {
       try {
         final convoRes = await ref
             .read(sharedChatRepositoryProvider)
@@ -169,11 +173,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ? convoRes['data']
             : convoRes;
         if (convoData is Map) {
-          effectiveOrderId =
-              (convoData['orderId'] ?? convoData['order']?['id'])?.toString();
+          final vId = (convoData['vendorId'] ?? convoData['vendor']?['id'])
+              ?.toString()
+              .trim();
+          if (vId != null && vId.isNotEmpty && mounted) {
+            setState(() => _conversationVendorId = vId);
+          }
+          if (lowerType == 'order') {
+            effectiveOrderId =
+                (convoData['orderId'] ?? convoData['order']?['id'])?.toString();
+          }
         }
       } catch (_) {}
-      effectiveOrderId ??= widget.conversationId;
+      if (lowerType == 'order') {
+        effectiveOrderId ??= widget.conversationId;
+      }
     }
     if (effectiveOrderId == null || effectiveOrderId.isEmpty || !mounted) return;
     try {
@@ -989,116 +1003,215 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   Widget _buildOfferBubble(Message msg, bool isDark) {
     final s = AppStrings.of(context);
-    final product = msg.metadata?['product'] as Map<String, dynamic>?;
-    if (product == null) return const SizedBox();
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final meta = msg.metadata;
+    final rawProduct = meta?['product'];
+    if (rawProduct is! Map) return const SizedBox();
+    final product = Map<String, dynamic>.from(rawProduct);
 
-    return GestureDetector(
-      onTap: () {
-        showModalBottomSheet(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          backgroundColor: Colors.transparent,
-          builder: (context) => OrderOfferBottomSheet(
-            product: {
-              ...product,
-              'offerMessageId': msg.id,
-            },
-            vendorId: msg.metadata?['vendorId']?.toString() ?? widget.conversationId, 
-            vendorName: widget.title, 
+    final isCustomTotal =
+        meta?['isCustomTotal'] == true || product['isCustomTotal'] == true;
+    final isRedeemed =
+        meta?['redeemedOrderId'] != null || meta?['redeemedAt'] != null;
+    final resolvedVendorId =
+        (meta?['vendorId']?.toString().trim().isNotEmpty == true
+                ? meta!['vendorId'].toString().trim()
+                : _conversationVendorId) ??
+            '';
+    final resolvedVendorName =
+        (meta?['vendorName']?.toString().trim().isNotEmpty == true
+                ? meta!['vendorName'].toString().trim()
+                : widget.title);
+
+    final displayName = isCustomTotal
+        ? (isAr ? 'إجمالي الطلب' : 'Order Total')
+        : (isAr &&
+                product['nameAr'] != null &&
+                product['nameAr'].toString().trim().isNotEmpty
+            ? product['nameAr'].toString().trim()
+            : (product['name']?.toString().trim() ?? s.offerTitle));
+
+    final rawDesc = isAr
+        ? (product['descriptionAr'] ?? product['description'])?.toString().trim()
+        : (product['description'] ?? product['descriptionAr'])?.toString().trim();
+
+    final priceNum =
+        double.tryParse((product['price'] ?? product['basePrice'] ?? 0).toString()) ??
+            0.0;
+    final priceLabel = priceNum == priceNum.roundToDouble()
+        ? priceNum.round().toString()
+        : priceNum.toStringAsFixed(2);
+    final imageUrl = (product['imageUrl'] ?? product['image'])?.toString();
+
+    void openOfferSheet() {
+      if (isRedeemed) return;
+      if (resolvedVendorId.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isAr
+                  ? 'تعذر تحديد المتجر لهذا العرض'
+                  : 'Unable to identify store for this offer',
+            ),
+            backgroundColor: Colors.red,
           ),
         );
-      },
+        return;
+      }
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (context) => OrderOfferBottomSheet(
+          product: {
+            ...product,
+            if (isCustomTotal) 'isCustomTotal': true,
+            'offerMessageId': msg.id,
+          },
+          vendorId: resolvedVendorId,
+          vendorName: resolvedVendorName,
+        ),
+      );
+    }
+
+    return GestureDetector(
+      onTap: openOfferSheet,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: msg.isMe ? Colors.white.withValues(alpha: 0.1) : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white),
+          color: msg.isMe
+              ? Colors.white.withValues(alpha: 0.1)
+              : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: msg.isMe ? Colors.white.withValues(alpha: 0.2) : AppColors.primary.withValues(alpha: 0.2)),
+          border: Border.all(
+            color: msg.isMe
+                ? Colors.white.withValues(alpha: 0.2)
+                : AppColors.primary.withValues(alpha: 0.25),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(LucideIcons.package, color: msg.isMe ? Colors.white : AppColors.primary, size: 20),
+                Icon(
+                  isCustomTotal ? LucideIcons.receipt : LucideIcons.package,
+                  color: msg.isMe ? Colors.white : AppColors.primary,
+                  size: 19,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    s.offerTitle,
+                    isCustomTotal
+                        ? (isAr ? 'طلب غير موجود بالقائمة' : 'Unlisted Order')
+                        : s.offerTitle,
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       color: msg.isMe ? Colors.white : AppColors.primary,
-                      fontSize: 14,
+                      fontSize: 13.5,
                     ),
                   ),
                 ),
+                if (isRedeemed)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.green.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      isAr ? 'تم الطلب' : 'Ordered',
+                      style: const TextStyle(
+                        color: Colors.green,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
               ],
             ),
-            const SizedBox(height: 12),
-            if ((product['imageUrl'] ?? product['image']) != null && (product['imageUrl'] ?? product['image']).toString().isNotEmpty)
+            const SizedBox(height: 10),
+            if (imageUrl != null && imageUrl.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.only(bottom: 10),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: CachedNetworkImage(
-                    imageUrl: ImageUtils.thumbnailUrl((product['imageUrl'] ?? product['image']) as String?),
+                    imageUrl: ImageUtils.thumbnailUrl(imageUrl),
                     width: double.infinity,
                     height: 120,
                     fit: BoxFit.cover,
                     placeholder: (context, url) => Container(
                       height: 120,
                       color: Colors.grey.withValues(alpha: 0.1),
-                      child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                      child: const Center(
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
                     ),
                   ),
                 ),
               ),
             Text(
-              product['name'] ?? '',
+              displayName,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
-                color: msg.isMe ? Colors.white : (isDark ? Colors.white : Colors.black87),
+                fontSize: 15,
+                color: msg.isMe
+                    ? Colors.white
+                    : (isDark ? Colors.white : Colors.black87),
               ),
             ),
-            const SizedBox(height: 4),
+            if (rawDesc != null && rawDesc.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                rawDesc,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: msg.isMe
+                      ? Colors.white.withValues(alpha: 0.85)
+                      : (isDark ? Colors.white70 : Colors.grey.shade700),
+                  height: 1.4,
+                ),
+              ),
+            ],
+            const SizedBox(height: 6),
             Text(
-              '${product['price']} ${s.egp}',
+              '$priceLabel ${s.egp}',
               style: TextStyle(
                 fontWeight: FontWeight.w900,
-                color: msg.isMe ? Colors.white70 : AppColors.primary,
+                color: msg.isMe ? Colors.white : AppColors.primary,
                 fontSize: 16,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: () {
-                  showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    useSafeArea: true,
-                    backgroundColor: Colors.transparent,
-                    builder: (context) => OrderOfferBottomSheet(
-                      product: {
-                        ...product,
-                        'offerMessageId': msg.id,
-                      },
-                      vendorId: msg.metadata?['vendorId']?.toString() ?? widget.conversationId,
-                      vendorName: widget.title,
-                    ),
-                  );
-                },
+                onPressed: isRedeemed ? null : openOfferSheet,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: msg.isMe ? Colors.white : AppColors.primary,
-                  foregroundColor: msg.isMe ? AppColors.primary : Colors.white,
+                  foregroundColor: msg.isMe ? AppColors.primary : Colors.black,
+                  disabledBackgroundColor: Colors.grey.withValues(alpha: 0.2),
+                  disabledForegroundColor:
+                      isDark ? Colors.white54 : Colors.grey.shade600,
                   padding: const EdgeInsets.symmetric(vertical: 10),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                   elevation: 0,
                 ),
-                child: Text(s.orderNow, style: const TextStyle(fontWeight: FontWeight.bold)),
+                child: Text(
+                  isRedeemed
+                      ? (isAr ? 'تم استخدام العرض' : 'Offer Ordered')
+                      : s.orderNow,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
               ),
             ),
           ],

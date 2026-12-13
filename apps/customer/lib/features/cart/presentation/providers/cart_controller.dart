@@ -286,12 +286,21 @@ class Cart extends _$Cart {
     String unit = 'package',
     Map<String, dynamic>? variant,
     List<Map<String, dynamic>> options = const [],
+    String? specialRequest,
   }) async {
     final vendorId = product['vendorId']?.toString() ?? '';
     if (vendorId.isEmpty) {
       debugPrint('Cannot add item: missing vendorId');
       return;
     }
+
+    final rawProductId = (product['productId'] ?? product['id'])?.toString().trim();
+    final resolvedProductId =
+        (rawProductId != null && rawProductId.isNotEmpty) ? rawProductId : null;
+    final rawOfferMsgId = product['offerMessageId']?.toString().trim();
+    final resolvedOfferMsgId =
+        (rawOfferMsgId != null && rawOfferMsgId.isNotEmpty) ? rawOfferMsgId : null;
+    final rawSpecialReq = specialRequest?.trim();
 
     final resetEpoch = _resetEpoch;
     _loadEpoch++;
@@ -300,7 +309,7 @@ class Cart extends _$Cart {
 
       final response = await cartRepo.addItem(
         vendorId,
-        productId: product['id']?.toString(),
+        productId: resolvedProductId,
         quantity: 1,
         selectedUnit: unit,
         variantId: variant?['id']?.toString(),
@@ -308,7 +317,9 @@ class Cart extends _$Cart {
             .map((o) => o['id']?.toString() ?? '')
             .where((id) => id.isNotEmpty)
             .toList(),
-        offerMessageId: product['offerMessageId']?.toString(),
+        specialRequest:
+            (rawSpecialReq != null && rawSpecialReq.isNotEmpty) ? rawSpecialReq : null,
+        offerMessageId: resolvedOfferMsgId,
       );
 
       if (_isDisposed || resetEpoch != _resetEpoch) return;

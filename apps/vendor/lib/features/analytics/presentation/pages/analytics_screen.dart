@@ -16,6 +16,84 @@ class AnalyticsScreen extends ConsumerStatefulWidget {
   final void Function(int index)? onNavigate;
   const AnalyticsScreen({super.key, this.onNavigate});
 
+  static ExportSection buildDriversExportSection(
+    List<AnalyticsDriver> all, {
+    required String query,
+    String? sortBy,
+    required bool ar,
+  }) {
+    var drivers = all.where((d) {
+      if (sortBy == 'debt' && d.walletBalance >= 0) return false;
+      if (query.isEmpty) return true;
+      return d.name.toLowerCase().contains(query) ||
+          (d.phone ?? '').contains(query);
+    }).toList();
+    if (sortBy == 'debt') {
+      drivers.sort((a, b) {
+        final cmp = a.walletBalance.compareTo(b.walletBalance);
+        return cmp != 0 ? cmp : b.totalOrders.compareTo(a.totalOrders);
+      });
+    } else if (sortBy == 'wallet') {
+      drivers.sort((a, b) => b.walletBalance.compareTo(a.walletBalance));
+    } else {
+      drivers.sort((a, b) => b.totalOrders.compareTo(a.totalOrders));
+    }
+    return ExportSection(
+      title: sortBy == 'debt'
+          ? (ar ? 'مديونيات السائقين' : 'Drivers Debt')
+          : (ar ? 'أفضل السائقين' : 'Top Drivers'),
+      headers: ar
+          ? const ['الترتيب', 'الاسم', 'الهاتف', 'المستوى', 'الحالة', 'الطلبات', 'رصيد المحفظة']
+          : const ['Rank', 'Name', 'Phone', 'Tier', 'Status', 'Orders', 'Wallet Balance'],
+      rows: [
+        for (var i = 0; i < drivers.length; i++)
+          [
+            '${i + 1}',
+            drivers[i].name,
+            drivers[i].phone ?? '',
+            _staticTierLabel(drivers[i].tier, ar),
+            _staticDriverStatusLabel(drivers[i].status, ar),
+            '${drivers[i].totalOrders}',
+            drivers[i].walletBalance.toStringAsFixed(2),
+          ],
+      ],
+    );
+  }
+
+  static String _staticTierLabel(String tier, bool ar) {
+    switch (tier.toUpperCase()) {
+      case 'GOLD':
+        return ar ? 'ذهبي' : 'Gold';
+      case 'SILVER':
+        return ar ? 'فضي' : 'Silver';
+      case 'BRONZE':
+        return ar ? 'برونزي' : 'Bronze';
+      case 'PLATINUM':
+        return ar ? 'بلاتيني' : 'Platinum';
+      default:
+        return tier;
+    }
+  }
+
+  static String _staticDriverStatusLabel(String status, bool ar) {
+    switch (status.toUpperCase()) {
+      case 'ONLINE':
+        return ar ? 'متصل' : 'Online';
+      case 'OFFLINE':
+        return ar ? 'غير متصل' : 'Offline';
+      case 'ON_DELIVERY':
+        return ar ? 'في توصيلة' : 'On delivery';
+      case 'ON_BREAK':
+        return ar ? 'في استراحة' : 'On break';
+      case 'SUSPENDED':
+        return ar ? 'موقوف' : 'Suspended';
+      case 'BUSY':
+        return ar ? 'مشغول' : 'Busy';
+      default:
+        return status;
+    }
+  }
+
   static ExportSection buildVendorsExportSection(
     List<AnalyticsVendor> all, {
     required String query,
@@ -23,6 +101,7 @@ class AnalyticsScreen extends ConsumerStatefulWidget {
     required bool ar,
   }) {
     var vendors = all.where((v) {
+      if (sortBy == 'debt' && v.walletBalance >= 0) return false;
       if (query.isEmpty) return true;
       final name = ar ? (v.storeNameAr ?? v.storeName) : v.storeName;
       return name.toLowerCase().contains(query);
@@ -37,11 +116,19 @@ class AnalyticsScreen extends ConsumerStatefulWidget {
       case 'wallet':
         vendors.sort((a, b) => b.walletBalance.compareTo(a.walletBalance));
         break;
+      case 'debt':
+        vendors.sort((a, b) {
+          final cmp = a.walletBalance.compareTo(b.walletBalance);
+          return cmp != 0 ? cmp : b.totalOrders.compareTo(a.totalOrders);
+        });
+        break;
       default:
         vendors.sort((a, b) => b.totalOrders.compareTo(a.totalOrders));
     }
     return ExportSection(
-      title: ar ? 'أفضل المتاجر' : 'Top Vendors',
+      title: sortBy == 'debt'
+          ? (ar ? 'مديونيات المتاجر' : 'Vendors Debt')
+          : (ar ? 'أفضل المتاجر' : 'Top Vendors'),
       headers: ar
           ? const [
               'الترتيب',
@@ -124,6 +211,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
           _SortOption('orders', ordersLabel, LucideIcons.shoppingBag),
           _SortOption('trips', l10n.analyticsTrips, LucideIcons.truck),
           _SortOption('wallet', l10n.analyticsBal, LucideIcons.wallet),
+          _SortOption(
+            'debt',
+            isAr ? 'المديونية' : 'Debt',
+            LucideIcons.circleAlert,
+            accentColor: AppColors.error,
+          ),
         ];
       case 1: // Customers
         return [
@@ -137,6 +230,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
           _SortOption('revenue', l10n.analyticsRevenue, LucideIcons.trendingUp),
           _SortOption('commission', isAr ? 'العمولة' : 'Commission', LucideIcons.percent),
           _SortOption('wallet', l10n.analyticsBal, LucideIcons.wallet),
+          _SortOption(
+            'debt',
+            isAr ? 'المديونية' : 'Debt',
+            LucideIcons.circleAlert,
+            accentColor: AppColors.error,
+          ),
         ];
       case 3: // Products
         return [
@@ -381,6 +480,13 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
                       runSpacing: 8,
                       children: sortOptions.map((opt) {
                         final isSelected = opt.value == validSort;
+                        final activeColor = opt.accentColor ?? AppColors.primary;
+                        final activeFg = opt.accentColor != null
+                            ? Colors.white
+                            : AppColors.onPrimary;
+                        final idleIconColor = opt.accentColor != null
+                            ? opt.accentColor!.withValues(alpha: 0.85)
+                            : textColor.withValues(alpha: 0.7);
                         return Material(
                           color: Colors.transparent,
                           child: InkWell(
@@ -393,19 +499,17 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
                                 vertical: 7,
                               ),
                               decoration: BoxDecoration(
-                                color: isSelected
-                                    ? AppColors.primary
-                                    : surfaceColor,
+                                color: isSelected ? activeColor : surfaceColor,
                                 borderRadius: BorderRadius.circular(20),
                                 border: Border.all(
                                   color: isSelected
-                                      ? AppColors.primary
+                                      ? activeColor
                                       : borderColor,
                                 ),
                                 boxShadow: isSelected
                                     ? [
                                         BoxShadow(
-                                          color: AppColors.primary
+                                          color: activeColor
                                               .withValues(alpha: 0.25),
                                           blurRadius: 8,
                                           offset: const Offset(0, 2),
@@ -420,8 +524,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
                                     opt.icon,
                                     size: 13,
                                     color: isSelected
-                                        ? AppColors.onPrimary
-                                        : textColor.withValues(alpha: 0.7),
+                                        ? activeFg
+                                        : idleIconColor,
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
@@ -432,7 +536,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
                                           ? FontWeight.bold
                                           : FontWeight.w600,
                                       color: isSelected
-                                          ? AppColors.onPrimary
+                                          ? activeFg
                                           : textColor,
                                     ),
                                   ),
@@ -880,38 +984,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
     }
   }
 
-  String _tierLabel(String tier, bool ar) {
-    switch (tier.toUpperCase()) {
-      case 'GOLD':
-        return ar ? 'ذهبي' : 'Gold';
-      case 'SILVER':
-        return ar ? 'فضي' : 'Silver';
-      case 'BRONZE':
-        return ar ? 'برونزي' : 'Bronze';
-      default:
-        return tier;
-    }
-  }
-
-  String _driverStatusLabel(String status, bool ar) {
-    switch (status.toUpperCase()) {
-      case 'ONLINE':
-        return ar ? 'متصل' : 'Online';
-      case 'OFFLINE':
-        return ar ? 'غير متصل' : 'Offline';
-      case 'ON_DELIVERY':
-        return ar ? 'في توصيلة' : 'On delivery';
-      case 'ON_BREAK':
-        return ar ? 'في استراحة' : 'On break';
-      case 'SUSPENDED':
-        return ar ? 'موقوف' : 'Suspended';
-      case 'BUSY':
-        return ar ? 'مشغول' : 'Busy';
-      default:
-        return status;
-    }
-  }
-
   String _fmtDate(DateTime d) => '${d.day}/${d.month}/${d.year}';
 
   String _fmtFileDate(DateTime d) =>
@@ -927,34 +999,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
   ) async {
     final List<AnalyticsDriver> all = await ref
         .read(analyticsRepositoryProvider)
-        .getTopDrivers(limit: 20, from: from, to: to);
-    var drivers = all.where((d) {
-      if (query.isEmpty) return true;
-      return d.name.toLowerCase().contains(query) ||
-          (d.phone ?? '').contains(query);
-    }).toList();
-    if (sortBy == 'wallet') {
-      drivers.sort((a, b) => b.walletBalance.compareTo(a.walletBalance));
-    } else {
-      drivers.sort((a, b) => b.totalOrders.compareTo(a.totalOrders));
-    }
-    return ExportSection(
-      title: ar ? 'أفضل السائقين' : 'Top Drivers',
-      headers: ar
-          ? const ['الترتيب', 'الاسم', 'الهاتف', 'المستوى', 'الحالة', 'الطلبات', 'رصيد المحفظة']
-          : const ['Rank', 'Name', 'Phone', 'Tier', 'Status', 'Orders', 'Wallet Balance'],
-      rows: [
-        for (var i = 0; i < drivers.length; i++)
-          [
-            '${i + 1}',
-            drivers[i].name,
-            drivers[i].phone ?? '',
-            _tierLabel(drivers[i].tier, ar),
-            _driverStatusLabel(drivers[i].status, ar),
-            '${drivers[i].totalOrders}',
-            drivers[i].walletBalance.toStringAsFixed(2),
-          ],
-      ],
+        .getTopDrivers(limit: 200, from: from, to: to);
+    return AnalyticsScreen.buildDriversExportSection(
+      all,
+      query: query,
+      sortBy: sortBy,
+      ar: ar,
     );
   }
 
@@ -1013,7 +1063,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
   ) async {
     final List<AnalyticsVendor> all = await ref
         .read(analyticsRepositoryProvider)
-        .getTopVendors(limit: 20, from: from, to: to);
+        .getTopVendors(limit: 200, from: from, to: to);
     return AnalyticsScreen.buildVendorsExportSection(
       all,
       query: query,
@@ -1061,5 +1111,6 @@ class _SortOption {
   final String value;
   final String label;
   final IconData icon;
-  const _SortOption(this.value, this.label, this.icon);
+  final Color? accentColor;
+  const _SortOption(this.value, this.label, this.icon, {this.accentColor});
 }

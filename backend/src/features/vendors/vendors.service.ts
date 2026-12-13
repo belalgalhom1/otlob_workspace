@@ -1033,18 +1033,27 @@ export class VendorsService {
                 include: {
                   options: {
                     where: { isActive: true },
-                    orderBy: { name: Prisma.SortOrder.asc },
+                    orderBy: [
+                      { priceAdded: Prisma.SortOrder.asc },
+                      { name: Prisma.SortOrder.asc },
+                    ],
                   },
                 },
               },
             },
-            orderBy: { name: Prisma.SortOrder.asc },
+            orderBy: [
+              { basePrice: Prisma.SortOrder.asc },
+              { name: Prisma.SortOrder.asc },
+            ],
           },
           optionGroups: {
             include: {
               options: {
                 where: { isActive: true },
-                orderBy: { name: Prisma.SortOrder.asc },
+                orderBy: [
+                  { priceAdded: Prisma.SortOrder.asc },
+                  { name: Prisma.SortOrder.asc },
+                ],
               },
             },
           },
@@ -1407,54 +1416,107 @@ export class VendorsService {
                 : basePrice;
           }
 
-          // Map variants with discount calculations
-          const mappedVariants = (p.variants || []).map((v: any) => {
-            const vBasePrice = Number(v.basePrice || 0);
-            const vRawCompare = v.comparePrice ? Number(v.comparePrice) : null;
-            const originalRef =
-              vRawCompare && vRawCompare > vBasePrice
-                ? vRawCompare
-                : vBasePrice;
+          const sortOptionGroupsByPrice = (groups: any[] = []) =>
+            groups.map((g: any) => ({
+              ...g,
+              options: [...(g.options || [])].sort((a: any, b: any) => {
+                const diff =
+                  Number(a?.priceAdded ?? 0) - Number(b?.priceAdded ?? 0);
+                if (diff !== 0) return diff;
+                return String(a?.name ?? '').localeCompare(
+                  String(b?.name ?? ''),
+                );
+              }),
+            }));
 
-            let vEffectivePrice = vBasePrice;
-            let vEffectiveCompare = vRawCompare;
-
-            // 1. Check for a dedicated variant-specific active offer first!
-            const variantOffer = variantOffersMap.get(v.id);
-            if (variantOffer) {
-              vEffectivePrice = Number(variantOffer.offerPrice);
-              vEffectiveCompare = variantOffer.originalPrice
-                ? Number(variantOffer.originalPrice)
-                : originalRef;
-            } else if (productDiscountRatio > 0) {
-              // 2. Apply product-wide proportional discount against the variant's
-              // selling basePrice so an inflated comparePrice cannot raise the price.
-              vEffectivePrice = Math.max(
-                0,
-                Math.round(vBasePrice * (1 - productDiscountRatio)),
+          const computeMinRequiredOptionsCost = (groups: any[] = []): number => {
+            let total = 0;
+            for (const g of groups) {
+              const rawMin = Number(g?.minSelect ?? 0);
+              const effectiveMin = g?.isRequired
+                ? Math.max(rawMin, 1)
+                : rawMin;
+              if (effectiveMin <= 0) continue;
+              const opts = [...(g?.options || [])].sort(
+                (a: any, b: any) =>
+                  Number(a?.priceAdded ?? 0) - Number(b?.priceAdded ?? 0),
               );
-              vEffectiveCompare = originalRef;
-            }
-
-            return {
-              ...v,
-              price: vEffectivePrice,
-              basePrice: vBasePrice,
-              comparePrice:
-                vEffectiveCompare && vEffectiveCompare > vEffectivePrice
-                  ? vEffectiveCompare
-                  : null,
-            };
-          });
-
-          // If product has variants, starting price reflects the lowest variant price
-          if (p.hasVariants && mappedVariants.length > 0) {
-            let minVariant = mappedVariants[0];
-            for (const mv of mappedVariants) {
-              if (mv.price < minVariant.price) {
-                minVariant = mv;
+              const take = Math.min(effectiveMin, opts.length);
+              for (let i = 0; i < take; i++) {
+                total += Number(opts[i]?.priceAdded ?? 0);
               }
             }
+            return total;
+          };
+
+          const sortedProductOptionGroups = sortOptionGroupsByPrice(
+            p.optionGroups || [],
+          );
+
+          // Map variants with discount calculations & price-sorted option groups
+          const mappedVariants = (p.variants || [])
+            .map((v: any) => {
+              const vBasePrice = Number(v.basePrice || 0);
+              const vRawCompare = v.comparePrice
+                ? Number(v.comparePrice)
+                : null;
+              const originalRef =
+                vRawCompare && vRawCompare > vBasePrice
+                  ? vRawCompare
+                  : vBasePrice;
+
+              let vEffectivePrice = vBasePrice;
+              let vEffectiveCompare = vRawCompare;
+
+              // 1. Check for a dedicated variant-specific active offer first!
+              const variantOffer = variantOffersMap.get(v.id);
+              if (variantOffer) {
+                vEffectivePrice = Number(variantOffer.offerPrice);
+                vEffectiveCompare = variantOffer.originalPrice
+                  ? Number(variantOffer.originalPrice)
+                  : originalRef;
+              } else if (productDiscountRatio > 0) {
+                // 2. Apply product-wide proportional discount against the variant's
+                // selling basePrice so an inflated comparePrice cannot raise the price.
+                vEffectivePrice = Math.max(
+                  0,
+                  Math.round(vBasePrice * (1 - productDiscountRatio)),
+                );
+                vEffectiveCompare = originalRef;
+              }
+
+              return {
+                ...v,
+                price: vEffectivePrice,
+                basePrice: vBasePrice,
+                comparePrice:
+                  vEffectiveCompare && vEffectiveCompare > vEffectivePrice
+                    ? vEffectiveCompare
+                    : null,
+                optionGroups: sortOptionGroupsByPrice(v.optionGroups || []),
+              };
+            })
+            .sort((a: any, b: any) => {
+              const aStart =
+                a.price + computeMinRequiredOptionsCost(a.optionGroups);
+              const bStart =
+                b.price + computeMinRequiredOptionsCost(b.optionGroups);
+              if (aStart !== bStart) return aStart - bStart;
+              if (a.price !== b.price) return a.price - b.price;
+              return String(a.name ?? '').localeCompare(String(b.name ?? ''));
+            });
+
+          // If product has variants, starting price reflects the lowest in-stock variant price
+          // (falling back to the lowest overall variant when all variants are out of stock).
+          if ((p.hasVariants || mappedVariants.length > 0) && mappedVariants.length > 0) {
+            const inStockVariants = mappedVariants.filter((mv: any) => {
+              const tracks = mv.tracksStock == null ? true : mv.tracksStock === true;
+              const stock = mv.stock == null ? null : Number(mv.stock);
+              return !(tracks && stock !== null && stock <= 0);
+            });
+            const candidates =
+              inStockVariants.length > 0 ? inStockVariants : mappedVariants;
+            const minVariant = candidates[0];
             effectivePrice = minVariant.price;
             effectiveComparePrice = minVariant.comparePrice;
           }
@@ -1479,7 +1541,7 @@ export class VendorsService {
             stripsPerPackage: p.stripsPerPackage,
             hasVariants: p.hasVariants,
             variants: mappedVariants,
-            optionGroups: p.optionGroups || [],
+            optionGroups: sortedProductOptionGroups,
             branchAvailabilityMode: p.branchAvailabilityMode,
             branchAvailability: p.branchAvailability,
           };

@@ -1312,6 +1312,61 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'HomeScreen business type categories scroll horizontally with consistent icon and label sizing when 7+ types exist',
+    (tester) async {
+      final manyCategoriesData = HomeData(
+        categories: [
+          {'id': 'all', 'name': 'All', 'nameAr': 'الكل', 'type': 'all'},
+          {'id': '1', 'name': 'Restaurants', 'nameAr': 'مطاعم', 'type': 'restaurants', 'iconUrl': ''},
+          {'id': '2', 'name': 'Pharmacies', 'nameAr': 'صيدليات', 'type': 'pharmacy', 'iconUrl': ''},
+          {'id': '3', 'name': 'Supermarket', 'nameAr': 'سوبر ماركت', 'type': 'supermarket', 'iconUrl': ''},
+          {'id': '4', 'name': 'Meat & Frozen', 'nameAr': 'لحوم ومجمدات', 'type': 'meat', 'iconUrl': ''},
+          {'id': '5', 'name': 'Stationery', 'nameAr': 'أدوات مكتبية', 'type': 'stationery', 'iconUrl': ''},
+          {'id': '6', 'name': 'Fruits & Veggies', 'nameAr': 'فواكه وخضروات', 'type': 'produce', 'iconUrl': ''},
+        ],
+        products: _buildSampleHomeData().products,
+        promotions: _buildSampleHomeData().promotions,
+        offers: _buildSampleHomeData().offers,
+      );
+
+      await _pumpHome(
+        tester,
+        viewport: const Size(390, 844),
+        safeAreaPadding: const EdgeInsets.only(top: 47, bottom: 34),
+        locale: const Locale('ar'),
+        themeMode: ThemeMode.light,
+        data: manyCategoriesData,
+      );
+      expect(tester.takeException(), isNull);
+
+      final scrollFinder = find.byKey(const ValueKey('home_categories_scroll_view'));
+      expect(scrollFinder, findsOneWidget);
+      final scrollWidget = tester.widget<SingleChildScrollView>(scrollFinder);
+      expect(scrollWidget.scrollDirection, Axis.horizontal);
+
+      // Verify consistent icon sizes (not squashed) and no FittedBox shrinking labels
+      final allRect = tester.getSize(find.byKey(const ValueKey('home_all_category_tile')));
+      final produceRect = tester.getSize(find.byKey(const ValueKey('home_category_tile_produce')));
+      expect(produceRect.width, closeTo(allRect.width, 1.0));
+      expect(produceRect.height, closeTo(allRect.height, 1.0));
+
+      final allLabel = tester.widget<Text>(find.text('الكل'));
+      final produceLabel = tester.widget<Text>(find.text('فواكه وخضروات'));
+      expect(produceLabel.style?.fontSize, allLabel.style?.fontSize);
+      expect(
+        find.ancestor(of: find.text('فواكه وخضروات'), matching: find.byType(FittedBox)),
+        findsNothing,
+      );
+
+      // Verify the horizontal list actually scrolls to reveal the trailing category
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(of: scrollFinder, matching: find.byType(Scrollable)),
+      );
+      expect(scrollable.position.maxScrollExtent, greaterThan(50.0));
+    },
+  );
 }
 
 class _CountingHomeController extends HomeController {

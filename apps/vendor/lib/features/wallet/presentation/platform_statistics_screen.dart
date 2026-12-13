@@ -48,6 +48,17 @@ class PlatformStatisticsScreen extends ConsumerWidget {
             ),
           ),
           StatisticSummaryItem(
+            labelAr: 'إجمالي الرحلات',
+            labelEn: 'Total Rides',
+            icon: Icons.directions_car_outlined,
+            value: (rows) => intFmt.format(
+              rows.fold<int>(
+                0,
+                (s, r) => s + StatisticsFormat.intOf(r['totalRides']),
+              ),
+            ),
+          ),
+          StatisticSummaryItem(
             labelAr: 'إجمالي أرباح المنصة',
             labelEn: 'Total Admin Revenue',
             icon: Icons.trending_up,
@@ -97,6 +108,11 @@ class PlatformStatisticsScreen extends ConsumerWidget {
             value: (row) => '${StatisticsFormat.intOf(row['totalOrders'])}',
           ),
           StatisticExportColumn(
+            labelAr: 'الرحلات',
+            labelEn: 'Rides',
+            value: (row) => '${StatisticsFormat.intOf(row['totalRides'])}',
+          ),
+          StatisticExportColumn(
             labelAr: 'أرباح المنصة',
             labelEn: 'Admin Revenue',
             value: (row) => StatisticsFormat.numOf(row['totalAdminRevenue'])
@@ -137,6 +153,7 @@ class PlatformStatisticsScreen extends ConsumerWidget {
         ],
         rowDetails: (row) {
           final orders = intFmt.format(StatisticsFormat.intOf(row['totalOrders']));
+          final rides = intFmt.format(StatisticsFormat.intOf(row['totalRides']));
           final deliveryProfit = moneyFmt.format(
             StatisticsFormat.numOf(row['totalDeliveryProfit']),
           );
@@ -152,6 +169,7 @@ class PlatformStatisticsScreen extends ConsumerWidget {
           final currency = cur();
           return [
             isArabic() ? '$orders طلب' : '$orders orders',
+            isArabic() ? '$rides رحلة' : '$rides rides',
             isArabic()
                 ? 'ربح التوصيل $deliveryProfit $currency'
                 : 'Delivery profit $deliveryProfit $currency',

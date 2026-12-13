@@ -25,6 +25,8 @@ class _$UserNotificationSettingsResponseDto
   @override
   final bool ticketUpdates;
   @override
+  final bool paymentUpdates;
+  @override
   final DateTime? updatedAt;
 
   factory _$UserNotificationSettingsResponseDto([
@@ -41,6 +43,7 @@ class _$UserNotificationSettingsResponseDto
     required this.promotions,
     required this.system,
     required this.ticketUpdates,
+    required this.paymentUpdates,
     this.updatedAt,
   }) : super._();
   @override
@@ -64,6 +67,7 @@ class _$UserNotificationSettingsResponseDto
         promotions == other.promotions &&
         system == other.system &&
         ticketUpdates == other.ticketUpdates &&
+        paymentUpdates == other.paymentUpdates &&
         updatedAt == other.updatedAt;
   }
 
@@ -78,6 +82,7 @@ class _$UserNotificationSettingsResponseDto
     _$hash = $jc(_$hash, promotions.hashCode);
     _$hash = $jc(_$hash, system.hashCode);
     _$hash = $jc(_$hash, ticketUpdates.hashCode);
+    _$hash = $jc(_$hash, paymentUpdates.hashCode);
     _$hash = $jc(_$hash, updatedAt.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
@@ -94,6 +99,7 @@ class _$UserNotificationSettingsResponseDto
           ..add('promotions', promotions)
           ..add('system', system)
           ..add('ticketUpdates', ticketUpdates)
+          ..add('paymentUpdates', paymentUpdates)
           ..add('updatedAt', updatedAt))
         .toString();
   }
@@ -140,6 +146,11 @@ class UserNotificationSettingsResponseDtoBuilder
   set ticketUpdates(bool? ticketUpdates) =>
       _$this._ticketUpdates = ticketUpdates;
 
+  bool? _paymentUpdates;
+  bool? get paymentUpdates => _$this._paymentUpdates;
+  set paymentUpdates(bool? paymentUpdates) =>
+      _$this._paymentUpdates = paymentUpdates;
+
   DateTime? _updatedAt;
   DateTime? get updatedAt => _$this._updatedAt;
   set updatedAt(DateTime? updatedAt) => _$this._updatedAt = updatedAt;
@@ -159,6 +170,7 @@ class UserNotificationSettingsResponseDtoBuilder
       _promotions = $v.promotions;
       _system = $v.system;
       _ticketUpdates = $v.ticketUpdates;
+      _paymentUpdates = $v.paymentUpdates;
       _updatedAt = $v.updatedAt;
       _$v = null;
     }
@@ -215,6 +227,11 @@ class UserNotificationSettingsResponseDtoBuilder
             ticketUpdates,
             r'UserNotificationSettingsResponseDto',
             'ticketUpdates',
+          ),
+          paymentUpdates: BuiltValueNullFieldError.checkNotNull(
+            paymentUpdates,
+            r'UserNotificationSettingsResponseDto',
+            'paymentUpdates',
           ),
           updatedAt: updatedAt,
         );

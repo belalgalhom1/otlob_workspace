@@ -712,8 +712,8 @@ export class OrdersStateService {
     });
 
     const nextStatus =
-      (order.paymentMethod === 'MOBILE_WALLET' ||
-        Number((order as any).upfrontAmount ?? 0) > 0) &&
+      (Number((order as any).upfrontAmount ?? 0) > 0 ||
+        order.status === OrderStatus.PENDING_PAYMENT) &&
       order.paymentStatus !== 'COMPLETED'
         ? OrderStatus.PENDING_PAYMENT
         : OrderStatus.DRIVER_ASSIGNED;

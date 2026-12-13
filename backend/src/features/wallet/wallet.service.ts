@@ -16,6 +16,11 @@ import {
   CreateWalletTopUpDto,
   ReviewWalletTopUpDto,
   ProcessManualTransactionDto,
+  QuerySettlementLogsDto,
+  SettlementLogCategory,
+  SettlementLogStatusFilter,
+  QueryPlatformTransactionsDto,
+  PlatformTransactionSource,
 } from './dto/wallet.dto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
@@ -954,6 +959,927 @@ export class WalletService {
       CASH_COLLECTION: 'CASH_COLLECTED',
     };
     return map[type] ?? type;
+  }
+
+  // ─── Super Admin: Unified Settlement Log ──────────────────────────────────
+
+  async getSettlementLogs(dto: QuerySettlementLogsDto = {}) {
+    const category = dto.category ?? SettlementLogCategory.ALL;
+    const statusFilter = dto.status ?? SettlementLogStatusFilter.ALL;
+    const search = (dto.search ?? '').trim().toLowerCase();
+    const page = Math.max(1, Number(dto.page ?? 1));
+    const limit = Math.min(100, Math.max(1, Number(dto.limit ?? 30)));
+
+    const fromDate = dto.from ? new Date(dto.from) : undefined;
+    const toDate = dto.to ? new Date(dto.to) : undefined;
+    const dateRange: Prisma.DateTimeFilter | undefined =
+      fromDate || toDate
+        ? {
+            ...(fromDate && !Number.isNaN(fromDate.getTime())
+              ? { gte: fromDate }
+              : {}),
+            ...(toDate && !Number.isNaN(toDate.getTime())
+              ? { lte: toDate }
+              : {}),
+          }
+        : undefined;
+
+    const wantTopUps =
+      category === SettlementLogCategory.ALL ||
+      category === SettlementLogCategory.TOPUP_REQUEST;
+    const wantDriverTx =
+      category === SettlementLogCategory.ALL ||
+      category === SettlementLogCategory.DRIVER_SETTLEMENT;
+    const wantVendorTx =
+      category === SettlementLogCategory.ALL ||
+      category === SettlementLogCategory.VENDOR_SETTLEMENT;
+    const wantManagerTx =
+      category === SettlementLogCategory.ALL ||
+      category === SettlementLogCategory.DRIVER_MANAGER_SETTLEMENT;
+
+    // Fetch a bounded recent window per source (up to 500 each) so unified
+    // cross-table chronological sorting & totals stay fast and deterministic.
+    const perSourceTake = 500;
+
+    const [
+      topUpRows,
+      driverTxRows,
+      vendorTxRows,
+      managerTxRows,
+      allDrivers,
+      allVendors,
+    ] = await Promise.all([
+        wantTopUps
+          ? this.prisma.walletTopUpRequest.findMany({
+              where: {
+                ...(dateRange ? { createdAt: dateRange } : {}),
+              },
+              include: {
+                driver: {
+                  select: {
+                    id: true,
+                    name: true,
+                    avatar: true,
+                    user: {
+                      select: { id: true, name: true, phone: true, avatar: true },
+                    },
+                  },
+                },
+                platformWallet: {
+                  select: { id: true, type: true, number: true },
+                },
+                approvedBy: {
+                  select: { id: true, name: true, role: true },
+                },
+              },
+              orderBy: { createdAt: 'desc' },
+              take: perSourceTake,
+            })
+          : Promise.resolve([]),
+
+        wantDriverTx
+          ? this.prisma.driverWalletTransaction.findMany({
+              where: {
+                ...(dateRange ? { createdAt: dateRange } : {}),
+                OR: [
+                  { isManualAdjustment: true },
+                  {
+                    type: {
+                      in: [
+                        WalletTransactionType.PAYOUT,
+                        WalletTransactionType.ADJUSTMENT,
+                        WalletTransactionType.PENALTY,
+                        WalletTransactionType.BONUS,
+                      ],
+                    },
+                  },
+                ],
+                AND: [
+                  {
+                    OR: [
+                      { idempotencyKey: null },
+                      {
+                        NOT: {
+                          OR: [
+                            { idempotencyKey: { startsWith: 'topup:' } },
+                            { idempotencyKey: { startsWith: 'settle:' } },
+                          ],
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+              include: {
+                driver: {
+                  select: {
+                    id: true,
+                    name: true,
+                    avatar: true,
+                    user: {
+                      select: { id: true, name: true, phone: true, avatar: true },
+                    },
+                  },
+                },
+              },
+              orderBy: { createdAt: 'desc' },
+              take: perSourceTake,
+            })
+          : Promise.resolve([]),
+
+        wantVendorTx
+          ? this.prisma.vendorWalletTransaction.findMany({
+              where: {
+                ...(dateRange ? { createdAt: dateRange } : {}),
+                type: {
+                  in: [
+                    VendorTransactionType.PAYOUT,
+                    VendorTransactionType.REFUND,
+                    VendorTransactionType.ADJUSTMENT,
+                  ],
+                },
+              },
+              include: {
+                vendor: {
+                  select: {
+                    id: true,
+                    storeName: true,
+                    storeNameAr: true,
+                    phone: true,
+                    logo: true,
+                  },
+                },
+              },
+              orderBy: { createdAt: 'desc' },
+              take: perSourceTake,
+            })
+          : Promise.resolve([]),
+
+        wantManagerTx
+          ? this.prisma.driverManagerWalletTransaction.findMany({
+              where: {
+                ...(dateRange ? { createdAt: dateRange } : {}),
+                type: { in: ['PAYOUT', 'ADJUSTMENT'] },
+              },
+              include: {
+                manager: {
+                  select: {
+                    id: true,
+                    user: {
+                      select: { id: true, name: true, phone: true, avatar: true },
+                    },
+                  },
+                },
+                processedBy: {
+                  select: { id: true, name: true, role: true },
+                },
+              },
+              orderBy: { createdAt: 'desc' },
+              take: perSourceTake,
+            })
+          : Promise.resolve([]),
+
+        typeof this.prisma.driver?.findMany === 'function'
+          ? this.prisma.driver.findMany({
+              where: { deletedAt: null },
+              select: {
+                id: true,
+                name: true,
+                avatar: true,
+                walletBalance: true,
+                hasUnpaidCommission: true,
+                ordersSinceSettlement: true,
+                user: {
+                  select: { name: true, phone: true, avatar: true },
+                },
+              },
+              take: perSourceTake,
+            })
+          : Promise.resolve([]),
+
+        typeof this.prisma.vendor?.findMany === 'function'
+          ? this.prisma.vendor.findMany({
+              where: { deletedAt: null },
+              select: {
+                id: true,
+                storeName: true,
+                storeNameAr: true,
+                phone: true,
+                logo: true,
+                walletBalance: true,
+              },
+              take: perSourceTake,
+            })
+          : Promise.resolve([]),
+      ]);
+
+    type SettlementLogEntry = {
+      id: string;
+      category: SettlementLogCategory;
+      type: string;
+      status: 'APPROVED' | 'REJECTED' | 'PENDING' | 'COMPLETED';
+      amount: number;
+      balanceAfter: number | null;
+      entityId: string;
+      entityType: 'DRIVER' | 'VENDOR' | 'DRIVER_MANAGER';
+      entityName: string;
+      entityNameAr: string;
+      entityPhone: string | null;
+      entityAvatar: string | null;
+      actorName: string | null;
+      actorRole: string | null;
+      platformWalletNumber: string | null;
+      platformWalletType: string | null;
+      receiptUrl: string | null;
+      notes: string | null;
+      referenceId: string | null;
+      createdAt: string;
+      timestampMs: number;
+    };
+
+    const entries: SettlementLogEntry[] = [];
+
+    for (const r of topUpRows as any[]) {
+      const driverName =
+        r.driver?.name || r.driver?.user?.name || 'Driver';
+      const ts = r.reviewedAt ?? r.createdAt;
+      const dateObj = ts ? new Date(ts) : new Date(0);
+      const status = (r.status ?? 'PENDING') as
+        | 'APPROVED'
+        | 'REJECTED'
+        | 'PENDING';
+      entries.push({
+        id: `topup:${r.id}`,
+        category: SettlementLogCategory.TOPUP_REQUEST,
+        type: `TOPUP_${status}`,
+        status,
+        amount: Number(r.amount ?? 0),
+        balanceAfter: null,
+        entityId: r.driverId,
+        entityType: 'DRIVER',
+        entityName: driverName,
+        entityNameAr: driverName,
+        entityPhone: r.driver?.user?.phone ?? null,
+        entityAvatar: r.driver?.avatar ?? r.driver?.user?.avatar ?? null,
+        actorName: r.approvedBy?.name ?? null,
+        actorRole: r.approvedBy?.role ?? null,
+        platformWalletNumber: r.platformWallet?.number ?? null,
+        platformWalletType: r.platformWallet?.type ?? null,
+        receiptUrl: r.receiptUrl ?? null,
+        notes: r.notes ?? null,
+        referenceId: r.id,
+        createdAt: dateObj.toISOString(),
+        timestampMs: dateObj.getTime(),
+      });
+    }
+
+    for (const tx of driverTxRows as any[]) {
+      const driverName =
+        tx.driver?.name || tx.driver?.user?.name || 'Driver';
+      const dateObj = tx.createdAt ? new Date(tx.createdAt) : new Date(0);
+      entries.push({
+        id: `driver_tx:${tx.id}`,
+        category: SettlementLogCategory.DRIVER_SETTLEMENT,
+        type: String(tx.type ?? 'ADJUSTMENT'),
+        status: 'COMPLETED',
+        amount: Number(tx.amount ?? 0),
+        balanceAfter:
+          tx.balanceAfter != null ? Number(tx.balanceAfter) : null,
+        entityId: tx.driverId,
+        entityType: 'DRIVER',
+        entityName: driverName,
+        entityNameAr: driverName,
+        entityPhone: tx.driver?.user?.phone ?? null,
+        entityAvatar: tx.driver?.avatar ?? tx.driver?.user?.avatar ?? null,
+        actorName: null,
+        actorRole: null,
+        platformWalletNumber: null,
+        platformWalletType: null,
+        receiptUrl: null,
+        notes: tx.note || tx.description || null,
+        referenceId: tx.referenceId ?? tx.orderId ?? tx.id,
+        createdAt: dateObj.toISOString(),
+        timestampMs: dateObj.getTime(),
+      });
+    }
+
+    for (const tx of vendorTxRows as any[]) {
+      const storeName = tx.vendor?.storeName || tx.vendor?.storeNameAr || 'Vendor';
+      const storeNameAr = tx.vendor?.storeNameAr || storeName;
+      const dateObj = tx.createdAt ? new Date(tx.createdAt) : new Date(0);
+      entries.push({
+        id: `vendor_tx:${tx.id}`,
+        category: SettlementLogCategory.VENDOR_SETTLEMENT,
+        type: String(tx.type ?? 'PAYOUT'),
+        status: 'COMPLETED',
+        amount: Number(tx.amount ?? 0),
+        balanceAfter:
+          tx.balanceAfter != null ? Number(tx.balanceAfter) : null,
+        entityId: tx.vendorId,
+        entityType: 'VENDOR',
+        entityName: storeName,
+        entityNameAr: storeNameAr,
+        entityPhone: tx.vendor?.phone ?? null,
+        entityAvatar: tx.vendor?.logo ?? null,
+        actorName: null,
+        actorRole: null,
+        platformWalletNumber: null,
+        platformWalletType: null,
+        receiptUrl: null,
+        notes: tx.description ?? null,
+        referenceId: tx.referenceId ?? tx.orderId ?? tx.id,
+        createdAt: dateObj.toISOString(),
+        timestampMs: dateObj.getTime(),
+      });
+    }
+
+    for (const tx of managerTxRows as any[]) {
+      const managerName = tx.manager?.user?.name || 'Driver Manager';
+      const dateObj = tx.createdAt ? new Date(tx.createdAt) : new Date(0);
+      entries.push({
+        id: `manager_tx:${tx.id}`,
+        category: SettlementLogCategory.DRIVER_MANAGER_SETTLEMENT,
+        type: String(tx.type ?? 'PAYOUT'),
+        status: 'COMPLETED',
+        amount: Number(tx.amount ?? 0),
+        balanceAfter:
+          tx.balanceAfter != null ? Number(tx.balanceAfter) : null,
+        entityId: tx.managerId,
+        entityType: 'DRIVER_MANAGER',
+        entityName: managerName,
+        entityNameAr: managerName,
+        entityPhone: tx.manager?.user?.phone ?? null,
+        entityAvatar: tx.manager?.user?.avatar ?? null,
+        actorName: tx.processedBy?.name ?? null,
+        actorRole: tx.processedBy?.role ?? null,
+        platformWalletNumber: null,
+        platformWalletType: null,
+        receiptUrl: tx.receiptUrl ?? null,
+        notes: tx.description ?? null,
+        referenceId: tx.referenceId ?? tx.id,
+        createdAt: dateObj.toISOString(),
+        timestampMs: dateObj.getTime(),
+      });
+    }
+
+    let filtered = entries;
+
+    if (statusFilter !== SettlementLogStatusFilter.ALL) {
+      filtered = filtered.filter((e) => e.status === statusFilter);
+    }
+
+    if (search.length > 0) {
+      filtered = filtered.filter((e) => {
+        const haystack = [
+          e.entityName,
+          e.entityNameAr,
+          e.entityPhone,
+          e.actorName,
+          e.notes,
+          e.platformWalletNumber,
+          e.type,
+          e.referenceId,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(search);
+      });
+    }
+
+    filtered.sort((a, b) => b.timestampMs - a.timestampMs);
+
+    let driverTopUpsApprovedTotal = 0;
+    let driverTopUpsApprovedCount = 0;
+    let driverTopUpsRejectedCount = 0;
+    let driverTopUpsPendingCount = 0;
+    let vendorPayoutsTotal = 0;
+    let driverAdjustmentsTotal = 0;
+    let driverManagerPayoutsTotal = 0;
+
+    for (const e of filtered) {
+      if (e.category === SettlementLogCategory.TOPUP_REQUEST) {
+        if (e.status === 'APPROVED') {
+          driverTopUpsApprovedTotal += Math.abs(e.amount);
+          driverTopUpsApprovedCount++;
+        } else if (e.status === 'REJECTED') {
+          driverTopUpsRejectedCount++;
+        } else if (e.status === 'PENDING') {
+          driverTopUpsPendingCount++;
+        }
+      } else if (e.category === SettlementLogCategory.VENDOR_SETTLEMENT) {
+        vendorPayoutsTotal += Math.abs(e.amount);
+      } else if (e.category === SettlementLogCategory.DRIVER_SETTLEMENT) {
+        driverAdjustmentsTotal += e.amount;
+      } else if (
+        e.category === SettlementLogCategory.DRIVER_MANAGER_SETTLEMENT
+      ) {
+        driverManagerPayoutsTotal += Math.abs(e.amount);
+      }
+    }
+
+    // Build authoritative per-account debt & payment status overview:
+    // who owes money, total owed, who paid vs who hasn't, and total settled.
+    const paidByAccount = new Map<
+      string,
+      { totalPaid: number; settlementCount: number; lastSettledMs: number; lastSettledAt: string | null }
+    >();
+
+    const recordAccountPayment = (key: string, amount: number, createdAt: string, tsMs: number) => {
+      if (amount <= 0) return;
+      const cur = paidByAccount.get(key) ?? {
+        totalPaid: 0,
+        settlementCount: 0,
+        lastSettledMs: 0,
+        lastSettledAt: null,
+      };
+      cur.totalPaid += amount;
+      cur.settlementCount += 1;
+      if (tsMs >= cur.lastSettledMs) {
+        cur.lastSettledMs = tsMs;
+        cur.lastSettledAt = createdAt;
+      }
+      paidByAccount.set(key, cur);
+    };
+
+    for (const e of entries) {
+      if (e.category === SettlementLogCategory.TOPUP_REQUEST && e.status === 'APPROVED') {
+        recordAccountPayment(`${e.entityType}:${e.entityId}`, Math.abs(e.amount), e.createdAt, e.timestampMs);
+      } else if (e.category === SettlementLogCategory.DRIVER_SETTLEMENT && e.amount > 0) {
+        recordAccountPayment(`${e.entityType}:${e.entityId}`, e.amount, e.createdAt, e.timestampMs);
+      } else if (e.category === SettlementLogCategory.VENDOR_SETTLEMENT && e.amount !== 0) {
+        recordAccountPayment(`${e.entityType}:${e.entityId}`, Math.abs(e.amount), e.createdAt, e.timestampMs);
+      }
+    }
+
+    type AccountSettlementStatus = {
+      entityId: string;
+      entityType: 'DRIVER' | 'VENDOR';
+      entityName: string;
+      entityNameAr: string;
+      entityPhone: string | null;
+      entityAvatar: string | null;
+      walletBalance: number;
+      owedAmount: number;
+      totalPaid: number;
+      settlementCount: number;
+      lastSettledAt: string | null;
+      hasUnpaidCommission: boolean;
+      ordersSinceSettlement: number;
+      paymentStatus: 'UNSETTLED' | 'PARTIALLY_SETTLED' | 'SETTLED';
+    };
+
+    const accounts: AccountSettlementStatus[] = [];
+
+    for (const d of allDrivers as any[]) {
+      const balance = Number(d.walletBalance ?? 0);
+      const owedAmount = balance < 0 ? Math.abs(balance) : 0;
+      const paidInfo = paidByAccount.get(`DRIVER:${d.id}`);
+      const totalPaid = paidInfo?.totalPaid ?? 0;
+      const settlementCount = paidInfo?.settlementCount ?? 0;
+      const hasUnpaidCommission = Boolean(d.hasUnpaidCommission);
+      if (owedAmount === 0 && totalPaid === 0 && !hasUnpaidCommission) continue;
+
+      const driverName = d.name || d.user?.name || 'Driver';
+      const paymentStatus: AccountSettlementStatus['paymentStatus'] =
+        owedAmount > 0
+          ? totalPaid > 0
+            ? 'PARTIALLY_SETTLED'
+            : 'UNSETTLED'
+          : 'SETTLED';
+
+      accounts.push({
+        entityId: d.id,
+        entityType: 'DRIVER',
+        entityName: driverName,
+        entityNameAr: driverName,
+        entityPhone: d.user?.phone ?? null,
+        entityAvatar: d.avatar ?? d.user?.avatar ?? null,
+        walletBalance: balance,
+        owedAmount,
+        totalPaid,
+        settlementCount,
+        lastSettledAt: paidInfo?.lastSettledAt ?? null,
+        hasUnpaidCommission,
+        ordersSinceSettlement: Number(d.ordersSinceSettlement ?? 0),
+        paymentStatus,
+      });
+    }
+
+    for (const v of allVendors as any[]) {
+      const balance = Number(v.walletBalance ?? 0);
+      const owedAmount = balance < 0 ? Math.abs(balance) : 0;
+      const paidInfo = paidByAccount.get(`VENDOR:${v.id}`);
+      const totalPaid = paidInfo?.totalPaid ?? 0;
+      const settlementCount = paidInfo?.settlementCount ?? 0;
+      if (owedAmount === 0 && totalPaid === 0) continue;
+
+      const nameEn = v.storeName || v.storeNameAr || 'Vendor';
+      const nameAr = v.storeNameAr || v.storeName || 'متجر';
+      const paymentStatus: AccountSettlementStatus['paymentStatus'] =
+        owedAmount > 0
+          ? totalPaid > 0
+            ? 'PARTIALLY_SETTLED'
+            : 'UNSETTLED'
+          : 'SETTLED';
+
+      accounts.push({
+        entityId: v.id,
+        entityType: 'VENDOR',
+        entityName: nameEn,
+        entityNameAr: nameAr,
+        entityPhone: v.phone ?? null,
+        entityAvatar: v.logo ?? null,
+        walletBalance: balance,
+        owedAmount,
+        totalPaid,
+        settlementCount,
+        lastSettledAt: paidInfo?.lastSettledAt ?? null,
+        hasUnpaidCommission: false,
+        ordersSinceSettlement: 0,
+        paymentStatus,
+      });
+    }
+
+    const filteredAccounts =
+      search.length > 0
+        ? accounts.filter((a) =>
+            [a.entityName, a.entityNameAr, a.entityPhone]
+              .filter(Boolean)
+              .join(' ')
+              .toLowerCase()
+              .includes(search),
+          )
+        : accounts;
+
+    filteredAccounts.sort((a, b) => {
+      if (b.owedAmount !== a.owedAmount) return b.owedAmount - a.owedAmount;
+      return b.totalPaid - a.totalPaid;
+    });
+
+    let totalOwedAmount = 0;
+    let totalAccountsPaidAmount = 0;
+    let debtorCount = 0;
+    let unsettledCount = 0;
+    let partiallySettledCount = 0;
+    let settledCount = 0;
+
+    for (const a of filteredAccounts) {
+      totalOwedAmount += a.owedAmount;
+      totalAccountsPaidAmount += a.totalPaid;
+      if (a.owedAmount > 0) debtorCount++;
+      if (a.paymentStatus === 'UNSETTLED') unsettledCount++;
+      else if (a.paymentStatus === 'PARTIALLY_SETTLED') partiallySettledCount++;
+      else settledCount++;
+    }
+
+    const totalSettledAmount =
+      driverTopUpsApprovedTotal +
+      vendorPayoutsTotal +
+      driverManagerPayoutsTotal +
+      Math.max(0, driverAdjustmentsTotal);
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const startIdx = (page - 1) * limit;
+    const items = filtered
+      .slice(startIdx, startIdx + limit)
+      .map(({ timestampMs: _ts, ...rest }) => rest);
+
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages,
+      summary: {
+        totalCount: total,
+        driverTopUpsApprovedTotal,
+        driverTopUpsApprovedCount,
+        driverTopUpsRejectedCount,
+        driverTopUpsPendingCount,
+        vendorPayoutsTotal,
+        driverAdjustmentsTotal,
+        driverManagerPayoutsTotal,
+        totalOwedAmount,
+        totalSettledAmount,
+      },
+      debtOverview: {
+        totalOwedAmount,
+        totalSettledAmount,
+        totalAccountsPaidAmount,
+        debtorCount,
+        unsettledCount,
+        partiallySettledCount,
+        settledCount,
+        accounts: filteredAccounts,
+      },
+    };
+  }
+
+  // ─── Admin / Super Admin: Unified Platform Recent Transactions ────────────
+
+  async getPlatformTransactions(dto: QueryPlatformTransactionsDto = {}) {
+    const source = dto.source ?? PlatformTransactionSource.ALL;
+    const typeFilter = (dto.type ?? '').trim().toUpperCase();
+    const search = (dto.search ?? '').trim().toLowerCase();
+    const page = Math.max(1, Number(dto.page ?? 1));
+    const limit = Math.min(100, Math.max(1, Number(dto.limit ?? 30)));
+
+    const fromDate = dto.from ? new Date(dto.from) : undefined;
+    const toDate = dto.to ? new Date(dto.to) : undefined;
+    const dateRange: Prisma.DateTimeFilter | undefined =
+      fromDate || toDate
+        ? {
+            ...(fromDate && !Number.isNaN(fromDate.getTime())
+              ? { gte: fromDate }
+              : {}),
+            ...(toDate && !Number.isNaN(toDate.getTime())
+              ? { lte: toDate }
+              : {}),
+          }
+        : undefined;
+
+    const wantDriver =
+      source === PlatformTransactionSource.ALL ||
+      source === PlatformTransactionSource.DRIVER;
+    const wantVendor =
+      source === PlatformTransactionSource.ALL ||
+      source === PlatformTransactionSource.VENDOR;
+    const wantManager =
+      source === PlatformTransactionSource.ALL ||
+      source === PlatformTransactionSource.DRIVER_MANAGER;
+
+    const perSourceTake = 500;
+
+    const [driverRows, vendorRows, managerRows] = await Promise.all([
+      wantDriver
+        ? this.prisma.driverWalletTransaction.findMany({
+            where: {
+              ...(dateRange ? { createdAt: dateRange } : {}),
+            },
+            include: {
+              driver: {
+                select: {
+                  id: true,
+                  name: true,
+                  avatar: true,
+                  user: {
+                    select: { id: true, name: true, phone: true, avatar: true },
+                  },
+                },
+              },
+              order: {
+                select: { id: true, orderNumber: true },
+              },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: perSourceTake,
+          })
+        : Promise.resolve([]),
+
+      wantVendor
+        ? this.prisma.vendorWalletTransaction.findMany({
+            where: {
+              ...(dateRange ? { createdAt: dateRange } : {}),
+            },
+            include: {
+              vendor: {
+                select: {
+                  id: true,
+                  storeName: true,
+                  storeNameAr: true,
+                  phone: true,
+                  logo: true,
+                },
+              },
+              order: {
+                select: { id: true, orderNumber: true },
+              },
+              fulfillment: {
+                select: {
+                  vendorBranch: { select: { name: true, nameAr: true } },
+                },
+              },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: perSourceTake,
+          })
+        : Promise.resolve([]),
+
+      wantManager
+        ? this.prisma.driverManagerWalletTransaction.findMany({
+            where: {
+              ...(dateRange ? { createdAt: dateRange } : {}),
+            },
+            include: {
+              manager: {
+                select: {
+                  id: true,
+                  user: {
+                    select: { id: true, name: true, phone: true, avatar: true },
+                  },
+                },
+              },
+              order: {
+                select: { id: true, orderNumber: true },
+              },
+              processedBy: {
+                select: { id: true, name: true, role: true },
+              },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: perSourceTake,
+          })
+        : Promise.resolve([]),
+    ]);
+
+    type PlatformTxEntry = {
+      id: string;
+      source: 'DRIVER' | 'VENDOR' | 'DRIVER_MANAGER';
+      type: string;
+      amount: number;
+      balanceAfter: number;
+      entityId: string;
+      entityName: string;
+      entityNameAr: string;
+      entityPhone: string | null;
+      entityAvatar: string | null;
+      orderId: string | null;
+      orderNumber: string | null;
+      branchName: string | null;
+      branchNameAr: string | null;
+      actorName: string | null;
+      description: string | null;
+      isManualAdjustment: boolean;
+      referenceId: string | null;
+      createdAt: string;
+      timestampMs: number;
+    };
+
+    const entries: PlatformTxEntry[] = [];
+
+    for (const r of driverRows as any[]) {
+      const name = r.driver?.name || r.driver?.user?.name || 'Driver';
+      const dateObj = r.createdAt ? new Date(r.createdAt) : new Date(0);
+      entries.push({
+        id: `driver:${r.id}`,
+        source: 'DRIVER',
+        type: String(r.type ?? ''),
+        amount: Number(r.amount ?? 0),
+        balanceAfter: Number(r.balanceAfter ?? 0),
+        entityId: r.driverId,
+        entityName: name,
+        entityNameAr: name,
+        entityPhone: r.driver?.user?.phone ?? null,
+        entityAvatar: r.driver?.avatar ?? r.driver?.user?.avatar ?? null,
+        orderId: r.orderId ?? null,
+        orderNumber: r.order?.orderNumber ?? null,
+        branchName: null,
+        branchNameAr: null,
+        actorName: null,
+        description: r.note ?? r.description ?? null,
+        isManualAdjustment: Boolean(r.isManualAdjustment),
+        referenceId: r.referenceId ?? null,
+        createdAt: dateObj.toISOString(),
+        timestampMs: dateObj.getTime(),
+      });
+    }
+
+    for (const r of vendorRows as any[]) {
+      const storeName =
+        r.vendor?.storeName || r.vendor?.storeNameAr || 'Vendor';
+      const storeNameAr =
+        r.vendor?.storeNameAr || r.vendor?.storeName || 'متجر';
+      const dateObj = r.createdAt ? new Date(r.createdAt) : new Date(0);
+      const txType = String(r.type ?? '');
+      entries.push({
+        id: `vendor:${r.id}`,
+        source: 'VENDOR',
+        type: txType,
+        amount: Number(r.amount ?? 0),
+        balanceAfter: Number(r.balanceAfter ?? 0),
+        entityId: r.vendorId,
+        entityName: storeName,
+        entityNameAr: storeNameAr,
+        entityPhone: r.vendor?.phone ?? null,
+        entityAvatar: r.vendor?.logo ?? null,
+        orderId: r.orderId ?? null,
+        orderNumber: r.order?.orderNumber ?? null,
+        branchName: r.fulfillment?.vendorBranch?.name ?? null,
+        branchNameAr: r.fulfillment?.vendorBranch?.nameAr ?? null,
+        actorName: null,
+        description: r.description ?? null,
+        isManualAdjustment:
+          txType === VendorTransactionType.PAYOUT ||
+          txType === VendorTransactionType.ADJUSTMENT ||
+          txType === VendorTransactionType.REFUND,
+        referenceId: r.referenceId ?? null,
+        createdAt: dateObj.toISOString(),
+        timestampMs: dateObj.getTime(),
+      });
+    }
+
+    for (const r of managerRows as any[]) {
+      const name = r.manager?.user?.name || 'Driver Manager';
+      const dateObj = r.createdAt ? new Date(r.createdAt) : new Date(0);
+      const txType = String(r.type ?? '');
+      entries.push({
+        id: `manager:${r.id}`,
+        source: 'DRIVER_MANAGER',
+        type: txType,
+        amount: Number(r.amount ?? 0),
+        balanceAfter: Number(r.balanceAfter ?? 0),
+        entityId: r.managerId,
+        entityName: name,
+        entityNameAr: name,
+        entityPhone: r.manager?.user?.phone ?? null,
+        entityAvatar: r.manager?.user?.avatar ?? null,
+        orderId: r.orderId ?? null,
+        orderNumber: r.order?.orderNumber ?? null,
+        branchName: null,
+        branchNameAr: null,
+        actorName: r.processedBy?.name ?? null,
+        description: r.description ?? null,
+        isManualAdjustment: txType === 'PAYOUT' || txType === 'ADJUSTMENT',
+        referenceId: r.referenceId ?? null,
+        createdAt: dateObj.toISOString(),
+        timestampMs: dateObj.getTime(),
+      });
+    }
+
+    let filtered = entries;
+
+    if (typeFilter.length > 0 && typeFilter !== 'ALL') {
+      filtered = filtered.filter((e) => e.type.toUpperCase() === typeFilter);
+    }
+
+    if (search.length > 0) {
+      filtered = filtered.filter((e) => {
+        const haystack = [
+          e.entityName,
+          e.entityNameAr,
+          e.entityPhone,
+          e.orderNumber,
+          e.branchName,
+          e.branchNameAr,
+          e.actorName,
+          e.description,
+          e.referenceId,
+          e.type,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(search);
+      });
+    }
+
+    filtered.sort(
+      (a, b) => b.timestampMs - a.timestampMs || b.id.localeCompare(a.id),
+    );
+
+    let totalInflow = 0;
+    let totalOutflow = 0;
+    let driverCount = 0;
+    let vendorCount = 0;
+    let managerCount = 0;
+
+    for (const e of filtered) {
+      if (e.amount > 0) {
+        totalInflow += e.amount;
+      } else if (e.amount < 0) {
+        totalOutflow += Math.abs(e.amount);
+      }
+      if (e.source === 'DRIVER') driverCount++;
+      else if (e.source === 'VENDOR') vendorCount++;
+      else if (e.source === 'DRIVER_MANAGER') managerCount++;
+    }
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const startIdx = (page - 1) * limit;
+    const items = filtered
+      .slice(startIdx, startIdx + limit)
+      .map(({ timestampMs: _ts, ...rest }) => rest);
+
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages,
+      hasMore: page < totalPages,
+      summary: {
+        totalCount: total,
+        totalInflow,
+        totalOutflow,
+        netAmount: totalInflow - totalOutflow,
+        driverCount,
+        vendorCount,
+        managerCount,
+      },
+    };
   }
 
   private normalizeVendorType(type: string) {

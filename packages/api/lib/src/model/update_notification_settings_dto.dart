@@ -17,6 +17,7 @@ part 'update_notification_settings_dto.g.dart';
 /// * [promotions] 
 /// * [system] 
 /// * [ticketUpdates] 
+/// * [paymentUpdates] 
 @BuiltValue()
 abstract class UpdateNotificationSettingsDto implements Built<UpdateNotificationSettingsDto, UpdateNotificationSettingsDtoBuilder> {
   @BuiltValueField(wireName: r'pushEnabled')
@@ -36,6 +37,9 @@ abstract class UpdateNotificationSettingsDto implements Built<UpdateNotification
 
   @BuiltValueField(wireName: r'ticketUpdates')
   bool? get ticketUpdates;
+
+  @BuiltValueField(wireName: r'paymentUpdates')
+  bool? get paymentUpdates;
 
   UpdateNotificationSettingsDto._();
 
@@ -99,6 +103,13 @@ class _$UpdateNotificationSettingsDtoSerializer implements PrimitiveSerializer<U
       yield r'ticketUpdates';
       yield serializers.serialize(
         object.ticketUpdates,
+        specifiedType: const FullType(bool),
+      );
+    }
+    if (object.paymentUpdates != null) {
+      yield r'paymentUpdates';
+      yield serializers.serialize(
+        object.paymentUpdates,
         specifiedType: const FullType(bool),
       );
     }
@@ -166,6 +177,13 @@ class _$UpdateNotificationSettingsDtoSerializer implements PrimitiveSerializer<U
             specifiedType: const FullType(bool),
           ) as bool;
           result.ticketUpdates = valueDes;
+          break;
+        case r'paymentUpdates':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.paymentUpdates = valueDes;
           break;
         default:
           unhandled.add(key);

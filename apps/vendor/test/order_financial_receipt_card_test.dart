@@ -293,6 +293,83 @@ void main() {
         expect(find.text('238.00 ج.م'), findsOneWidget);
         expect(find.text('رسوم التوصيل'), findsNothing);
         expect(find.text('أرباح السائق'), findsNothing);
+        expect(find.text('إجمالي ربح المنصة من التوصيل'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'SUPER_ADMIN sees platform delivery profit in standard and ride receipts while regular ADMIN does not',
+      (tester) async {
+        final standardOrder = <String, dynamic>{
+          'id': 'ord-sa-1',
+          'type': 'STANDARD',
+          'subtotal': 200,
+          'deliveryFee': 30,
+          'discount': 0,
+          'grandTotal': 230,
+          'financials': {
+            'viewRole': 'ADMIN',
+            'cashToCollect': 230,
+            'isPrepaid': false,
+            'cashToPayStore': 180,
+            'driverEarnings': 21,
+            'platformDeliveryProfit': 6,
+            'deliveryFee': 30,
+            'storePayments': [
+              {
+                'vendorName': 'مطعم التجربة',
+                'subtotal': 200,
+                'isContracted': true,
+                'commissionRate': 10,
+                'commissionAmount': 20,
+                'cashToPay': 180,
+                'status': 'DELIVERED',
+              },
+            ],
+          },
+        };
+
+        // SUPER_ADMIN sees platform delivery profit
+        await pumpCard(
+          tester,
+          order: standardOrder,
+          userRole: 'SUPER_ADMIN',
+          isArabic: true,
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.text('إجمالي ربح المنصة من التوصيل'), findsOneWidget);
+        expect(find.text('6.00 ج.م'), findsOneWidget);
+
+        // Regular ADMIN does NOT see platform delivery profit even if present in map
+        await pumpCard(
+          tester,
+          order: standardOrder,
+          userRole: 'ADMIN',
+          isArabic: true,
+        );
+        expect(find.text('إجمالي ربح المنصة من التوصيل'), findsNothing);
+
+        // SUPER_ADMIN also sees platform delivery profit on Ride / Custom Delivery receipts
+        final rideOrder = <String, dynamic>{
+          'id': 'ord-ride-sa-1',
+          'type': 'RIDE',
+          'deliveryFee': 50,
+          'grandTotal': 50,
+          'financials': {
+            'viewRole': 'ADMIN',
+            'driverEarnings': 35,
+            'platformDeliveryProfit': 10,
+          },
+        };
+        await pumpCard(
+          tester,
+          order: rideOrder,
+          userRole: 'SUPER_ADMIN',
+          isArabic: false,
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.text('Platform Delivery Profit'), findsOneWidget);
+        expect(find.text('10.00 EGP'), findsOneWidget);
       },
     );
   });

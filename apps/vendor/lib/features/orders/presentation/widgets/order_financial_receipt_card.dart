@@ -91,6 +91,10 @@ class OrderFinancialReceiptCard extends StatelessWidget {
     final driverEarnings = _parseNum(
       financials?['driverEarnings'] ?? order['driverEarnings'],
     );
+    final isSuperAdmin = userRole.toUpperCase() == 'SUPER_ADMIN';
+    final platformDeliveryProfit = _parseNullableNum(
+      financials?['platformDeliveryProfit'] ?? order['platformDeliveryProfit'],
+    );
     final paymentMethod =
         (order['paymentMethod']?.toString() ?? '').toUpperCase();
     final isPrepaid = financials?['isPrepaid'] == true ||
@@ -233,6 +237,19 @@ class OrderFinancialReceiptCard extends StatelessWidget {
               valueFontSize: 13,
             ),
           ],
+          if (isSuperAdmin && platformDeliveryProfit != null) ...[
+            const SizedBox(height: 5),
+            _buildHighlightRow(
+              label: isArabic
+                  ? 'إجمالي ربح المنصة من التوصيل'
+                  : 'Platform Delivery Profit',
+              value: '${platformDeliveryProfit.toStringAsFixed(2)} $currency',
+              valueColor: AppColors.primary,
+              labelFontSize: 12,
+              valueFontSize: 13,
+              labelWeight: FontWeight.w700,
+            ),
+          ],
           const SizedBox(height: 8),
           _buildInfoPill(
             icon: isPrepaid ? LucideIcons.wallet : LucideIcons.banknote,
@@ -292,6 +309,10 @@ class OrderFinancialReceiptCard extends StatelessWidget {
         (subtotal + deliveryFee + serviceFee + tax + driverBonusFee - discount);
     final driverEarnings = _parseNum(
       financials?['driverEarnings'] ?? order['driverEarnings'],
+    );
+    final isSuperAdmin = userRole.toUpperCase() == 'SUPER_ADMIN';
+    final platformDeliveryProfit = _parseNullableNum(
+      financials?['platformDeliveryProfit'] ?? order['platformDeliveryProfit'],
     );
     final isPrepaid = financials?['isPrepaid'] == true;
     final cashToCollect = _parseNullableNum(financials?['cashToCollect']);
@@ -580,6 +601,19 @@ class OrderFinancialReceiptCard extends StatelessWidget {
               valueFontSize: 13,
             ),
           ],
+          if (isSuperAdmin && platformDeliveryProfit != null) ...[
+            const SizedBox(height: 5),
+            _buildHighlightRow(
+              label: isArabic
+                  ? 'إجمالي ربح المنصة من التوصيل'
+                  : 'Platform Delivery Profit',
+              value: '${platformDeliveryProfit.toStringAsFixed(2)} $currency',
+              valueColor: AppColors.primary,
+              labelFontSize: 12,
+              valueFontSize: 13,
+              labelWeight: FontWeight.w700,
+            ),
+          ],
 
           if (!isMultiVendor) ...[
             const SizedBox(height: 8),
@@ -746,6 +780,13 @@ class OrderFinancialReceiptCard extends StatelessWidget {
             order['vendor']?['isContracted'] ??
             false);
 
+    final rawItems = (order['items'] as List<dynamic>?) ?? const [];
+    final isUnlistedCustomOrder = rawItems.isNotEmpty &&
+        rawItems.every((it) =>
+            it is Map &&
+            it['productId'] == null &&
+            (it['productName']?.toString().trim() == 'إجمالي الطلب'));
+
     return Container(
       key: const ValueKey('vendor_order_financial_receipt'),
       padding: const EdgeInsets.all(12),
@@ -760,7 +801,9 @@ class OrderFinancialReceiptCard extends StatelessWidget {
         children: [
           _buildPriceRow(
             context,
-            isArabic ? 'إجمالي منتجات المتجر' : 'Store Food Subtotal',
+            isUnlistedCustomOrder
+                ? (isArabic ? 'إجمالي الطلب' : 'Order Total')
+                : (isArabic ? 'إجمالي منتجات المتجر' : 'Store Food Subtotal'),
             subtotal,
           ),
           if (commissionAmount != null && commissionAmount > 0) ...[

@@ -35,6 +35,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
   bool _canManageVendors = false;
   bool _canManageOrders = false;
   final Map<String, bool> _expandedOrders = {};
+  final Set<String> _expandedActivityLogOrderIds = {};
   Map<String, dynamic>? _pinnedOrder;
   bool _pinnedLoading = false;
 
@@ -478,6 +479,8 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
             int preparing = 0;
             int ready = 0;
             int cancelled = 0;
+            final int completedOrders =
+                state.hasValue ? state.value!.completedTotal : 0;
 
             if (state.hasValue) {
               for (var order in state.value!.orders) {
@@ -501,57 +504,115 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
             final textScale = MediaQuery.textScalerOf(
               context,
             ).scale(1.0).clamp(1.0, 2.0);
-            return GridView(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: screenWidth < 600
-                    ? 2
-                    : (screenWidth < 1100 ? 2 : 4),
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-                mainAxisExtent: (screenWidth < 600 ? 84.0 : 88.0) * textScale,
+            final isWideDesktop = screenWidth >= 1100;
+            final isCompletedFilterActive = _statusFilter == 'DELIVERED';
+            final completedCard = _buildScenicStatCard(
+              cardKey: const ValueKey('orders_completed_stat_card'),
+              title: isWideDesktop
+                  ? (isArabic ? 'الطلبات المكتملة' : 'Completed')
+                  : (isArabic
+                        ? 'إجمالي الطلبات المكتملة'
+                        : 'Total Completed Orders'),
+              value: completedOrders.toString(),
+              icon: LucideIcons.checkCircle2,
+              color: const Color(0xFF0D9488),
+              gradientColors: const [
+                Color(0xFF14B8A6),
+                Color(0xFF0F766E),
+              ],
+              isSelected: isCompletedFilterActive,
+              trailingHint: isWideDesktop
+                  ? null
+                  : (isCompletedFilterActive
+                        ? (isArabic ? 'عرض الكل' : 'Show All')
+                        : (isArabic ? 'عرض المكتملة' : 'View Completed')),
+              onTap: () => _onStatusFilterChanged(
+                isCompletedFilterActive ? null : 'DELIVERED',
               ),
+            );
+
+            final operationalCards = <Widget>[
+              _buildScenicStatCard(
+                title: isArabic ? 'جديد' : 'New Orders',
+                value: newOrders.toString(),
+                icon: LucideIcons.bell,
+                color: AppColors.warning,
+                gradientColors: const [
+                  Color(0xFFF59E0B),
+                  Color(0xFFD97706),
+                ],
+              ),
+              _buildScenicStatCard(
+                title: isArabic ? 'جاري التحضير' : 'Preparing',
+                value: preparing.toString(),
+                icon: LucideIcons.chefHat,
+                color: AppColors.primary,
+                gradientColors: [
+                  AppColors.primary,
+                  AppColors.primary.withValues(alpha: 0.8),
+                ],
+              ),
+              _buildScenicStatCard(
+                title: isArabic ? 'جاهز للتوصيل' : 'Ready to Ship',
+                value: ready.toString(),
+                icon: LucideIcons.package,
+                color: AppColors.success,
+                gradientColors: const [
+                  Color(0xFF10B981),
+                  Color(0xFF059669),
+                ],
+              ),
+              _buildScenicStatCard(
+                title: isArabic ? 'الملغية' : 'Cancelled',
+                value: cancelled.toString(),
+                icon: LucideIcons.xCircle,
+                color: AppColors.error,
+                gradientColors: const [
+                  Color(0xFFEF4444),
+                  Color(0xFFDC2626),
+                ],
+              ),
+            ];
+
+            if (isWideDesktop) {
+              return GridView(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 5,
+                  crossAxisSpacing: 16,
+                  mainAxisSpacing: 16,
+                  mainAxisExtent: 88.0 * textScale,
+                ),
+                children: [
+                  operationalCards[0],
+                  operationalCards[1],
+                  operationalCards[2],
+                  completedCard,
+                  operationalCards[3],
+                ],
+              );
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildScenicStatCard(
-                  title: isArabic ? 'جديد' : 'New Orders',
-                  value: newOrders.toString(),
-                  icon: LucideIcons.bell,
-                  color: AppColors.warning,
-                  gradientColors: [
-                    const Color(0xFFF59E0B),
-                    const Color(0xFFD97706),
-                  ],
+                GridView(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 16,
+                    mainAxisSpacing: 16,
+                    mainAxisExtent:
+                        (screenWidth < 600 ? 84.0 : 88.0) * textScale,
+                  ),
+                  children: operationalCards,
                 ),
-                _buildScenicStatCard(
-                  title: isArabic ? 'جاري التحضير' : 'Preparing',
-                  value: preparing.toString(),
-                  icon: LucideIcons.chefHat,
-                  color: AppColors.primary,
-                  gradientColors: [
-                    AppColors.primary,
-                    AppColors.primary.withValues(alpha: 0.8),
-                  ],
-                ),
-                _buildScenicStatCard(
-                  title: isArabic ? 'جاهز للتوصيل' : 'Ready to Ship',
-                  value: ready.toString(),
-                  icon: LucideIcons.package,
-                  color: AppColors.success,
-                  gradientColors: [
-                    const Color(0xFF10B981),
-                    const Color(0xFF059669),
-                  ],
-                ),
-                _buildScenicStatCard(
-                  title: isArabic ? 'الملغية' : 'Cancelled',
-                  value: cancelled.toString(),
-                  icon: LucideIcons.xCircle,
-                  color: AppColors.error,
-                  gradientColors: [
-                    const Color(0xFFEF4444),
-                    const Color(0xFFDC2626),
-                  ],
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: (screenWidth < 600 ? 78.0 : 84.0) * textScale,
+                  child: completedCard,
                 ),
               ],
             );
@@ -950,26 +1011,36 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
   }
 
   Widget _buildScenicStatCard({
+    Key? cardKey,
     required String title,
     required String value,
     required IconData icon,
     required Color color,
     required List<Color> gradientColors,
+    bool isSelected = false,
+    String? trailingHint,
+    VoidCallback? onTap,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Container(
+    final cardContent = Container(
+      key: cardKey,
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: Theme.of(
-            context,
-          ).colorScheme.onSurface.withValues(alpha: 0.08),
+          color: isSelected
+              ? color.withValues(alpha: 0.75)
+              : Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.08),
+          width: isSelected ? 1.5 : 1.0,
         ),
         boxShadow: [
           BoxShadow(
-            color: color.withValues(alpha: isDark ? 0.05 : 0.08),
+            color: color.withValues(
+              alpha: isSelected ? 0.18 : (isDark ? 0.05 : 0.08),
+            ),
             blurRadius: 16,
             offset: const Offset(0, 4),
           ),
@@ -1003,23 +1074,23 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                 children: [
                   Container(
                     padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: gradientColors,
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: [
-                          BoxShadow(
-                            color: color.withValues(alpha: 0.25),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: gradientColors,
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
-                      child: Icon(icon, color: Colors.white, size: 18),
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: color.withValues(alpha: 0.25),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
                     ),
+                    child: Icon(icon, color: Colors.white, size: 18),
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -1033,6 +1104,9 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                                 fontWeight: FontWeight.bold,
                                 fontSize: 22,
                                 height: 1.1,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                         ),
                         const SizedBox(height: 2),
@@ -1044,7 +1118,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                                   context,
                                 ).colorScheme.onSurface,
                                 fontWeight: FontWeight.bold,
-                                fontSize: 10,
+                                fontSize: 10.5,
                               ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
@@ -1052,11 +1126,51 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                       ],
                     ),
                   ),
+                  if (trailingHint != null) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: color.withValues(
+                          alpha: isSelected ? 0.18 : 0.10,
+                        ),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: color.withValues(
+                            alpha: isSelected ? 0.45 : 0.22,
+                          ),
+                        ),
+                      ),
+                      child: Text(
+                        trailingHint,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: color,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
         ],
+      ),
+    );
+
+    if (onTap == null) return cardContent;
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: cardContent,
       ),
     );
   }
@@ -1425,6 +1539,9 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                   onTap: () {
                     setState(() {
                       _expandedOrders[orderId] = !isExpanded;
+                      if (isExpanded) {
+                        _expandedActivityLogOrderIds.remove(orderId);
+                      }
                     });
                   },
                   child: Padding(
@@ -2664,41 +2781,150 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
 
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.62);
+    final orderId = order['id']?.toString() ?? '';
+    final isLogExpanded = _expandedActivityLogOrderIds.contains(orderId);
 
     return Container(
       margin: const EdgeInsets.only(top: 16),
-      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: theme.colorScheme.onSurface.withValues(alpha: 0.025),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: theme.colorScheme.onSurface.withValues(alpha: 0.07),
+          color: isLogExpanded
+              ? AppColors.primary.withValues(alpha: 0.28)
+              : theme.colorScheme.onSurface.withValues(alpha: 0.08),
         ),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(
-                LucideIcons.history,
-                size: 16,
-                color: AppColors.primary,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  isArabic ? 'سجل نشاط الطلب' : 'Order Activity Log',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              key: ValueKey('order_activity_log_toggle_$orderId'),
+              onTap: () {
+                setState(() {
+                  if (isLogExpanded) {
+                    _expandedActivityLogOrderIds.remove(orderId);
+                  } else {
+                    _expandedActivityLogOrderIds.add(orderId);
+                  }
+                });
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      LucideIcons.history,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              isArabic
+                                  ? 'سجل نشاط الطلب'
+                                  : 'Order Activity Log',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '${events.length}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.05,
+                        ),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            isLogExpanded
+                                ? (isArabic ? 'إخفاء' : 'Hide')
+                                : (isArabic ? 'عرض' : 'Show'),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: isLogExpanded ? AppColors.primary : muted,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          AnimatedRotation(
+                            turns: isLogExpanded ? 0.5 : 0.0,
+                            duration: const Duration(milliseconds: 200),
+                            curve: Curves.easeOutCubic,
+                            child: Icon(
+                              LucideIcons.chevronDown,
+                              size: 14,
+                              color: isLogExpanded ? AppColors.primary : muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
-          const SizedBox(height: 12),
-          ...List.generate(events.length, (index) {
+          AnimatedCrossFade(
+            duration: const Duration(milliseconds: 200),
+            sizeCurve: Curves.easeOutCubic,
+            crossFadeState: isLogExpanded
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            firstChild: const SizedBox.shrink(),
+            secondChild: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Divider(
+                    height: 1,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
+                  ),
+                  const SizedBox(height: 12),
+                  ...List.generate(events.length, (index) {
             final ev = events[index];
             final evStatus = ev['status']?.toString() ?? '';
             final actor = OrderActivityHelper.resolveEventActor(ev);
@@ -2861,6 +3087,10 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
               ),
             );
           }),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );

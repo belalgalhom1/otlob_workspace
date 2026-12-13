@@ -2133,9 +2133,13 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
                   ? (s.isArabic
                         ? 'المبلغ المقدم المطلوب دفعه أولاً: ${amountDue.toStringAsFixed(0)} ${s.egp}'
                         : 'Upfront amount to pay first: ${amountDue.toStringAsFixed(0)} ${s.egp}')
-                  : (s.isArabic
-                        ? 'المبلغ المطلوب تحويله: ${amountDue.toStringAsFixed(0)} ${s.egp}'
-                        : 'Amount to transfer: ${amountDue.toStringAsFixed(0)} ${s.egp}'),
+                  : (_orderType.isRide
+                        ? (s.isArabic
+                              ? 'تم الوصول للوجهة! يرجى تحويل مبلغ ${amountDue.toStringAsFixed(0)} ${s.egp}'
+                              : 'You have arrived! Please transfer ${amountDue.toStringAsFixed(0)} ${s.egp}')
+                        : (s.isArabic
+                              ? 'وصل الكابتن إليك! يرجى تحويل مبلغ ${amountDue.toStringAsFixed(0)} ${s.egp}'
+                              : 'Driver has arrived! Please transfer ${amountDue.toStringAsFixed(0)} ${s.egp}')),
               style: const TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 14.5,

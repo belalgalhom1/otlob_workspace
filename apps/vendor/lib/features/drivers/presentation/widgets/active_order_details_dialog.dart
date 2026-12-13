@@ -191,6 +191,14 @@ class ActiveOrderDetailsDialog extends StatelessWidget {
     final grandTotal = order['grandTotal'] != null
         ? numVal(order['grandTotal'])
         : (order['total'] != null ? numVal(order['total']) : (subtotal + deliveryFee));
+    final rawPlatformDeliveryProfit =
+        financialsMap?['platformDeliveryProfit'] ??
+        order['platformDeliveryProfit'];
+    final double? platformDeliveryProfit = rawPlatformDeliveryProfit == null
+        ? null
+        : (rawPlatformDeliveryProfit is num
+              ? rawPlatformDeliveryProfit.toDouble()
+              : double.tryParse(rawPlatformDeliveryProfit.toString()));
     final paymentMethod = order['paymentMethod']?.toString() ?? 'CASH';
     final paymentStatus = order['paymentStatus']?.toString() ?? 'PENDING';
     final specialRequest = order['specialRequest']?.toString();
@@ -535,6 +543,7 @@ class ActiveOrderDetailsDialog extends StatelessWidget {
             coinsUsed: coinsUsed,
             upfrontAmount: upfrontAmount,
             grandTotal: grandTotal,
+            platformDeliveryProfit: platformDeliveryProfit,
             paymentMethod: paymentMethod,
             paymentStatus: paymentStatus,
           ),
@@ -911,6 +920,7 @@ class ActiveOrderDetailsDialog extends StatelessWidget {
     int coinsUsed = 0,
     double upfrontAmount = 0.0,
     required double grandTotal,
+    double? platformDeliveryProfit,
     required String paymentMethod,
     required String paymentStatus,
   }) {
@@ -1042,6 +1052,16 @@ class ActiveOrderDetailsDialog extends StatelessWidget {
               ),
             ],
           ),
+          if (platformDeliveryProfit != null) ...[
+            const SizedBox(height: 6),
+            lineRow(
+              isArabic
+                  ? 'إجمالي ربح المنصة من التوصيل:'
+                  : 'Platform Delivery Profit:',
+              '${platformDeliveryProfit.toStringAsFixed(2)} $currency',
+              valueColor: readablePrimaryText,
+            ),
+          ],
           const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

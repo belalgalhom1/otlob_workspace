@@ -417,9 +417,11 @@ export class FulfillmentTransitionService {
       throw new BadRequestException(OrderErrors.PORTION_NOT_READY_FOR_PICKUP);
     }
 
+    // Only pre-pickup upfront deposits block store pickup; mobile wallet orders
+    // without an upfront deposit proceed through pickup normally and request
+    // transfer when the driver arrives at the customer.
     if (
-      (order.paymentMethod === 'MOBILE_WALLET' ||
-        Number((order as any).upfrontAmount ?? 0) > 0) &&
+      Number((order as any).upfrontAmount ?? 0) > 0 &&
       order.paymentStatus !== 'COMPLETED'
     ) {
       throw new BadRequestException(OrderErrors.NOT_AWAITING_PAYMENT);

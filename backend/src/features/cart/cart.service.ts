@@ -167,6 +167,7 @@ export class CartService {
     let customPrice: number | null = null;
     let customName: string | null = null;
     let customImageUrl: string | null = null;
+    let offerSpecialRequest: string | null = null;
     let finalProductId: string | null = dto.productId ?? null;
     let maxOfferQuantity: number | null = null;
 
@@ -225,12 +226,19 @@ export class CartService {
       }
 
       const metaPrice = Number(metaProduct?.price);
-      const metaName = metaProduct?.name;
+      const rawMetaName =
+        typeof metaProduct?.name === 'string' && metaProduct.name.trim()
+          ? metaProduct.name.trim()
+          : typeof metaProduct?.nameAr === 'string' && metaProduct.nameAr.trim()
+            ? metaProduct.nameAr.trim()
+            : metaProduct?.isCustomTotal === true ||
+                meta?.isCustomTotal === true
+              ? 'إجمالي الطلب'
+              : '';
       if (
         !metaProduct ||
-        typeof metaName !== 'string' ||
-        metaName.trim().length === 0 ||
-        metaName.length > 200 ||
+        rawMetaName.length === 0 ||
+        rawMetaName.length > 200 ||
         !Number.isInteger(metaPrice) ||
         metaPrice < 0 ||
         metaPrice > 10_000_000
@@ -250,19 +258,39 @@ export class CartService {
       }
 
       customPrice = metaPrice;
-      customName = metaName.trim();
-      customImageUrl =
-        typeof metaProduct.imageUrl === 'string'
-          ? metaProduct.imageUrl.slice(0, 500)
-          : null;
+      customName = rawMetaName;
+      const rawImage =
+        typeof metaProduct.imageUrl === 'string' && metaProduct.imageUrl.trim()
+          ? metaProduct.imageUrl.trim()
+          : typeof metaProduct.image === 'string' && metaProduct.image.trim()
+            ? metaProduct.image.trim()
+            : null;
+      customImageUrl = rawImage ? rawImage.slice(0, 500) : null;
       const offerProductId =
-        typeof metaProduct.productId === 'string' && metaProduct.productId
-          ? metaProduct.productId
-          : null;
+        typeof metaProduct.productId === 'string' &&
+        metaProduct.productId.trim()
+          ? metaProduct.productId.trim()
+          : typeof metaProduct.id === 'string' && metaProduct.id.trim()
+            ? metaProduct.id.trim()
+            : null;
       if (dto.productId && dto.productId !== offerProductId) {
         throw new BadRequestException(OrderErrors.INVALID_OFFER_MESSAGE);
       }
       finalProductId = offerProductId;
+
+      if (!dto.specialRequest?.trim()) {
+        const rawOfferNotes =
+          typeof metaProduct.descriptionAr === 'string' &&
+          metaProduct.descriptionAr.trim()
+            ? metaProduct.descriptionAr.trim()
+            : typeof metaProduct.description === 'string' &&
+                metaProduct.description.trim()
+              ? metaProduct.description.trim()
+              : null;
+        if (rawOfferNotes) {
+          offerSpecialRequest = rawOfferNotes.slice(0, 500);
+        }
+      }
     }
 
     if (!finalProductId && !dto.offerMessageId) {
@@ -394,7 +422,8 @@ export class CartService {
           where: { id: existingItem.id },
           data: {
             quantity: { increment: incrementBy },
-            specialRequest: dto.specialRequest ?? undefined,
+            specialRequest:
+              dto.specialRequest ?? offerSpecialRequest ?? undefined,
             updatedAt: new Date(),
           },
         });
@@ -410,7 +439,7 @@ export class CartService {
               customImageUrl,
               quantity: dto.quantity ?? 1,
               selectedUnit,
-              specialRequest: dto.specialRequest ?? null,
+              specialRequest: dto.specialRequest ?? offerSpecialRequest ?? null,
               optionHash: optionHash ?? '',
               selectedOptions: {
                 create: (uniqueOptionIds ?? []).map((optionId) => ({
@@ -462,7 +491,8 @@ export class CartService {
                 where: { id: winner.id },
                 data: {
                   quantity: { increment: incrementBy },
-                  specialRequest: dto.specialRequest ?? undefined,
+                  specialRequest:
+                    dto.specialRequest ?? offerSpecialRequest ?? undefined,
                   updatedAt: new Date(),
                 },
               });

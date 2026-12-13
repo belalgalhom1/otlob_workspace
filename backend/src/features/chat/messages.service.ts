@@ -797,13 +797,21 @@ export class MessagesService {
       const meta = dto.metadata as Record<string, unknown> | undefined;
       const product = meta?.product as Record<string, unknown> | undefined;
 
+      const resolvedName =
+        typeof product?.name === 'string' && product.name.trim()
+          ? product.name.trim()
+          : typeof product?.nameAr === 'string' && product.nameAr.trim()
+            ? product.nameAr.trim()
+            : '';
+
       const isInvalid =
         !product ||
-        typeof product.name !== 'string' ||
-        !product.name.trim() ||
+        !resolvedName ||
         typeof product.price !== 'number' ||
         !Number.isFinite(product.price) ||
-        product.price < 0;
+        !Number.isInteger(product.price) ||
+        product.price < 0 ||
+        product.price > 10_000_000;
 
       if (isInvalid) {
         throw new BadRequestException(OrderErrors.INVALID_PRODUCT_MESSAGE);
@@ -811,9 +819,15 @@ export class MessagesService {
 
       // Only trust product cards that reference an existing, live product owned
       // by the conversation's vendor (when known). A fabricated id is rejected.
-      if (typeof product.id === 'string' && product.id.trim()) {
+      const referencedProductId =
+        typeof product.productId === 'string' && product.productId.trim()
+          ? product.productId.trim()
+          : typeof product.id === 'string' && product.id.trim()
+            ? product.id.trim()
+            : null;
+      if (referencedProductId) {
         const existing = await this.prisma.product.findFirst({
-          where: { id: product.id, deletedAt: null },
+          where: { id: referencedProductId, deletedAt: null },
           select: { id: true, vendorId: true },
         });
 

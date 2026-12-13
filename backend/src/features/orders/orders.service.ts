@@ -273,6 +273,7 @@ export class OrdersService {
       return {
         orders: [],
         total: 0,
+        completedTotal: 0,
         page: dto.page ?? 1,
         limit: dto.limit ?? 20,
         totalPages: 0,
@@ -382,11 +383,11 @@ export class OrdersService {
       if (!this.isOrderAssignedToDrivers(order, managed)) {
         throw new ForbiddenException(OrderErrors.NOT_AUTHORIZED_VIEW);
       }
-      return this.enrichWithAdminHelpers(order);
+      return this.enrichWithAdminHelpers(order, undefined, actor.role);
     }
 
     if (await this.auth.canManageOrders(actor.sub, actor.role)) {
-      return this.enrichWithAdminHelpers(order);
+      return this.enrichWithAdminHelpers(order, undefined, actor.role);
     }
 
     const [customer, driver] = await Promise.all([
@@ -468,6 +469,7 @@ export class OrdersService {
         return {
           orders: [],
           total: 0,
+          completedTotal: 0,
           page: dto.page ?? 1,
           limit: dto.limit ?? 20,
           totalPages: 0,
@@ -477,6 +479,7 @@ export class OrdersService {
         return {
           orders: [],
           total: 0,
+          completedTotal: 0,
           page: dto.page ?? 1,
           limit: dto.limit ?? 20,
           totalPages: 0,
@@ -490,7 +493,9 @@ export class OrdersService {
         this.platformSettings.getSettings(),
       ]);
       result.orders = await Promise.all(
-        result.orders.map((o: any) => this.enrichWithAdminHelpers(o, settings)),
+        result.orders.map((o: any) =>
+          this.enrichWithAdminHelpers(o, settings, actor.role),
+        ),
       );
       return result;
     }
@@ -500,7 +505,9 @@ export class OrdersService {
       this.platformSettings.getSettings(),
     ]);
     result.orders = await Promise.all(
-      result.orders.map((o: any) => this.enrichWithAdminHelpers(o, settings)),
+      result.orders.map((o: any) =>
+        this.enrichWithAdminHelpers(o, settings, actor?.role),
+      ),
     );
     return result;
   }
@@ -577,7 +584,11 @@ export class OrdersService {
     return this.projector.projectForCustomer(order, ctx);
   }
 
-  private enrichWithAdminHelpers(order: any, settings?: any): Promise<any> {
-    return this.projector.enrichWithAdminHelpers(order, settings);
+  private enrichWithAdminHelpers(
+    order: any,
+    settings?: any,
+    actorRole?: Role,
+  ): Promise<any> {
+    return this.projector.enrichWithAdminHelpers(order, settings, actorRole);
   }
 }

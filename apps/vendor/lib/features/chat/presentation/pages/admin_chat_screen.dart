@@ -17,7 +17,6 @@ import 'package:vendor/core/utils/error_utils.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 import 'package:api/api.dart';
-import 'package:vendor/features/orders/presentation/orders_provider.dart';
 import 'package:vendor/features/vendors/presentation/vendor_provider.dart';
 import 'dart:ui' as ui;
 
@@ -343,18 +342,22 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
         }
       }
       try {
-        final createdNewProduct = result['productId'] == null;
-        String? productId = result['productId'];
+        final bool isCustomTotal = result['isCustomTotal'] == true;
+        final int priceInt = (result['basePrice'] as num?)?.round() ?? 0;
+        String? productId = result['productId']?.toString();
+        if (productId != null && productId.trim().isEmpty) {
+          productId = null;
+        }
+        final bool createdNewProduct = !isCustomTotal && productId == null;
 
-        if (productId == null) {
-          // ALWAYS create a product to avoid backend 500 error when ordering custom products.
-          // If the user didn't want it in the menu, we don't assign it a category.
-          final bool addToMenu = result['createProduct'] == true || result['pushToMenu'] == true;
+        if (!isCustomTotal && productId == null) {
+          final bool addToMenu =
+              result['createProduct'] == true || result['pushToMenu'] == true;
           final rawCategoryId = result['categoryId']?.toString().trim();
           final dto = CreateProductDto((b) {
             b.name = result['name'];
             b.nameAr = result['nameAr'] ?? result['name'];
-            b.basePrice = result['basePrice'] ?? 0.0;
+            b.basePrice = priceInt;
             b.description = result['description'] ?? '';
             b.descriptionAr = result['descriptionAr'] ?? '';
             if (addToMenu && rawCategoryId != null && rawCategoryId.isNotEmpty) {
@@ -363,8 +366,11 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
             b.sellByStrip = false;
             b.hasVariants = false;
             b.isActive = true;
-            if (result['stock'] != null) b.stock = num.tryParse(result['stock'].toString());
-            if (result['sku'] != null && result['sku'].toString().trim().isNotEmpty) {
+            if (result['stock'] != null) {
+              b.stock = num.tryParse(result['stock'].toString());
+            }
+            if (result['sku'] != null &&
+                result['sku'].toString().trim().isNotEmpty) {
               b.sku = result['sku'].toString().trim();
             }
           });
@@ -375,7 +381,8 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
                 dto,
                 isAdmin: _currentUserRole != 'VENDOR_MEMBER',
               );
-          productId = createdProduct is Map ? createdProduct['id']?.toString() : null;
+          productId =
+              createdProduct is Map ? createdProduct['id']?.toString() : null;
 
           if (productId != null && result['imageFile'] != null) {
             final xFile = result['imageFile'] as XFile;
@@ -398,35 +405,62 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
           offerImageUrl = _extractMediaUrl(uploadRes);
         }
 
-        final metadata = {
-          'type': 'OFFER',
-          'product': {
+        final String offerName = isCustomTotal
+            ? 'إجمالي الطلب'
+            : (result['name']?.toString().trim().isNotEmpty == true
+                ? result['name'].toString().trim()
+                : 'إجمالي الطلب');
+        final String offerNameAr = isCustomTotal
+            ? 'إجمالي الطلب'
+            : (result['nameAr']?.toString().trim().isNotEmpty == true
+                ? result['nameAr'].toString().trim()
+                : offerName);
+
+        final Map<String, dynamic> productPayload = {
+          if (productId != null && productId.isNotEmpty) ...{
             'id': productId,
-            'name': result['name'],
-            'nameAr': result['nameAr'],
-            'description': result['description'],
-            'descriptionAr': result['descriptionAr'],
-            'price': result['basePrice'],
-            'comparePrice': result['comparePrice'],
-            'sku': result['sku'],
-            'image': offerImageUrl,
+            'productId': productId,
           },
-          'createPendingOrder': result['createPendingOrder'] == true,
-          'vendorId': widget.vendorId,
+          'name': offerName,
+          'nameAr': offerNameAr,
+          if (isCustomTotal) 'isCustomTotal': true,
+          'description': result['description'] ?? '',
+          'descriptionAr': result['descriptionAr'] ?? result['description'] ?? '',
+          'price': priceInt,
+          'maxQuantity': 1,
+          if (result['comparePrice'] != null)
+            'comparePrice': result['comparePrice'],
+          if (result['sku'] != null) 'sku': result['sku'],
+          if (offerImageUrl != null && offerImageUrl.isNotEmpty) ...{
+            'image': offerImageUrl,
+            'imageUrl': offerImageUrl,
+          },
         };
 
-        final text = "Offer: ${result['name']} - ${result['basePrice']} EGP";
+        final metadata = {
+          'type': 'OFFER',
+          if (isCustomTotal) 'isCustomTotal': true,
+          'product': productPayload,
+          'vendorId': widget.vendorId,
+          if (widget.vendorName != null && widget.vendorName!.trim().isNotEmpty)
+            'vendorName': widget.vendorName!.trim(),
+        };
+
+        final text = isCustomTotal
+            ? 'إجمالي الطلب - $priceInt ج.م'
+            : 'Offer: $offerName - $priceInt EGP';
 
         await ref
             .read(sharedChatRepositoryProvider)
-            .sendMessage(widget.conversationId, text, type: 'PRODUCT', metadata: metadata);
+            .sendMessage(
+              widget.conversationId,
+              text,
+              type: 'PRODUCT',
+              metadata: metadata,
+            );
 
         if (createdNewProduct && ref.read(vendorProvider).hasValue) {
           ref.read(vendorProvider.notifier).fetchVendors();
-        }
-        if (result['createPendingOrder'] == true &&
-            ref.read(ordersProvider).hasValue) {
-          ref.read(ordersProvider.notifier).fetchOrders();
         }
 
         _loadMessages();
@@ -2165,7 +2199,14 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
               widget.vendorId!.isNotEmpty &&
               OrderTypeHelper.resolve(_orderDetails).isStandard)
             IconButton(
-              icon: const Icon(LucideIcons.plus, size: 20),
+              icon: const Icon(
+                LucideIcons.shoppingBag,
+                size: 20,
+                color: AppColors.primary,
+              ),
+              tooltip: Localizations.localeOf(context).languageCode == 'ar'
+                  ? 'طلب منتج غير موجود بالقائمة / عرض طلب'
+                  : 'Unlisted Product / Order Offer',
               onPressed: _showAddProductDialog,
             ),
           Builder(
@@ -2732,7 +2773,11 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
                           (message['metadata']['type'] == 'OFFER' ||
                               message['type']?.toString().toUpperCase() == 'PRODUCT') &&
                           message['metadata']['product'] is Map)
-                        _buildAdminOfferCard(message['metadata']['product'] as Map, isMe)
+                        _buildAdminOfferCard(
+                          message['metadata'] as Map,
+                          message['metadata']['product'] as Map,
+                          isMe,
+                        )
                       else if (message['text'] != null &&
                           message['text'].toString().isNotEmpty &&
                           (message['type']?.toString().toUpperCase() != 'LOCATION' ||
@@ -2911,13 +2956,29 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
     );
   }
 
-  Widget _buildAdminOfferCard(Map product, bool isMe) {
+  Widget _buildAdminOfferCard(Map metadata, Map product, bool isMe) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
-    final name = isAr && product['nameAr'] != null && product['nameAr'].toString().isNotEmpty
-        ? product['nameAr'].toString()
-        : (product['name']?.toString() ?? 'Offer');
-    final price = product['price']?.toString() ?? product['basePrice']?.toString() ?? '0';
+    final isCustomTotal =
+        metadata['isCustomTotal'] == true || product['isCustomTotal'] == true;
+    final isRedeemed =
+        metadata['redeemedOrderId'] != null || metadata['redeemedAt'] != null;
+    final name = isCustomTotal
+        ? (isAr ? 'إجمالي الطلب' : 'Order Total')
+        : (isAr &&
+                product['nameAr'] != null &&
+                product['nameAr'].toString().isNotEmpty
+            ? product['nameAr'].toString()
+            : (product['name']?.toString() ?? 'Offer'));
+    final rawDesc = isAr
+        ? (product['descriptionAr'] ?? product['description'])?.toString().trim()
+        : (product['description'] ?? product['descriptionAr'])?.toString().trim();
+    final priceNum =
+        double.tryParse((product['price'] ?? product['basePrice'] ?? 0).toString()) ??
+            0.0;
+    final priceLabel = priceNum == priceNum.roundToDouble()
+        ? priceNum.round().toString()
+        : priceNum.toStringAsFixed(2);
     final img = (product['imageUrl'] ?? product['image'])?.toString();
 
     return Container(
@@ -2944,21 +3005,42 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
           Row(
             children: [
               Icon(
-                LucideIcons.package,
+                isCustomTotal ? LucideIcons.receipt : LucideIcons.package,
                 color: isMe ? Colors.white : AppColors.primary,
-                size: 18,
+                size: 17,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 7),
               Expanded(
                 child: Text(
-                  isAr ? 'عرض خاص تم إرساله' : 'Sent Custom Offer',
+                  isCustomTotal
+                      ? (isAr ? 'طلب غير موجود بالقائمة' : 'Unlisted Order')
+                      : (isAr ? 'عرض خاص تم إرساله' : 'Sent Custom Offer'),
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     color: isMe ? Colors.white : AppColors.primary,
-                    fontSize: 13,
+                    fontSize: 12.5,
                   ),
                 ),
               ),
+              if (isRedeemed)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    isAr ? 'تم الطلب' : 'Ordered',
+                    style: const TextStyle(
+                      color: AppColors.success,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
             ],
           ),
           if (img != null && img.isNotEmpty) ...[
@@ -2989,13 +3071,27 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
               color: isMe || isDark ? Colors.white : AppColors.textPrimary,
             ),
           ),
-          const SizedBox(height: 4),
+          if (rawDesc != null && rawDesc.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              rawDesc,
+              style: TextStyle(
+                fontSize: 12,
+                color: isMe
+                    ? Colors.white.withValues(alpha: 0.85)
+                    : (isDark ? Colors.white70 : Colors.black54),
+                height: 1.35,
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
           Text(
-            '$price ${isAr ? 'ج.م' : 'EGP'}',
+            '$priceLabel ${isAr ? 'ج.م' : 'EGP'}',
             style: TextStyle(
               fontWeight: FontWeight.w900,
               fontSize: 15,
-              color: isMe ? Colors.white.withValues(alpha: 0.9) : AppColors.primary,
+              color: isMe ? Colors.white : AppColors.primary,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],

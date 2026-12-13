@@ -10,6 +10,7 @@ import '../../../../core/widgets/auth_prompt_dialog.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
 import '../../../cart/presentation/providers/cart_controller.dart';
 import 'category_icon_image.dart';
+import 'product_pricing_helper.dart';
 import 'store_detail_tokens.dart';
 
 class ProductBottomSheet extends ConsumerStatefulWidget {
@@ -60,35 +61,19 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
     _selectedUnit = widget.initialUnit;
 
     final variants = widget.item['variants'] as List<dynamic>? ?? const [];
+    final productOptionGroups =
+        widget.item['optionGroups'] as List<dynamic>? ?? const [];
     final bool hasVariants =
         (widget.item['hasVariants'] == true || variants.isNotEmpty) &&
             variants.isNotEmpty;
     if (hasVariants) {
-      Map<String, dynamic>? initialSelected;
-      if (widget.initialVariantId != null &&
-          widget.initialVariantId!.isNotEmpty) {
-        initialSelected = variants
-            .whereType<Map>()
-            .map((v) => Map<String, dynamic>.from(v))
-            .where((v) => v['id']?.toString() == widget.initialVariantId)
-            .firstOrNull;
-      }
-      initialSelected ??= variants
-          .whereType<Map>()
-          .map((v) => Map<String, dynamic>.from(v))
-          .where((v) {
-            final vTracks =
-                v['tracksStock'] == null ? true : (v['tracksStock'] == true);
-            final vStock = _parseStock(v['stock']);
-            return !(vTracks && vStock != null && vStock <= 0);
-          })
-          .firstOrNull;
-      _selectedVariant =
-          initialSelected ?? Map<String, dynamic>.from(variants.first as Map);
+      _selectedVariant = pickDefaultVariant(
+        variants,
+        productOptionGroups,
+        initialVariantId: widget.initialVariantId,
+      );
     }
 
-    final productOptionGroups =
-        widget.item['optionGroups'] as List<dynamic>? ?? const [];
     for (final group in productOptionGroups) {
       _initGroupSelection(group as Map);
     }
@@ -105,12 +90,18 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
   void _initGroupSelection(Map group) {
     final gId = group['id']?.toString() ?? '';
     final isRequired = group['isRequired'] == true;
-    final maxSelect = (group['maxSelect'] as num?)?.toInt() ??
-        int.tryParse(group['maxSelect']?.toString() ?? '1') ??
-        1;
-    final options = group['options'] as List<dynamic>? ?? const [];
-    if (isRequired && maxSelect == 1 && options.isNotEmpty) {
-      _selectedOptions[gId] = [Map<String, dynamic>.from(options.first as Map)];
+    final sortedOptions = sortOptionsByPrice(
+      group['options'] as List<dynamic>? ?? const [],
+    );
+    if (isRequired && sortedOptions.isNotEmpty) {
+      final minSelect = (group['minSelect'] as num?)?.toInt() ??
+          int.tryParse(group['minSelect']?.toString() ?? '1') ??
+          1;
+      final effectiveMin = minSelect > 0 ? minSelect : 1;
+      final takeCount = effectiveMin < sortedOptions.length
+          ? effectiveMin
+          : sortedOptions.length;
+      _selectedOptions[gId] = sortedOptions.take(takeCount).toList();
     } else {
       _selectedOptions[gId] = [];
     }
@@ -316,9 +307,12 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
         .toString();
 
     final variants = item['variants'] as List<dynamic>? ?? const [];
+    final productOptionGroups =
+        item['optionGroups'] as List<dynamic>? ?? const [];
+    final sortedVariants = sortVariantsByPrice(variants, productOptionGroups);
     final bool hasVariants =
-        (item['hasVariants'] == true || variants.isNotEmpty) &&
-            variants.isNotEmpty;
+        (item['hasVariants'] == true || sortedVariants.isNotEmpty) &&
+            sortedVariants.isNotEmpty;
 
     final productMainImage =
         (item['imageUrl'] ?? item['image'])?.toString().trim();
@@ -346,8 +340,6 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
         ? ImageUtils.formatImageUrl(flyRawImageUrl)
         : '';
 
-    final productOptionGroups =
-        item['optionGroups'] as List<dynamic>? ?? const [];
     final variantOptionGroups =
         _selectedVariant?['optionGroups'] as List<dynamic>? ?? const [];
     final optionGroups = [...productOptionGroups, ...variantOptionGroups];
@@ -693,13 +685,11 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
                                   child: ListView.separated(
                                     shrinkWrap: true,
                                     padding: EdgeInsets.zero,
-                                    itemCount: variants.length,
+                                    itemCount: sortedVariants.length,
                                     separatorBuilder: (_, _) =>
                                         const SizedBox(height: 8),
                                     itemBuilder: (context, idx) {
-                                      final v = Map<String, dynamic>.from(
-                                        variants[idx] as Map,
-                                      );
+                                      final v = sortedVariants[idx];
                                       return _buildVariantRow(
                                         v: v,
                                         productMainImage: productMainImage,
@@ -969,7 +959,9 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
             ? group['nameAr']
             : (group['name'] ?? ''))
         .toString();
-    final options = group['options'] as List<dynamic>? ?? const [];
+    final options = sortOptionsByPrice(
+      group['options'] as List<dynamic>? ?? const [],
+    );
     final isRequired = group['isRequired'] == true;
     final minSelect = group['minSelect'] is int
         ? group['minSelect'] as int
@@ -1078,8 +1070,7 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
             ],
           ),
           const SizedBox(height: 8),
-          ...options.map((rawOpt) {
-            final opt = Map<String, dynamic>.from(rawOpt as Map);
+          ...options.map((opt) {
             final oName = (isAr &&
                         opt['nameAr'] != null &&
                         opt['nameAr'].toString().isNotEmpty

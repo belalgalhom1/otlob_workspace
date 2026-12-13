@@ -910,9 +910,12 @@ export class DispatchLifecycleService {
     },
     group: { id: string; status: DeliveryGroupStatus },
   ): { nextGroupStatus: DeliveryGroupStatus; nextOrderStatus: OrderStatus } {
+    // Upfront deposits (high-value COD) require payment BEFORE pickup.
+    // Mobile wallet orders without an upfront deposit proceed normally through
+    // pickup and enter PENDING_PAYMENT when the driver arrives at the customer.
     const awaitingPayment =
-      (order.paymentMethod === 'MOBILE_WALLET' ||
-        Number(order.upfrontAmount ?? 0) > 0) &&
+      (Number(order.upfrontAmount ?? 0) > 0 ||
+        order.status === OrderStatus.PENDING_PAYMENT) &&
       order.paymentStatus !== 'COMPLETED';
 
     if (awaitingPayment) {

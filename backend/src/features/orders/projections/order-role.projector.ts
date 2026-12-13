@@ -3,6 +3,11 @@ import { OrderType, Role } from '@prisma/client';
 import { GeoPoint, haversineKm } from '../../../common/geo/geo.utils';
 import { extractGeoPointFromUnknown } from '../../../common/geo/polyline.utils';
 import { JwtAccessPayload } from '../../../common/interfaces/jwt-payload.interface';
+import {
+  centsToWholeEgp,
+  multiplyMoneyRatioToWholeEgp,
+  toMoneyCents,
+} from '../../../common/orders/money.helper';
 import { OrderEarningsCalculator } from '../../../common/orders/order-earnings.calculator';
 import {
   allocateOrderCashCollection,
@@ -63,7 +68,7 @@ export class OrderRoleProjector {
         ? ctx.canManage
         : await this.auth.canManageOrders(actor.sub, actor.role);
     if (canManage) {
-      return this.enrichWithAdminHelpers(order, ctx?.settings);
+      return this.enrichWithAdminHelpers(order, ctx?.settings, actor.role);
     }
 
     if (actor.role === Role.DRIVER) {
@@ -1343,6 +1348,7 @@ export class OrderRoleProjector {
   async enrichWithAdminHelpers(
     order: any,
     prefetchedSettings?: any,
+    actorRole?: Role,
   ): Promise<any> {
     if (!order) return order;
     const isPrepaid =
@@ -1428,6 +1434,45 @@ export class OrderRoleProjector {
     let projectedGoldBonusAmount = 0;
     let projectedGoldPlatformRetained = 0;
     let projectedBronzeDriverDeduction = 0;
+    let projectedSupervisorCommission = 0;
+    let projectedBronzeSupervisorDeduction = 0;
+    let assistDriverEarnings = 0;
+
+    const configuredBronzeSupervisorDeduction = Math.max(
+      0,
+      centsToWholeEgp(
+        toMoneyCents(
+          (order.settledAt && order.settledBronzeSupervisorDeductionRate != null
+            ? order.settledBronzeSupervisorDeductionRate
+            : effectiveSettings?.bronzeSupervisorDeductionAmount) ?? 0,
+        ),
+      ),
+    );
+    const normalDriverShare =
+      typeof this.earnings.computeDriverShare === 'function'
+        ? this.earnings.computeDriverShare(effectiveSettings, {
+            isStacked: false,
+            isMultiVendor: false,
+          })
+        : Math.max(
+            0,
+            1 -
+              Number(effectiveSettings?.deliveryCommissionRate ?? 20) / 100 -
+              Number(effectiveSettings?.driverManagerCommissionRate ?? 10) /
+                100,
+          );
+    const computeSupervisorShareFor = (ctx: {
+      isStacked: boolean;
+      isMultiVendor: boolean;
+    }): number => {
+      if (typeof this.earnings.computeSupervisorShare === 'function') {
+        return this.earnings.computeSupervisorShare(effectiveSettings, ctx);
+      }
+      return Math.max(
+        0,
+        Number(effectiveSettings?.driverManagerCommissionRate ?? 10) / 100,
+      );
+    };
 
     const driverEarnings =
       activeDeliveryGroups.length > 0
@@ -1453,6 +1498,11 @@ export class OrderRoleProjector {
               isStandardOrder: order.type === 'STANDARD',
               goldSurcharge: gGoldSurcharge,
             };
+            let baseFeeForGroup = Math.max(
+              0,
+              gFee - Math.min(gFee, Math.max(0, gGoldSurcharge)),
+            );
+            let groupNetEarnings: number;
             if (
               typeof this.earnings.calculateDriverEarningsBreakdown ===
               'function'
@@ -1462,31 +1512,94 @@ export class OrderRoleProjector {
                 effectiveSettings,
                 gCtx,
               );
+              baseFeeForGroup = bd.baseDeliveryFee;
               projectedGoldBonusAmount += bd.goldBonus;
               projectedGoldPlatformRetained += bd.platformRetainedGoldSurcharge;
               projectedBronzeDriverDeduction += bd.bronzeDeduction;
-              return sum + bd.netEarnings;
-            }
-            return (
-              sum +
-              this.earnings.calculateDriverEarningsForFee(
+              groupNetEarnings = bd.netEarnings;
+            } else {
+              groupNetEarnings = this.earnings.calculateDriverEarningsForFee(
                 gFee,
                 effectiveSettings,
                 gCtx,
-              )
+              );
+            }
+
+            // Assist driver payout comes out of delivery fee when approved
+            if (g.assistDriverId && g.assistCustomerApproved !== false) {
+              assistDriverEarnings += Math.max(
+                0,
+                multiplyMoneyRatioToWholeEgp(
+                  baseFeeForGroup,
+                  normalDriverShare,
+                ),
+              );
+            }
+
+            // Supervisor commission applies when driver has an assigned manager
+            // (or pre-assignment projection when no driver is assigned yet).
+            const hasPrimaryDriver = Boolean(
+              g.primaryDriverId || g.primaryDriver,
             );
+            const hasExplicitManagerInfo =
+              g.settledPrimaryManagerId !== undefined ||
+              (g.primaryDriver != null &&
+                'managerAssignment' in g.primaryDriver);
+            const hasManager = order.settledAt
+              ? Boolean(
+                  g.settledPrimaryManagerId ||
+                    g.primaryDriver?.managerAssignment,
+                )
+              : hasPrimaryDriver
+                ? hasExplicitManagerInfo
+                  ? Boolean(
+                      g.settledPrimaryManagerId ||
+                        g.primaryDriver?.managerAssignment,
+                    )
+                  : true
+                : true;
+            if (hasManager) {
+              const supShare = computeSupervisorShareFor({
+                isStacked: Boolean(g.isStacked),
+                isMultiVendor,
+              });
+              const rawSupAmt = Math.max(
+                0,
+                multiplyMoneyRatioToWholeEgp(baseFeeForGroup, supShare),
+              );
+              const bronzeSupDed =
+                String(gTier ?? '').toUpperCase() === 'BRONZE'
+                  ? Math.min(configuredBronzeSupervisorDeduction, rawSupAmt)
+                  : 0;
+              projectedSupervisorCommission += Math.max(
+                0,
+                rawSupAmt - bronzeSupDed,
+              );
+              projectedBronzeSupervisorDeduction += bronzeSupDed;
+            }
+
+            return sum + groupNetEarnings;
           }, 0)
         : (() => {
+            const singleTier =
+              collectorGroup?.primaryDriverTierSnapshot ?? order.driver?.tier;
             const ctx = {
               isStacked: Boolean(order.isStacked),
               isMultiVendor: false,
-              driverTier:
-                collectorGroup?.primaryDriverTierSnapshot ??
-                order.driver?.tier,
+              driverTier: singleTier,
               distanceKm: Number(order.distanceKm ?? 0),
               isStandardOrder: order.type === 'STANDARD',
               goldSurcharge: Number(order.goldSurchargeAmount ?? 0),
             };
+            let baseFeeForOrder = Math.max(
+              0,
+              deliveryFee -
+                Math.min(
+                  deliveryFee,
+                  Math.max(0, Number(order.goldSurchargeAmount ?? 0)),
+                ),
+            );
+            let singleNetEarnings: number;
             if (
               typeof this.earnings.calculateDriverEarningsBreakdown ===
               'function'
@@ -1496,17 +1609,85 @@ export class OrderRoleProjector {
                 effectiveSettings,
                 ctx,
               );
+              baseFeeForOrder = bd.baseDeliveryFee;
               projectedGoldBonusAmount = bd.goldBonus;
               projectedGoldPlatformRetained = bd.platformRetainedGoldSurcharge;
               projectedBronzeDriverDeduction = bd.bronzeDeduction;
-              return bd.netEarnings;
+              singleNetEarnings = bd.netEarnings;
+            } else {
+              singleNetEarnings = this.earnings.calculateDriverEarningsForFee(
+                deliveryFee,
+                effectiveSettings,
+                ctx,
+              );
             }
-            return this.earnings.calculateDriverEarningsForFee(
-              deliveryFee,
-              effectiveSettings,
-              ctx,
-            );
+
+            const hasDriver = Boolean(order.driverId || order.driver);
+            const hasExplicitManagerInfo =
+              order.driver != null && 'managerAssignment' in order.driver;
+            const hasManager = order.settledAt
+              ? Boolean(order.driver?.managerAssignment)
+              : hasDriver
+                ? hasExplicitManagerInfo
+                  ? Boolean(order.driver?.managerAssignment)
+                  : true
+                : true;
+            if (hasManager) {
+              const supShare = computeSupervisorShareFor({
+                isStacked: Boolean(order.isStacked),
+                isMultiVendor: false,
+              });
+              const rawSupAmt = Math.max(
+                0,
+                multiplyMoneyRatioToWholeEgp(baseFeeForOrder, supShare),
+              );
+              const bronzeSupDed =
+                String(singleTier ?? '').toUpperCase() === 'BRONZE'
+                  ? Math.min(configuredBronzeSupervisorDeduction, rawSupAmt)
+                  : 0;
+              projectedSupervisorCommission = Math.max(
+                0,
+                rawSupAmt - bronzeSupDed,
+              );
+              projectedBronzeSupervisorDeduction = bronzeSupDed;
+            }
+
+            return singleNetEarnings;
           })();
+
+    const driverManagerCommission =
+      order.settledAt && Array.isArray(order.driverManagerTransactions)
+        ? Math.max(
+            0,
+            order.driverManagerTransactions.reduce(
+              (sum: number, tx: any) =>
+                tx?.type === 'DELIVERY_SHARE' || tx?.type === 'BRONZE_PENALTY'
+                  ? sum + Number(tx.amount ?? 0)
+                  : sum,
+              0,
+            ),
+          )
+        : projectedSupervisorCommission;
+
+    const platformPaidDriverBonus =
+      effectiveSettings?.driverBonusPaidByCustomer === false &&
+      Number(order.driverBonusFee ?? 0) > 0
+        ? Number(order.driverBonusFee ?? 0)
+        : 0;
+
+    const platformDeliveryProfit = Math.max(
+      0,
+      Math.round(
+        (deliveryFee -
+          driverEarnings -
+          assistDriverEarnings -
+          driverManagerCommission -
+          platformPaidDriverBonus) *
+          100,
+      ) / 100,
+    );
+    const includeSuperAdminDeliveryProfit =
+      !actorRole || actorRole === Role.SUPER_ADMIN;
 
     const isMultiVendorOrder = Boolean(
       order.isMultiVendor ||
@@ -1607,6 +1788,12 @@ export class OrderRoleProjector {
       isStacked,
       driverEarnings,
       deliveryFee,
+      ...(includeSuperAdminDeliveryProfit
+        ? {
+            driverManagerCommission,
+            platformDeliveryProfit,
+          }
+        : {}),
       multiVendorDeliveryDiscountPercent: adminMvDeliveryDiscount.percent,
       multiVendorDeliveryDiscountAmount: adminMvDeliveryDiscount.amount,
       ...(adminMvDeliveryDiscount.beforeDiscount != null
@@ -1635,6 +1822,12 @@ export class OrderRoleProjector {
         isStorePrepaid: resolvedIsStorePrepaid,
         driverEarnings,
         deliveryFee,
+        ...(includeSuperAdminDeliveryProfit
+          ? {
+              driverManagerCommission,
+              platformDeliveryProfit,
+            }
+          : {}),
         multiVendorDeliveryDiscountPercent: adminMvDeliveryDiscount.percent,
         multiVendorDeliveryDiscountAmount: adminMvDeliveryDiscount.amount,
         ...(adminMvDeliveryDiscount.beforeDiscount != null
@@ -1658,7 +1851,7 @@ export class OrderRoleProjector {
           : projectedBronzeDriverDeduction,
         bronzeSupervisorDeduction: order.settledAt
           ? Number(order.settledBronzeSupervisorDeduction ?? 0)
-          : 0,
+          : projectedBronzeSupervisorDeduction,
         storePayments,
       },
     };

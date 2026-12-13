@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path_provider/path_provider.dart';
@@ -20,10 +21,21 @@ class ExportSection {
   final List<String> headers;
   final List<List<String>> rows;
 
+  /// Optional explicit totals row for PDF rendering. When null and
+  /// [includeTotalsRow] is true, [DataExportService.buildSectionTotalRow]
+  /// automatically calculates totals for every summable column in the section.
+  final List<String>? summaryRow;
+
+  /// Whether to append a highlighted totals row at the bottom of this section's
+  /// PDF table (defaults to true).
+  final bool includeTotalsRow;
+
   const ExportSection({
     required this.title,
     required this.headers,
     required this.rows,
+    this.summaryRow,
+    this.includeTotalsRow = true,
   });
 }
 
@@ -351,11 +363,372 @@ class DataExportService {
     return map;
   }
 
+  static Uint8List? _cachedLogoBytes;
+
+  static Future<pw.ImageProvider?> _loadBrandLogo({
+    Uint8List? logoBytesOverride,
+  }) async {
+    if (logoBytesOverride != null && logoBytesOverride.isNotEmpty) {
+      return pw.MemoryImage(logoBytesOverride);
+    }
+    if (_cachedLogoBytes != null && _cachedLogoBytes!.isNotEmpty) {
+      return pw.MemoryImage(_cachedLogoBytes!);
+    }
+    const candidates = <String>[
+      'packages/ui_kit/assets/otlob_logo.png',
+      'assets/otlob_logo.png',
+      'assets/logo_without_background.png',
+      'assets/logo.png',
+    ];
+    for (final assetPath in candidates) {
+      try {
+        final data = await rootBundle.load(assetPath);
+        if (data.lengthInBytes > 0) {
+          final bytes = data.buffer.asUint8List(
+            data.offsetInBytes,
+            data.lengthInBytes,
+          );
+          _cachedLogoBytes = bytes;
+          return pw.MemoryImage(bytes);
+        }
+      } catch (_) {
+        // Asset not registered in this bundle or binding not initialized.
+      }
+    }
+    return null;
+  }
+
+  static bool _isRankOrIndexHeader(String header) {
+    final h = header.trim().toLowerCase();
+    return h == '#' ||
+        h == 'م' ||
+        h == 'no' ||
+        h == 'no.' ||
+        h.contains('ترتيب') ||
+        h.contains('rank');
+  }
+
+  static bool _isKeyValueSummaryTable(List<String> headers) {
+    if (headers.length != 2) return false;
+    final h0 = headers[0].trim().toLowerCase();
+    final h1 = headers[1].trim().toLowerCase();
+    final firstIsKey = h0.contains('مؤشر') ||
+        h0.contains('بند') ||
+        h0.contains('بيان') ||
+        h0.contains('metric') ||
+        h0.contains('item') ||
+        h0.contains('label');
+    final secondIsValue = h1.contains('قيمة') ||
+        h1.contains('value') ||
+        h1.contains('إجمالي') ||
+        h1.contains('total');
+    return firstIsKey && secondIsValue;
+  }
+
+  static bool _isNonSummableHeader(String header) {
+    final h = header.trim().toLowerCase();
+    if (_isRankOrIndexHeader(h)) return true;
+    const blockedKeywords = <String>[
+      'هاتف',
+      'phone',
+      'رقم الطلب',
+      'order #',
+      'order no',
+      'تاريخ',
+      'date',
+      'يبدأ',
+      'ينتهي',
+      'start',
+      'end',
+      'فترة',
+      'period',
+      'وقت',
+      'time',
+      'الاستلام',
+      'التسليم',
+      'pickup',
+      'delivered at',
+      'الرصيد بعد',
+      'balance after',
+      'الرصيد المتبقي',
+      'تقييم',
+      'rating',
+      'متوسط',
+      'average',
+      'avg',
+      'نسبة',
+      'معدل',
+      'rate',
+      'قبول',
+      'acceptance',
+      '%',
+      'كود',
+      'code',
+      'حالة',
+      'status',
+      'مستوى',
+      'tier',
+      'اسم',
+      'name',
+      'متجر',
+      'store',
+      'vendor',
+      'سائق',
+      'driver',
+      'عميل',
+      'customer',
+      'منتج',
+      'product',
+      'نوع',
+      'type',
+      'وصف',
+      'description',
+    ];
+    // Allow composite headers like "طلبات أفضل منتج" / "Top Product Orders" or
+    // "مسؤول السائقين" / "Driver Earnings" where a numeric metric keyword is
+    // explicitly present alongside an entity word.
+    const explicitMetricKeywords = <String>[
+      'طلبات',
+      'orders',
+      'كمية',
+      'quantity',
+      'units',
+      'إيرادات',
+      'revenue',
+      'عمولة',
+      'commission',
+      'أرباح',
+      'ربح',
+      'earnings',
+      'profit',
+      'مبلغ',
+      'amount',
+      'إنفاق',
+      'spent',
+      'عملات',
+      'coins',
+      'محفظة',
+      'wallet',
+      'رسوم',
+      'fee',
+      'ساعات',
+      'hours',
+      'مكتملة',
+      'completed',
+      'ملغية',
+      'cancelled',
+      'مسؤول',
+      'share',
+      'cut',
+      'صافي',
+      'net',
+      'قيمة',
+      'subtotal',
+      'مسترد',
+      'reimbursed',
+      'محصل',
+      'collected',
+      'خصم',
+      'discount',
+      'ضريبة',
+      'tax',
+      'عدد',
+      'count',
+    ];
+    final hasExplicitMetric =
+        explicitMetricKeywords.any((kw) => h.contains(kw));
+    if (hasExplicitMetric) {
+      // Still never sum rates/averages/running balance-after/order numbers/dates.
+      const hardBlocked = <String>[
+        'الرصيد بعد',
+        'balance after',
+        'متوسط',
+        'average',
+        'avg',
+        'نسبة',
+        'معدل',
+        'rate',
+        'قبول',
+        'acceptance',
+        '%',
+        'تقييم',
+        'rating',
+        'رقم الطلب',
+        'order #',
+        'تاريخ',
+        'date',
+      ];
+      return hardBlocked.any((kw) => h.contains(kw));
+    }
+    return blockedKeywords.any((kw) => h.contains(kw));
+  }
+
+  static final RegExp _numericCellPattern = RegExp(
+    r'^([+-]?\d{1,3}(?:,\d{3})+|[+-]?\d+)(?:\.(\d+))?(?:\s*([^\d\s%:/–-]+(?:\s+[^\d\s%:/–-]+)?))?$',
+  );
+
+  static ({
+    double value,
+    int decimals,
+    bool hasGrouping,
+    String suffix,
+  })? _parseSummableCell(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty ||
+        trimmed == '-' ||
+        trimmed == '—' ||
+        trimmed.toLowerCase() == 'n/a') {
+      return null;
+    }
+    if (trimmed.contains('%') ||
+        trimmed.contains(':') ||
+        trimmed.contains('/')) {
+      return null;
+    }
+    final match = _numericCellPattern.firstMatch(trimmed);
+    if (match == null) return null;
+
+    final intPart = match.group(1)!;
+    final decPart = match.group(2);
+    final suffix = (match.group(3) ?? '').trim();
+
+    // Guard against unformatted phone numbers (e.g. 01012345678 or +201012345678)
+    // that carry no decimal part and no unit suffix.
+    if (decPart == null && suffix.isEmpty) {
+      final digitsOnly = intPart.replaceAll(RegExp(r'[^\d]'), '');
+      if (digitsOnly.length >= 10 &&
+          (intPart.startsWith('0') || intPart.startsWith('+'))) {
+        return null;
+      }
+    }
+
+    final normalizedNumber =
+        '${intPart.replaceAll(',', '')}${decPart != null ? '.$decPart' : ''}';
+    final parsed = double.tryParse(normalizedNumber);
+    if (parsed == null || !parsed.isFinite) return null;
+
+    return (
+      value: parsed,
+      decimals: decPart?.length ?? 0,
+      hasGrouping: intPart.contains(','),
+      suffix: suffix,
+    );
+  }
+
+  static String _formatTotalValue({
+    required double total,
+    required int decimals,
+    required bool hasGrouping,
+    required String suffix,
+  }) {
+    final safeTotal = total.abs() < 1e-9 ? 0.0 : total;
+    final String formattedNumber;
+    if (hasGrouping) {
+      final pattern = decimals > 0 ? '#,##0.${'0' * decimals}' : '#,##0';
+      formattedNumber = NumberFormat(pattern, 'en_US').format(safeTotal);
+    } else {
+      formattedNumber = decimals > 0
+          ? safeTotal.toStringAsFixed(decimals)
+          : safeTotal.round().toString();
+    }
+    return suffix.isEmpty ? formattedNumber : '$formattedNumber $suffix';
+  }
+
+  /// Automatically computes a per-column totals row for a PDF table section.
+  ///
+  /// Returns `null` when [rows] is empty, the table is a 2-column key-value
+  /// summary table, the last row already represents a total, or no columns
+  /// contain summable numeric values.
+  static List<String>? buildSectionTotalRow({
+    required List<String> headers,
+    required List<List<String>> rows,
+    required bool isRtl,
+  }) {
+    if (headers.isEmpty || rows.isEmpty) return null;
+    if (_isKeyValueSummaryTable(headers)) return null;
+
+    final lastRow = rows.last;
+    if (lastRow.isNotEmpty) {
+      final firstCell = lastRow.first.trim().toLowerCase();
+      final secondCell =
+          lastRow.length > 1 ? lastRow[1].trim().toLowerCase() : '';
+      if (firstCell.startsWith('الإجمالي') ||
+          firstCell == 'total' ||
+          firstCell.startsWith('grand total') ||
+          secondCell.startsWith('الإجمالي') ||
+          secondCell == 'total') {
+        return null;
+      }
+    }
+
+    final paddedRows = _toPdfRows(rows, headers.length);
+    final totalRow = List<String>.filled(headers.length, '-');
+    var hasAnySummableColumn = false;
+
+    for (var col = 0; col < headers.length; col++) {
+      if (_isNonSummableHeader(headers[col])) continue;
+
+      double sum = 0.0;
+      int maxDecimals = 0;
+      bool anyGrouping = false;
+      String? commonSuffix;
+      int parsedCount = 0;
+      bool validColumn = true;
+
+      for (final row in paddedRows) {
+        final cell = row[col].trim();
+        if (cell.isEmpty ||
+            cell == '-' ||
+            cell == '—' ||
+            cell.toLowerCase() == 'n/a') {
+          continue;
+        }
+        final parsed = _parseSummableCell(cell);
+        if (parsed == null) {
+          validColumn = false;
+          break;
+        }
+        if (commonSuffix == null) {
+          commonSuffix = parsed.suffix;
+        } else if (commonSuffix != parsed.suffix) {
+          validColumn = false;
+          break;
+        }
+        sum += parsed.value;
+        if (parsed.decimals > maxDecimals) maxDecimals = parsed.decimals;
+        if (parsed.hasGrouping) anyGrouping = true;
+        parsedCount++;
+      }
+
+      if (validColumn && parsedCount > 0) {
+        totalRow[col] = _formatTotalValue(
+          total: sum,
+          decimals: maxDecimals,
+          hasGrouping: anyGrouping,
+          suffix: commonSuffix ?? '',
+        );
+        hasAnySummableColumn = true;
+      }
+    }
+
+    if (!hasAnySummableColumn) return null;
+
+    final labelCol = (headers.length > 1 && _isRankOrIndexHeader(headers[0]))
+        ? 1
+        : 0;
+    totalRow[labelCol] = isRtl ? 'الإجمالي' : 'Total';
+    if (labelCol == 1) {
+      totalRow[0] = '-';
+    }
+    return totalRow;
+  }
+
   static pw.Widget _buildBrandMark({
     required PdfColor brandAccent,
     required bool supportsArabic,
+    pw.ImageProvider? logoImage,
   }) {
-    return pw.Directionality(
+    final textMark = pw.Directionality(
       textDirection: pw.TextDirection.ltr,
       child: pw.Row(
         mainAxisSize: pw.MainAxisSize.min,
@@ -385,6 +758,33 @@ class DataExportService {
               ),
             ),
           ],
+        ],
+      ),
+    );
+
+    if (logoImage == null) return textMark;
+
+    return pw.Directionality(
+      textDirection: pw.TextDirection.ltr,
+      child: pw.Row(
+        mainAxisSize: pw.MainAxisSize.min,
+        crossAxisAlignment: pw.CrossAxisAlignment.center,
+        children: [
+          pw.Container(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+            decoration: pw.BoxDecoration(
+              color: PdfColors.white,
+              borderRadius: pw.BorderRadius.circular(6),
+              border: pw.Border.all(color: brandAccent, width: 0.8),
+            ),
+            child: pw.Image(
+              logoImage,
+              height: 26,
+              fit: pw.BoxFit.contain,
+            ),
+          ),
+          pw.SizedBox(width: 8),
+          textMark,
         ],
       ),
     );
@@ -730,6 +1130,7 @@ class DataExportService {
     bool isRtl = true,
     pw.Font? baseFont,
     pw.Font? boldFontOverride,
+    Uint8List? logoBytes,
   }) async {
     // Resolve entity/driver name if not explicitly passed
     String? resolvedEntity = entityName?.trim();
@@ -743,6 +1144,7 @@ class DataExportService {
       baseFont: baseFont,
       boldFontOverride: boldFontOverride,
     );
+    final logoImage = await _loadBrandLogo(logoBytesOverride: logoBytes);
     final font = fonts.base;
     final boldFont = fonts.bold;
     final supportsArabic = font is pw.TtfFont;
@@ -756,6 +1158,7 @@ class DataExportService {
     final bgZebra = PdfColor.fromInt(0xFFF8FAFC); // Slate 50
     final borderColor = PdfColor.fromInt(0xFFE2E8F0); // Slate 200
     final cardBg = PdfColor.fromInt(0xFFF1F5F9); // Slate 100
+    final totalRowBg = PdfColor.fromInt(0xFFFDF6E7); // Soft Otlob Gold Tint
 
     // Prevent crushed/broken text: if any section has > 10 columns, split into parts
     final normalizedSections = <ExportSection>[];
@@ -785,15 +1188,34 @@ class DataExportService {
                 ])
             .toList();
 
+        List<String>? s1Summary;
+        List<String>? s2Summary;
+        if (sec.summaryRow != null) {
+          final paddedSummary =
+              _toPdfRows([sec.summaryRow!], sec.headers.length).first;
+          s1Summary = [
+            ...paddedSummary.sublist(0, fixedCount),
+            ...paddedSummary.sublist(fixedCount, fixedCount + half),
+          ];
+          s2Summary = [
+            ...paddedSummary.sublist(0, fixedCount),
+            ...paddedSummary.sublist(fixedCount + half),
+          ];
+        }
+
         normalizedSections.add(ExportSection(
           title: '${sec.title} (${isRtl ? 'الجزء 1' : 'Part 1'})',
           headers: s1Headers,
           rows: s1Rows,
+          summaryRow: s1Summary,
+          includeTotalsRow: sec.includeTotalsRow,
         ));
         normalizedSections.add(ExportSection(
           title: '${sec.title} (${isRtl ? 'الجزء 2' : 'Part 2'})',
           headers: s2Headers,
           rows: s2Rows,
+          summaryRow: s2Summary,
+          includeTotalsRow: sec.includeTotalsRow,
         ));
       } else {
         normalizedSections.add(sec);
@@ -804,6 +1226,17 @@ class DataExportService {
       final section = normalizedSections[s];
       final sectionSubtitle =
           normalizedSections.length > 1 ? section.title : subtitle;
+      final totalRow = section.summaryRow ??
+          (section.includeTotalsRow
+              ? buildSectionTotalRow(
+                  headers: section.headers,
+                  rows: section.rows,
+                  isRtl: isRtl,
+                )
+              : null);
+      final tableRows = totalRow != null
+          ? <List<String>>[...section.rows, totalRow]
+          : section.rows;
 
       doc.addPage(
         pw.MultiPage(
@@ -915,8 +1348,9 @@ class DataExportService {
                         _buildBrandMark(
                           brandAccent: brandAccent,
                           supportsArabic: supportsArabic,
+                          logoImage: logoImage,
                         ),
-                        pw.SizedBox(height: 2),
+                        pw.SizedBox(height: 4),
                         pw.Text(
                           dateStr,
                           textDirection: pw.TextDirection.ltr,
@@ -1025,7 +1459,7 @@ class DataExportService {
                 _buildDirectionalTable(
                   context: context,
                   headers: section.headers,
-                  rows: section.rows,
+                  rows: tableRows,
                   isRtl: isRtl,
                   brandPrimary: brandPrimary,
                   borderColor: borderColor,
@@ -1035,6 +1469,8 @@ class DataExportService {
                   cellFontSize: section.headers.length > 8 ? 7.8 : 8.5,
                   cellPadding:
                       const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                  highlightLastRowAsTotal: totalRow != null,
+                  totalRowBg: totalRowBg,
                 ),
             ];
           },
@@ -1095,6 +1531,7 @@ class DataExportService {
     bool isRtl = true,
     pw.Font? baseFont,
     pw.Font? boldFontOverride,
+    Uint8List? logoBytes,
   }) async {
     final doc = pw.Document();
 
@@ -1102,6 +1539,7 @@ class DataExportService {
       baseFont: baseFont,
       boldFontOverride: boldFontOverride,
     );
+    final logoImage = await _loadBrandLogo(logoBytesOverride: logoBytes);
     final font = fonts.base;
     final boldFont = fonts.bold;
     final supportsArabic = font is pw.TtfFont;
@@ -1233,8 +1671,9 @@ class DataExportService {
                       _buildBrandMark(
                         brandAccent: brandAccent,
                         supportsArabic: supportsArabic,
+                        logoImage: logoImage,
                       ),
-                      pw.SizedBox(height: 2),
+                      pw.SizedBox(height: 4),
                       pw.Text(
                         dateStr,
                         textDirection: pw.TextDirection.ltr,
@@ -1452,7 +1891,7 @@ class DataExportService {
                 headerFontSize: 9,
                 cellFontSize: 8.5,
                 highlightLastRowAsTotal: true,
-                totalRowBg: cardBg,
+                totalRowBg: PdfColor.fromInt(0xFFFDF6E7),
                 cellAlignments: {
                   0: isRtl ? pw.Alignment.centerRight : pw.Alignment.centerLeft,
                   1: pw.Alignment.center,
@@ -1626,6 +2065,7 @@ class DataExportService {
     bool isRtl = true,
     pw.Font? baseFont,
     pw.Font? boldFontOverride,
+    Uint8List? logoBytes,
   }) async {
     final doc = pw.Document();
 
@@ -1633,6 +2073,7 @@ class DataExportService {
       baseFont: baseFont,
       boldFontOverride: boldFontOverride,
     );
+    final logoImage = await _loadBrandLogo(logoBytesOverride: logoBytes);
     final font = fonts.base;
     final boldFont = fonts.bold;
     final supportsArabic = font is pw.TtfFont;
@@ -1659,6 +2100,9 @@ class DataExportService {
       isRtl ? 'الصافي' : 'Net',
     ];
 
+    final totalSubtotal =
+        orders.fold<double>(0.0, (s, o) => s + o.subtotal);
+
     final tableRows = <List<String>>[
       for (final o in orders)
         [
@@ -1673,7 +2117,7 @@ class DataExportService {
       [
         isRtl ? 'الإجمالي العام' : 'Total',
         '-',
-        '-',
+        '${totalSubtotal.toStringAsFixed(1)} $currency',
         '${totalReimbursed.toStringAsFixed(1)} $currency',
         '${totalCollectedCash.toStringAsFixed(1)} $currency',
         '${totalDeliveryFees.toStringAsFixed(1)} $currency',
@@ -1747,8 +2191,9 @@ class DataExportService {
                       _buildBrandMark(
                         brandAccent: brandAccent,
                         supportsArabic: supportsArabic,
+                        logoImage: logoImage,
                       ),
-                      pw.SizedBox(height: 2),
+                      pw.SizedBox(height: 4),
                       pw.Text(
                         dateStr,
                         textDirection: pw.TextDirection.ltr,
@@ -1948,7 +2393,7 @@ class DataExportService {
                 headerFontSize: 9,
                 cellFontSize: 8.5,
                 highlightLastRowAsTotal: true,
-                totalRowBg: cardBg,
+                totalRowBg: PdfColor.fromInt(0xFFFDF6E7),
                 cellAlignments: {
                   0: isRtl ? pw.Alignment.centerRight : pw.Alignment.centerLeft,
                   1: pw.Alignment.center,

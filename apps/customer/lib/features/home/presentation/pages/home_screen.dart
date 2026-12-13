@@ -1498,82 +1498,94 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final categories = data.categories;
     if (categories.isEmpty) return const SizedBox.shrink();
 
-    return Row(
-      children: List.generate(categories.length, (i) {
-        final cat = categories[i];
-        final isSelected = _selectedType == cat['type'];
-        final String name =
-            (s.isArabic &&
-                cat['nameAr'] != null &&
-                cat['nameAr'].toString().isNotEmpty)
-            ? cat['nameAr'].toString()
-            : (cat['name']?.toString() ?? '');
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double iconSize =
+            (constraints.maxHeight - 25.0).clamp(44.0, 54.0);
+        const double gap = 12.0;
 
-        return Expanded(
-          child: Padding(
-            padding: EdgeInsetsDirectional.only(
-              end: i < categories.length - 1 ? 8 : 0,
-            ),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                context.push('/all-vendors', extra: cat['type'] as String);
-              },
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  // Square 1:1 Image Card (~48–54px, 100% edge-to-edge image)
-                  Expanded(
-                    child: Center(
-                      child: Transform.scale(
-                        scale: isSelected ? 1.03 : 1.0,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            maxWidth: 54,
-                            maxHeight: 54,
-                          ),
-                          child: AspectRatio(
-                            aspectRatio: 1,
-                            child: _buildCategoryImageCard(
-                              cat,
-                              isSelected,
-                              palette,
+        return SingleChildScrollView(
+          key: const ValueKey('home_categories_scroll_view'),
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: List.generate(categories.length, (i) {
+                final cat = categories[i];
+                final isSelected = _selectedType == cat['type'];
+                final String name =
+                    (s.isArabic &&
+                        cat['nameAr'] != null &&
+                        cat['nameAr'].toString().isNotEmpty)
+                    ? cat['nameAr'].toString()
+                    : (cat['name']?.toString() ?? '');
+
+                return Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    end: i < categories.length - 1 ? gap : 0,
+                  ),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      context.push(
+                        '/all-vendors',
+                        extra: cat['type'] as String,
+                      );
+                    },
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 64),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          // Fixed square 1:1 Image Card so icons never shrink
+                          Transform.scale(
+                            scale: isSelected ? 1.03 : 1.0,
+                            child: SizedBox(
+                              width: iconSize,
+                              height: iconSize,
+                              child: _buildCategoryImageCard(
+                                cat,
+                                isSelected,
+                                palette,
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  // Category Label below image — all business types match "All" text style
-                  MediaQuery.withClampedTextScaling(
-                    maxScaleFactor: 1.12,
-                    child: SizedBox(
-                      height: 20,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          name,
-                          maxLines: 1,
-                          softWrap: false,
-                          textAlign: TextAlign.center,
-                          style: HomeDesignTokens.text(
-                            size: 13.0,
-                            weight: FontWeight.w900,
-                            color: palette.textPrimary,
-                            height: 1.15,
+                          const SizedBox(height: 4),
+                          // Full-size readable label — never shrunk with FittedBox
+                          MediaQuery.withClampedTextScaling(
+                            maxScaleFactor: 1.12,
+                            child: SizedBox(
+                              height: 20,
+                              child: Center(
+                                child: Text(
+                                  name,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  textAlign: TextAlign.center,
+                                  style: HomeDesignTokens.text(
+                                    size: 13.0,
+                                    weight: FontWeight.w900,
+                                    color: palette.textPrimary,
+                                    height: 1.15,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
                   ),
-                ],
-              ),
+                );
+              }),
             ),
           ),
         );
-      }),
+      },
     );
   }
 

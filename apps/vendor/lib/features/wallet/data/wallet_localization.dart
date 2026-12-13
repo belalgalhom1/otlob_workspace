@@ -129,7 +129,21 @@ class WalletLocalization {
         return isArabic ? 'خصم المشرف للفئة البرونزية' : 'Bronze Supervisor Deduction';
       case 'PENALTY':
       case 'PENALTY_DEDUCTION':
-        return isArabic ? 'خصم جزاءات' : 'Penalty Deduction';
+        return isArabic ? 'غرامة' : 'Penalty';
+      case 'BRONZE_PENALTY':
+        return isArabic ? 'خصم الفئة البرونزية' : 'Bronze Penalty';
+      case 'DELIVERY_FEE':
+        return isArabic ? 'أرباح التوصيل' : 'Delivery Earnings';
+      case 'CASH_HANDED_TO_VENDOR':
+        return isArabic ? 'نقدية مسلمة للمتجر' : 'Cash Handed to Store';
+      case 'BONUS':
+        return isArabic ? 'مكافأة' : 'Bonus';
+      case 'TOPUP_APPROVED':
+        return isArabic ? 'شحن محفظة مقبول' : 'Approved Top-Up';
+      case 'TOPUP_REJECTED':
+        return isArabic ? 'شحن محفظة مرفوض' : 'Rejected Top-Up';
+      case 'TOPUP_PENDING':
+        return isArabic ? 'طلب شحن معلق' : 'Pending Top-Up';
       default:
         final pretty = rawType.replaceAll('_', ' ').trim();
         if (pretty.isEmpty) {

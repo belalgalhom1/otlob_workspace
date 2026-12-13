@@ -74,6 +74,7 @@ class _OrderTrackingSheetOverlayState extends State<OrderTrackingSheetOverlay> {
   static const double _minExtent = 0.20;
   static const double _compactExtent = 0.38;
   static const double _urgentExtent = 0.45;
+  static const double _paymentUrgentExtent = 0.62;
   static const double _expandedExtent = 0.74;
   static const double _maxExtent = 0.78;
 
@@ -84,8 +85,9 @@ class _OrderTrackingSheetOverlayState extends State<OrderTrackingSheetOverlay> {
   bool get _hasUrgentAction =>
       widget.assistPromptWidget != null || widget.pendingPaymentWidget != null;
 
-  double get _preferredInitialExtent =>
-      _hasUrgentAction ? _urgentExtent : _compactExtent;
+  double get _preferredInitialExtent => widget.pendingPaymentWidget != null
+      ? _paymentUrgentExtent
+      : (_hasUrgentAction ? _urgentExtent : _compactExtent);
 
   @override
   void initState() {
@@ -100,12 +102,16 @@ class _OrderTrackingSheetOverlayState extends State<OrderTrackingSheetOverlay> {
     final wasUrgent =
         oldWidget.assistPromptWidget != null ||
         oldWidget.pendingPaymentWidget != null;
-    if (!wasUrgent && _hasUrgentAction) {
+    final paymentJustAppeared =
+        oldWidget.pendingPaymentWidget == null &&
+        widget.pendingPaymentWidget != null;
+    if ((!wasUrgent && _hasUrgentAction) || paymentJustAppeared) {
+      final targetExtent = _preferredInitialExtent;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_sheetController.isAttached) return;
-        if (_extentNotifier.value < _urgentExtent) {
+        if (_extentNotifier.value < targetExtent) {
           _sheetController.animateTo(
-            _urgentExtent,
+            targetExtent,
             duration: const Duration(milliseconds: 260),
             curve: Curves.easeOutCubic,
           );

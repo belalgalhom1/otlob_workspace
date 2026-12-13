@@ -224,6 +224,7 @@ const ORDER_DRIVER_SELECT = {
   ratingCount: true,
   userId: true,
   user: { select: { id: true, name: true, phone: true, avatar: true } },
+  managerAssignment: { select: { driverManagerId: true } },
   mobileWallets: {
     where: { isActive: true },
   },
@@ -365,6 +366,9 @@ export const ORDER_INCLUDE = {
     orderBy: { createdAt: 'desc' as const },
     take: 5,
   },
+  driverManagerTransactions: {
+    select: { amount: true, type: true },
+  },
   reviews: true,
 };
 
@@ -394,10 +398,6 @@ export class OrderQueriesRepository {
     const { page = 1, limit = 20 } = filters;
     const skip = (page - 1) * limit;
 
-    const where: Prisma.OrderWhereInput = { deletedAt: null };
-    if (filters.customerId) where.customerId = filters.customerId;
-
-    const and: Prisma.OrderWhereInput[] = [];
     const buildVendorScopeCondition = (
       scope: VendorOrderScope,
       status?: OrderStatus,
@@ -429,91 +429,106 @@ export class OrderQueriesRepository {
       return {
         orders: [],
         total: 0,
+        completedTotal: 0,
         page,
         limit,
         totalPages: 0,
       };
     }
 
-    const driverStatusFilter =
-      driverIdsFilter &&
-      filters.status &&
-      Object.values(DeliveryGroupStatus).includes(
-        filters.status as unknown as DeliveryGroupStatus,
-      )
-        ? (filters.status as unknown as DeliveryGroupStatus)
-        : undefined;
-
     const hasVendorScopes =
       Array.isArray(filters.vendorScopes) && filters.vendorScopes.length > 0;
 
-    if (filters.status) {
+    const buildWhere = (status?: OrderStatus): Prisma.OrderWhereInput => {
+      const w: Prisma.OrderWhereInput = { deletedAt: null };
+      if (filters.customerId) w.customerId = filters.customerId;
+
+      const localAnd: Prisma.OrderWhereInput[] = [];
+      const localDriverStatusFilter =
+        driverIdsFilter &&
+        status &&
+        Object.values(DeliveryGroupStatus).includes(
+          status as unknown as DeliveryGroupStatus,
+        )
+          ? (status as unknown as DeliveryGroupStatus)
+          : undefined;
+
+      if (status) {
+        if (hasVendorScopes) {
+          localAnd.push({
+            vendorFulfillments: {
+              some: {
+                OR: filters.vendorScopes!.map((s) =>
+                  buildVendorScopeCondition(s, status),
+                ),
+              },
+            },
+          });
+        } else if (filters.vendorId) {
+          localAnd.push({
+            vendorFulfillments: {
+              some: buildVendorScopeCondition(
+                { vendorId: filters.vendorId, branchId: filters.branchId },
+                status,
+              ),
+            },
+          });
+        } else if (!localDriverStatusFilter) {
+          w.status = status;
+        }
+      }
+
       if (hasVendorScopes) {
-        and.push({
+        localAnd.push({
           vendorFulfillments: {
             some: {
               OR: filters.vendorScopes!.map((s) =>
-                buildVendorScopeCondition(s, filters.status),
+                buildVendorScopeCondition(s),
               ),
             },
           },
         });
       } else if (filters.vendorId) {
-        and.push({
+        localAnd.push({
           vendorFulfillments: {
-            some: buildVendorScopeCondition(
-              { vendorId: filters.vendorId, branchId: filters.branchId },
-              filters.status,
-            ),
+            some: buildVendorScopeCondition({
+              vendorId: filters.vendorId,
+              branchId: filters.branchId,
+            }),
           },
         });
-      } else if (!driverStatusFilter) {
-        where.status = filters.status;
+      } else if (filters.branchId) {
+        localAnd.push({
+          vendorFulfillments: {
+            some: fulfillmentBranchClause,
+          },
+        });
       }
-    }
 
-    if (hasVendorScopes) {
-      and.push({
-        vendorFulfillments: {
-          some: {
-            OR: filters.vendorScopes!.map((s) => buildVendorScopeCondition(s)),
+      if (driverIdsFilter && driverIdsFilter.length > 0) {
+        localAnd.push({
+          deliveryGroups: {
+            some: {
+              ...(localDriverStatusFilter
+                ? { status: localDriverStatusFilter }
+                : {}),
+              OR: [
+                { primaryDriverId: { in: driverIdsFilter } },
+                { assistDriverId: { in: driverIdsFilter } },
+              ],
+            },
           },
-        },
-      });
-    } else if (filters.vendorId) {
-      and.push({
-        vendorFulfillments: {
-          some: buildVendorScopeCondition({
-            vendorId: filters.vendorId,
-            branchId: filters.branchId,
-          }),
-        },
-      });
-    } else if (filters.branchId) {
-      and.push({
-        vendorFulfillments: {
-          some: fulfillmentBranchClause,
-        },
-      });
-    }
+        });
+      }
 
-    if (driverIdsFilter && driverIdsFilter.length > 0) {
-      and.push({
-        deliveryGroups: {
-          some: {
-            ...(driverStatusFilter ? { status: driverStatusFilter } : {}),
-            OR: [
-              { primaryDriverId: { in: driverIdsFilter } },
-              { assistDriverId: { in: driverIdsFilter } },
-            ],
-          },
-        },
-      });
-    }
+      if (localAnd.length > 0) w.AND = localAnd;
+      return w;
+    };
 
-    if (and.length > 0) where.AND = and;
+    const where = buildWhere(filters.status);
+    const completedWhere = buildWhere(OrderStatus.DELIVERED);
 
-    const [orders, total] = await Promise.all([
+    const [orders, total, completedCount] = await Promise.all([
       this.prisma.order.findMany({
         where,
         orderBy: { createdAt: 'desc' },
@@ -537,11 +552,20 @@ export class OrderQueriesRepository {
           items: {
             include: ORDER_ITEMS_INCLUDE,
           },
+          driverManagerTransactions: {
+            select: { amount: true, type: true },
+          },
           reviews: true,
         },
       }),
       this.prisma.order.count({ where }),
+      filters.status === OrderStatus.DELIVERED
+        ? Promise.resolve<number | null>(null)
+        : this.prisma.order.count({ where: completedWhere }),
     ]);
+
+    const completedTotal =
+      filters.status === OrderStatus.DELIVERED ? total : (completedCount ?? 0);
 
     if (orders.length > 0) {
       await Promise.all([
@@ -550,7 +574,14 @@ export class OrderQueriesRepository {
       ]);
     }
 
-    return { orders, total, page, limit, totalPages: Math.ceil(total / limit) };
+    return {
+      orders,
+      total,
+      completedTotal,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
   private async hydrateIdentities(orders: any[]): Promise<void> {

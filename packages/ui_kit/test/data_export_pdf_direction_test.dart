@@ -376,4 +376,189 @@ void main() {
       expect(enPdf.length, greaterThan(1000));
     });
   });
+
+  group('DataExportService PDF per-section totals & brand logo', () {
+    test('buildSectionTotalRow sums numeric columns accurately and skips non-summable columns', () {
+      // Analytics Top Vendors table (rank in col 0 -> label goes in col 1)
+      final vendorsTotal = DataExportService.buildSectionTotalRow(
+        headers: const [
+          'الترتيب',
+          'المتجر',
+          'الطلبات',
+          'الإيرادات',
+          'العمولة',
+          'رصيد المحفظة',
+          'أفضل منتج',
+          'طلبات أفضل منتج',
+        ],
+        rows: const [
+          ['1', 'متجر ألفا', '12', '1,200.50 ج.م', '120.05 ج.م', '500.00', 'بنادول', '7'],
+          ['2', 'متجر بيتا', '8', '800.50 ج.م', '80.05 ج.م', '300.00', 'كريب', '5'],
+        ],
+        isRtl: true,
+      );
+      expect(vendorsTotal, [
+        '-',
+        'الإجمالي',
+        '20',
+        '2,001.00 ج.م',
+        '200.10 ج.م',
+        '800.00',
+        '-',
+        '12',
+      ]);
+
+      // Wallet transactions: sums Amount (including negatives), skips Balance After
+      final walletTotal = DataExportService.buildSectionTotalRow(
+        headers: const ['التاريخ', 'النوع', 'الوصف', 'المبلغ', 'الرصيد بعد'],
+        rows: const [
+          ['2026-12-01', 'إيداع', 'طلب #1', '250.00 ج.م', '250.00 ج.م'],
+          ['2026-12-02', 'خصم', 'عمولة', '-45.50 ج.م', '204.50 ج.م'],
+        ],
+        isRtl: true,
+      );
+      expect(walletTotal, ['الإجمالي', '-', '-', '204.50 ج.م', '-']);
+
+      // Fleet drivers: sums earnings/orders/hours, skips phone/status/acceptance %
+      final driversTotal = DataExportService.buildSectionTotalRow(
+        headers: const [
+          '#',
+          'Driver',
+          'Phone',
+          'Status',
+          'Earnings',
+          'Orders',
+          'Online Hours',
+          'Acceptance',
+        ],
+        rows: const [
+          ['1', 'Ali', '+201012345678', 'Online', '150.50 EGP', '10', '5.5 h', '90%'],
+          ['2', 'Omar', '+201098765432', 'Offline', '49.50 EGP', '4', '2.5 h', '80%'],
+        ],
+        isRtl: false,
+      );
+      expect(driversTotal, [
+        '-',
+        'Total',
+        '-',
+        '-',
+        '200.00 EGP',
+        '14',
+        '8.0 h',
+        '-',
+      ]);
+
+      // 2-column Key-Value summary table must NOT generate a nonsensical total row
+      final kvTotal = DataExportService.buildSectionTotalRow(
+        headers: const ['المؤشر', 'القيمة'],
+        rows: const [
+          ['إجمالي السائقين', '12'],
+          ['إجمالي الأرباح', '5000 ج.م'],
+        ],
+        isRtl: true,
+      );
+      expect(kvTotal, isNull);
+    });
+
+    test('embeds Otlob logo image and renders per-section totals in all 3 PDF builders', () async {
+      final logoFile = File('assets/otlob_logo.png');
+      expect(logoFile.existsSync(), isTrue);
+      final logoBytes = logoFile.readAsBytesSync();
+
+      // 1. Multi-section PDF (each section gets its own totals row + logo)
+      final sectionsPdf = await DataExportService.buildSectionsPdfBytes(
+        title: 'Multi Section Report',
+        sections: const [
+          ExportSection(
+            title: 'Orders Summary',
+            headers: ['Store', 'Orders', 'Revenue'],
+            rows: [
+              ['Store A', '10', '100.00 EGP'],
+              ['Store B', '15', '250.50 EGP'],
+            ],
+          ),
+          ExportSection(
+            title: 'Drivers Summary',
+            headers: ['Rank', 'Driver', 'Orders', 'Earnings'],
+            rows: [
+              ['1', 'Driver A', '6', '120.00 EGP'],
+              ['2', 'Driver B', '4', '80.00 EGP'],
+            ],
+          ),
+        ],
+        isRtl: false,
+        baseFont: pw.Font.helvetica(),
+        boldFontOverride: pw.Font.helveticaBold(),
+        logoBytes: logoBytes,
+      );
+      final sectionsRaw = String.fromCharCodes(sectionsPdf);
+      expect(sectionsRaw, contains('/Subtype/Image'));
+      final sectionsStream = _extractPdfStreamText(sectionsPdf);
+      expect(sectionsStream, contains('Total'));
+      expect(sectionsStream, contains('(25)'));
+      expect(sectionsStream, contains('(350.50)'));
+      expect(sectionsStream, contains('(200.00)'));
+
+      // 2. Driver Shift PDF embeds logo
+      final shiftPdf = await DataExportService.buildDriverShiftPdfBytes(
+        driverName: 'Driver One',
+        shiftTitle: 'Morning Shift',
+        shiftDate: DateTime(2026, 12, 13),
+        orders: [
+          DriverShiftOrderExportData(
+            orderNumber: 'ORD-1',
+            deliveryFee: 30,
+            driverManagerCommission: 3,
+            platformProfit: 5,
+            driverEarnings: 22,
+          ),
+        ],
+        isRtl: false,
+        baseFont: pw.Font.helvetica(),
+        boldFontOverride: pw.Font.helveticaBold(),
+        logoBytes: logoBytes,
+      );
+      expect(String.fromCharCodes(shiftPdf), contains('/Subtype/Image'));
+
+      // 3. Driver Settlement PDF embeds logo AND totals Subtotal column
+      final settlementPdf =
+          await DataExportService.buildDriverSettlementPdfBytes(
+        driverName: 'Driver Two',
+        periodStart: DateTime(2026, 12, 1),
+        periodEnd: DateTime(2026, 12, 13),
+        totalCollectedCash: 350,
+        totalReimbursed: 100,
+        totalDeliveryFees: 60,
+        netBalance: -190,
+        orders: [
+          DriverSettlementOrderExportData(
+            orderNumber: 'ORD-10',
+            settledAt: DateTime(2026, 12, 5),
+            subtotal: 150,
+            reimbursedAmount: 40,
+            collectedCash: 180,
+            deliveryFee: 30,
+            netAmount: -110,
+          ),
+          DriverSettlementOrderExportData(
+            orderNumber: 'ORD-11',
+            settledAt: DateTime(2026, 12, 6),
+            subtotal: 170,
+            reimbursedAmount: 60,
+            collectedCash: 170,
+            deliveryFee: 30,
+            netAmount: -80,
+          ),
+        ],
+        isRtl: false,
+        baseFont: pw.Font.helvetica(),
+        boldFontOverride: pw.Font.helveticaBold(),
+        logoBytes: logoBytes,
+      );
+      expect(String.fromCharCodes(settlementPdf), contains('/Subtype/Image'));
+      final settlementStream = _extractPdfStreamText(settlementPdf);
+      // 150 + 170 = 320.0 EGP subtotal total now rendered instead of '-'
+      expect(settlementStream, contains('(320.0)'));
+    });
+  });
 }

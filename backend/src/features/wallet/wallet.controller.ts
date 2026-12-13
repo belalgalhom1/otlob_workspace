@@ -5,6 +5,7 @@ import {
   Patch,
   Body,
   Param,
+  Query,
   UseGuards,
   Request,
   UploadedFile,
@@ -17,6 +18,8 @@ import {
   CreateWalletTopUpDto,
   ReviewWalletTopUpDto,
   ProcessManualTransactionDto,
+  QuerySettlementLogsDto,
+  QueryPlatformTransactionsDto,
 } from './dto/wallet.dto';
 import { JwtAuthGuard } from 'src/common/guards/jwt-auth.guard';
 import { RolesGuard } from 'src/common/guards/roles.guard';
@@ -42,6 +45,33 @@ import {
 @Controller('wallet')
 export class WalletController {
   constructor(private readonly walletService: WalletService) {}
+
+  // ─── Super Admin: Unified Settlement Log ──────────────────────────────────
+
+  @ApiStandardResponse()
+  @Get('admin/settlement-logs')
+  @Roles(Role.SUPER_ADMIN)
+  @ApiOperation({
+    summary:
+      '[Super Admin] Unified settlement log across driver top-up reviews, driver settlements, vendor payouts, and driver manager payouts',
+  })
+  getSettlementLogs(@Query() dto: QuerySettlementLogsDto) {
+    return this.walletService.getSettlementLogs(dto);
+  }
+
+  // ─── Admin / Super Admin: Platform Recent Transactions Log ────────────────
+
+  @ApiStandardResponse()
+  @Get('admin/platform-transactions')
+  @Roles(Role.ADMIN)
+  @RequirePermissions(Permission.MANAGE_FINANCE)
+  @ApiOperation({
+    summary:
+      '[Admin] Unified recent transactions ledger across driver, vendor, and driver manager wallets',
+  })
+  getPlatformTransactions(@Query() dto: QueryPlatformTransactionsDto) {
+    return this.walletService.getPlatformTransactions(dto);
+  }
 
   // ─── Admin: Manual Transactions ───────────────────────────────────────────
 

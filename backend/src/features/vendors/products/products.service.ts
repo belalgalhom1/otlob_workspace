@@ -43,13 +43,16 @@ function buildProductDetailInclude(includeInactive = false) {
     category: { select: { id: true, name: true, nameAr: true } },
     variants: {
       ...(includeInactive ? {} : { where: { isActive: true } }),
-      orderBy: { name: 'asc' as const },
+      orderBy: [{ basePrice: 'asc' as const }, { name: 'asc' as const }],
       include: {
         optionGroups: {
           include: {
             options: {
               ...(includeInactive ? {} : { where: { isActive: true } }),
-              orderBy: { name: 'asc' as const },
+              orderBy: [
+                { priceAdded: 'asc' as const },
+                { name: 'asc' as const },
+              ],
             },
           },
         },
@@ -59,7 +62,10 @@ function buildProductDetailInclude(includeInactive = false) {
       include: {
         options: {
           ...(includeInactive ? {} : { where: { isActive: true } }),
-          orderBy: { name: 'asc' as const },
+          orderBy: [
+            { priceAdded: 'asc' as const },
+            { name: 'asc' as const },
+          ],
         },
       },
     },
@@ -80,7 +86,7 @@ function buildProductListInclude(includeInactive = false) {
     category: { select: { id: true, name: true, nameAr: true } },
     variants: {
       ...(includeInactive ? {} : { where: { isActive: true } }),
-      orderBy: { name: 'asc' as const },
+      orderBy: [{ basePrice: 'asc' as const }, { name: 'asc' as const }],
       select: {
         id: true,
         name: true,

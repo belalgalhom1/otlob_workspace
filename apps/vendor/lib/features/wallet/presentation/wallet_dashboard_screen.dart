@@ -5,6 +5,8 @@ import 'package:ui_kit/ui_kit.dart';
 import 'package:vendor/generated/l10n/app_localizations.dart';
 import 'pending_topups_screen.dart';
 import 'platform_wallets_screen.dart';
+import 'platform_transactions_screen.dart';
+import 'settlement_logs_screen.dart';
 import 'vendor_wallet_screen.dart';
 import 'platform_statistics_screen.dart';
 import 'driver_manager_wallet_screen.dart';
@@ -120,10 +122,13 @@ class WalletDashboardScreen extends ConsumerWidget {
       );
     }
 
+    final isSuperAdmin = (userRole ?? '').toUpperCase() == 'SUPER_ADMIN';
+    final adminTabCount = isSuperAdmin ? 4 : 3;
+
     return DefaultTabController(
-      key: ValueKey('wallet_tabs_${initialTabIndex}_$tabSelectionNonce'),
-      length: 2,
-      initialIndex: initialTabIndex.clamp(0, 1),
+      key: ValueKey('wallet_tabs_${initialTabIndex}_${adminTabCount}_$tabSelectionNonce'),
+      length: adminTabCount,
+      initialIndex: initialTabIndex.clamp(0, adminTabCount - 1),
       child: Scaffold(
         backgroundColor: theme.colorScheme.surface,
         body: SafeArea(
@@ -167,6 +172,27 @@ class WalletDashboardScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
+                  Tab(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(LucideIcons.arrowLeftRight, size: 18),
+                        const SizedBox(width: 8),
+                        Text(isArabic ? 'المعاملات الأخيرة' : 'Recent Transactions'),
+                      ],
+                    ),
+                  ),
+                  if (isSuperAdmin)
+                    Tab(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(LucideIcons.clipboardCheck, size: 18),
+                          const SizedBox(width: 8),
+                          Text(isArabic ? 'سجل التسويات' : 'Settlement Log'),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -199,9 +225,14 @@ class WalletDashboardScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-            const Expanded(
+            Expanded(
               child: TabBarView(
-                children: [PendingTopUpsScreen(), PlatformWalletsScreen()],
+                children: [
+                  const PendingTopUpsScreen(),
+                  const PlatformWalletsScreen(),
+                  const PlatformTransactionsScreen(),
+                  if (isSuperAdmin) const SettlementLogsScreen(),
+                ],
               ),
             ),
             ],

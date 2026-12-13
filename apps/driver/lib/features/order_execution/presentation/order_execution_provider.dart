@@ -122,6 +122,12 @@ class OrderExecution extends _$OrderExecution {
   /// `CUSTOM_DELIVERY` requests (`DRIVER_ASSIGNED -> READY_FOR_PICKUP`).
   Future<void> markArrivedAtPickup() => updateOrderStatus('READY_FOR_PICKUP');
 
+  /// Signals that the driver has arrived at the customer with an unpaid
+  /// `MOBILE_WALLET` order (`PICKED_UP -> PENDING_PAYMENT`), automatically
+  /// displaying wallet transfer details to the customer.
+  Future<void> markArrivedForMobileWalletPayment() =>
+      updateOrderStatus('PENDING_PAYMENT');
+
   /// Marks pickup without uploading a proof photo (allowed by backend ONLY for
   /// `OrderType.RIDE`, where no store items or parcels exist).
   Future<void> confirmPickupWithoutPhoto() => updateOrderStatus('PICKED_UP');

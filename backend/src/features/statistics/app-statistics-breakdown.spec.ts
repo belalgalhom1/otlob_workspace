@@ -73,6 +73,12 @@ describe('StatisticsAnalyticsRepository.getAppStats financial breakdown', () => 
             { key: '2026-11-26', totalServiceFees: 10n },
           ]);
         }
+        if (sql.includes('totalRides')) {
+          return Promise.resolve([
+            { key: '2026-11-26', totalRides: 2n },
+            { key: '2026-11-27', totalRides: 1n },
+          ]);
+        }
         return Promise.resolve([]);
       }),
     };
@@ -98,9 +104,15 @@ describe('StatisticsAnalyticsRepository.getAppStats financial breakdown', () => 
     expect(serviceFeeSql).toContain('o."deletedAt" IS NULL');
     expect(serviceFeeSql).toContain('o."serviceFee"');
 
+    const ridesSql = executedSql.find((s) => s.includes('totalRides'));
+    expect(ridesSql).toContain("o.type = 'RIDE'");
+    expect(ridesSql).toContain("o.status = 'DELIVERED'");
+    expect(ridesSql).toContain('o."deletedAt" IS NULL');
+
     expect(result).toHaveLength(2);
     expect(result[0]).toMatchObject({
       totalOrders: 5,
+      totalRides: 2,
       totalAdminRevenue: 57,
       totalDeliveryFees: 120,
       totalVendorCommissions: 30,
@@ -112,6 +124,7 @@ describe('StatisticsAnalyticsRepository.getAppStats financial breakdown', () => 
     });
     expect(result[1]).toMatchObject({
       totalOrders: 3,
+      totalRides: 1,
       totalAdminRevenue: 25,
       totalDeliveryFees: 75,
       totalVendorCommissions: 15,
@@ -177,6 +190,11 @@ describe('StatisticsAnalyticsRepository.getAppStats financial breakdown', () => 
             { key: '2026-11-01', totalServiceFees: 15n },
           ]);
         }
+        if (sql.includes('totalRides')) {
+          return Promise.resolve([
+            { key: '2026-11-01', totalRides: 4n },
+          ]);
+        }
         return Promise.resolve([]);
       }),
     };
@@ -193,6 +211,7 @@ describe('StatisticsAnalyticsRepository.getAppStats financial breakdown', () => 
     expect(result[0]).toMatchObject({
       period: StatisticPeriod.MONTHLY,
       totalOrders: 18,
+      totalRides: 4,
       totalAdminRevenue: 180,
       totalDeliveryFees: 360,
       totalVendorCommissions: 65,

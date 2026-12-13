@@ -306,7 +306,11 @@ export class OrderEventsHandler {
         orderType,
       );
     } else if (event.oldStatus !== event.newStatus) {
-      customerMsg = this.buildCustomerStatusMessage(event.newStatus, orderType);
+      customerMsg = this.buildCustomerStatusMessage(
+        event.newStatus,
+        orderType,
+        event.oldStatus,
+      );
     }
 
     const statusNotifications: Array<{
@@ -889,7 +893,13 @@ export class OrderEventsHandler {
   private buildCustomerStatusMessage(
     status: OrderStatus,
     orderType: OrderType = OrderType.STANDARD,
+    oldStatus?: OrderStatus,
   ): { en: string; ar: string } | null {
+    const isPayOnArrival =
+      status === OrderStatus.PENDING_PAYMENT &&
+      (oldStatus === OrderStatus.PICKED_UP ||
+        oldStatus === OrderStatus.PARTIALLY_PICKED_UP);
+
     if (orderType === OrderType.RIDE) {
       const rideMessages: Partial<
         Record<OrderStatus, { en: string; ar: string }>
@@ -898,10 +908,15 @@ export class OrderEventsHandler {
           en: 'Your driver is on the way',
           ar: 'كابتن الرحلة في طريقه إليك',
         },
-        [OrderStatus.PENDING_PAYMENT]: {
-          en: 'Driver accepted! Complete payment to confirm your ride',
-          ar: 'قبل الكابتن رحلتك! أكمل الدفع للتأكيد',
-        },
+        [OrderStatus.PENDING_PAYMENT]: isPayOnArrival
+          ? {
+              en: 'You have arrived! Please transfer the ride fare to complete your trip',
+              ar: 'تم الوصول للوجهة! يرجى تحويل أجرة الرحلة لإنهاء الرحلة',
+            }
+          : {
+              en: 'Driver accepted! Complete payment to confirm your ride',
+              ar: 'قبل الكابتن رحلتك! أكمل الدفع للتأكيد',
+            },
         [OrderStatus.READY_FOR_PICKUP]: {
           en: 'Your driver has arrived!',
           ar: 'وصل الكابتن!',
@@ -926,10 +941,15 @@ export class OrderEventsHandler {
           en: 'Your driver is on the way to pickup',
           ar: 'السائق في طريقه إلى نقطة الاستلام',
         },
-        [OrderStatus.PENDING_PAYMENT]: {
-          en: 'Driver accepted! Complete payment to confirm your delivery',
-          ar: 'قبل السائق طلبك! أكمل الدفع للتأكيد',
-        },
+        [OrderStatus.PENDING_PAYMENT]: isPayOnArrival
+          ? {
+              en: 'Your driver has arrived! Please transfer the delivery amount to complete delivery',
+              ar: 'وصل السائق إليك! يرجى تحويل مبلغ التوصيل لإتمام التسليم',
+            }
+          : {
+              en: 'Driver accepted! Complete payment to confirm your delivery',
+              ar: 'قبل السائق طلبك! أكمل الدفع للتأكيد',
+            },
         [OrderStatus.READY_FOR_PICKUP]: {
           en: 'Your driver has arrived!',
           ar: 'وصل السائق إلى نقطة الاستلام!',
@@ -963,10 +983,15 @@ export class OrderEventsHandler {
         en: 'A driver is on the way',
         ar: 'السائق في الطريق إليك',
       },
-      [OrderStatus.PENDING_PAYMENT]: {
-        en: 'Driver assigned! Complete payment to confirm your order',
-        ar: 'تم تعيين سائق! أكمل الدفع لتأكيد طلبك',
-      },
+      [OrderStatus.PENDING_PAYMENT]: isPayOnArrival
+        ? {
+            en: 'Your driver has arrived! Please transfer the order amount to complete delivery',
+            ar: 'وصل الكابتن إليك! يرجى تحويل مبلغ الطلب لإتمام التسليم',
+          }
+        : {
+            en: 'Driver assigned! Complete payment to confirm your order',
+            ar: 'تم تعيين سائق! أكمل الدفع لتأكيد طلبك',
+          },
       [OrderStatus.PARTIALLY_PICKED_UP]: {
         en: 'The driver is collecting your order from stores',
         ar: 'الكابتن يجمع طلبك من المتاجر',

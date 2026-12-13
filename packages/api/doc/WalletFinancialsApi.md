@@ -17,6 +17,8 @@ Method | HTTP request | Description
 [**walletControllerGetMyDriverWallets**](WalletFinancialsApi.md#walletcontrollergetmydriverwallets) | **GET** /wallet/driver | Get my personal driver wallets
 [**walletControllerGetMyTopUpRequests**](WalletFinancialsApi.md#walletcontrollergetmytopuprequests) | **GET** /wallet/topups/me | View my top-up requests history
 [**walletControllerGetPendingTopUps**](WalletFinancialsApi.md#walletcontrollergetpendingtopups) | **GET** /wallet/topups/pending | View pending driver top-up requests
+[**walletControllerGetPlatformTransactions**](WalletFinancialsApi.md#walletcontrollergetplatformtransactions) | **GET** /wallet/admin/platform-transactions | [Admin] Unified recent transactions ledger across driver, vendor, and driver manager wallets
+[**walletControllerGetSettlementLogs**](WalletFinancialsApi.md#walletcontrollergetsettlementlogs) | **GET** /wallet/admin/settlement-logs | [Super Admin] Unified settlement log across driver top-up reviews, driver settlements, vendor payouts, and driver manager payouts
 [**walletControllerGetTopUpRequestById**](WalletFinancialsApi.md#walletcontrollergettopuprequestbyid) | **GET** /wallet/topups/{id} | View a specific driver top-up / adjustment request
 [**walletControllerGetVendorTransactions**](WalletFinancialsApi.md#walletcontrollergetvendortransactions) | **GET** /wallet/vendors/{vendorId}/transactions | Get vendor wallet transaction history
 [**walletControllerProcessDriverTransaction**](WalletFinancialsApi.md#walletcontrollerprocessdrivertransaction) | **POST** /wallet/admin/drivers/{driverId}/transaction | Manually adjust driver wallet (Payout, Penalty, etc.)
@@ -319,6 +321,112 @@ This endpoint does not need any parameter.
 ### Return type
 
 [**WalletControllerGetPendingTopUps200Response**](WalletControllerGetPendingTopUps200Response.md)
+
+### Authorization
+
+[bearer](../README.md#bearer)
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **walletControllerGetPlatformTransactions**
+> ApiControllerRoot200Response walletControllerGetPlatformTransactions(source_, type, search, from, to, page, limit)
+
+[Admin] Unified recent transactions ledger across driver, vendor, and driver manager wallets
+
+### Example
+```dart
+import 'package:api/api.dart';
+
+final api = Api().getWalletFinancialsApi();
+final String source_ = source__example; // String | 
+final String type = DELIVERY_FEE; // String | Filter by transaction type (e.g. DELIVERY_FEE, CASH_COLLECTED, ORDER_REVENUE, COMMISSION_DEDUCTION, PENALTY, PAYOUT)
+final String search = ORD-1001; // String | Search by driver, store, manager name, phone, order number, reference, or description
+final String from = 2026-12-01T00:00:00.000Z; // String | 
+final String to = 2026-12-31T23:59:59.999Z; // String | 
+final num page = 8.14; // num | 
+final num limit = 8.14; // num | 
+
+try {
+    final response = api.walletControllerGetPlatformTransactions(source_, type, search, from, to, page, limit);
+    print(response);
+} on DioException catch (e) {
+    print('Exception when calling WalletFinancialsApi->walletControllerGetPlatformTransactions: $e\n');
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **source_** | **String**|  | [optional] [default to 'ALL']
+ **type** | **String**| Filter by transaction type (e.g. DELIVERY_FEE, CASH_COLLECTED, ORDER_REVENUE, COMMISSION_DEDUCTION, PENALTY, PAYOUT) | [optional] 
+ **search** | **String**| Search by driver, store, manager name, phone, order number, reference, or description | [optional] 
+ **from** | **String**|  | [optional] 
+ **to** | **String**|  | [optional] 
+ **page** | **num**|  | [optional] [default to 1]
+ **limit** | **num**|  | [optional] [default to 30]
+
+### Return type
+
+[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+
+### Authorization
+
+[bearer](../README.md#bearer)
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **walletControllerGetSettlementLogs**
+> ApiControllerRoot200Response walletControllerGetSettlementLogs(category, status, search, from, to, page, limit)
+
+[Super Admin] Unified settlement log across driver top-up reviews, driver settlements, vendor payouts, and driver manager payouts
+
+### Example
+```dart
+import 'package:api/api.dart';
+
+final api = Api().getWalletFinancialsApi();
+final String category = category_example; // String | 
+final String status = status_example; // String | 
+final String search = Ahmed; // String | Search by driver, store, manager, reviewer name, phone, or notes
+final String from = 2026-12-01T00:00:00.000Z; // String | 
+final String to = 2026-12-31T23:59:59.999Z; // String | 
+final num page = 8.14; // num | 
+final num limit = 8.14; // num | 
+
+try {
+    final response = api.walletControllerGetSettlementLogs(category, status, search, from, to, page, limit);
+    print(response);
+} on DioException catch (e) {
+    print('Exception when calling WalletFinancialsApi->walletControllerGetSettlementLogs: $e\n');
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **category** | **String**|  | [optional] [default to 'ALL']
+ **status** | **String**|  | [optional] [default to 'ALL']
+ **search** | **String**| Search by driver, store, manager, reviewer name, phone, or notes | [optional] 
+ **from** | **String**|  | [optional] 
+ **to** | **String**|  | [optional] 
+ **page** | **num**|  | [optional] [default to 1]
+ **limit** | **num**|  | [optional] [default to 30]
+
+### Return type
+
+[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
 
 ### Authorization
 

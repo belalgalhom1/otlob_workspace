@@ -2359,6 +2359,7 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen>
                     ],
                     _buildPickupPhotoWidget(context, status, l10n, order, pickupStops),
                     _buildDeliveryPhotoWidget(context, status, l10n, order),
+                    _buildMobileWalletArrivalNote(context, status, l10n, order),
                     _buildActionButton(context, status, isCashOnDelivery, isMobileWallet, targetLocation, l10n, order, pickupStops),
                           ],
                         ),
@@ -2620,6 +2621,110 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen>
     return const SizedBox.shrink();
   }
 
+  bool _awaitsMobileWalletOnArrival(Map<String, dynamic> order) {
+    final isMobileWallet =
+        (order['paymentMethod']?.toString() ?? '').toUpperCase() ==
+            'MOBILE_WALLET';
+    if (!isMobileWallet) return false;
+    final upfront =
+        double.tryParse(order['upfrontAmount']?.toString() ?? '0') ?? 0.0;
+    if (upfront > 0) return false;
+    final paymentStatus =
+        (order['paymentStatus']?.toString() ?? '').toUpperCase();
+    if (paymentStatus == 'COMPLETED') return false;
+    final isPrimaryCollector = order['isPrimaryCollector'] != false &&
+        (order['financials'] is Map
+            ? (order['financials']['isPrimaryCollector'] != false)
+            : true);
+    return isPrimaryCollector;
+  }
+
+  double _mobileWalletTransferAmount(Map<String, dynamic> order) {
+    return double.tryParse(
+          (order['grandTotal'] ?? order['total'] ?? order['totalFee'])
+                  ?.toString() ??
+              '0',
+        ) ??
+        0.0;
+  }
+
+  Widget _buildMobileWalletArrivalNote(
+    BuildContext context,
+    String status,
+    AppLocalizations l10n,
+    Map<String, dynamic> order,
+  ) {
+    if (!_awaitsMobileWalletOnArrival(order) ||
+        status == 'PENDING_PAYMENT' ||
+        status == 'DELIVERED' ||
+        status == 'CANCELLED') {
+      return const SizedBox.shrink();
+    }
+    final isAr = l10n.localeName == 'ar';
+    final amount = _mobileWalletTransferAmount(order);
+    final formattedAmount = amount.toStringAsFixed(amount % 1 == 0 ? 0 : 2);
+    final currency = isAr ? 'ج.م' : 'EGP';
+
+    return Container(
+      key: const ValueKey('driver_mobile_wallet_arrival_note'),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Icon(
+              LucideIcons.wallet,
+              size: 16,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isAr
+                      ? 'استقبال التحويل عند الوصول للعميل'
+                      : 'Receive Transfer Upon Arrival',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  isAr
+                      ? 'عند وصولك للعميل، اضغط على «وصلت للعميل» واطلب منه تحويل مبلغ $formattedAmount $currency إلى محفظتك الإلكترونية، ثم أكد الاستلام قبل تسليم الطلب.'
+                      : 'When you arrive at the customer, tap "I Have Arrived" and ask them to transfer $formattedAmount $currency to your mobile wallet, then confirm receipt before handing over the order.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildDeliveryPhotoWidget(
     BuildContext context,
     String status,
@@ -2627,6 +2732,9 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen>
     Map<String, dynamic> order,
   ) {
     if (!OrderTypeHelper.requiresOrderPhotos(order)) {
+      return const SizedBox.shrink();
+    }
+    if (status == 'PICKED_UP' && _awaitsMobileWalletOnArrival(order)) {
       return const SizedBox.shrink();
     }
     final showCapture = status == 'PICKED_UP';
@@ -3073,6 +3181,46 @@ class _OrderExecutionScreenState extends ConsumerState<OrderExecutionScreen>
       final orderType = OrderTypeHelper.resolve(order);
       final requiresPhotos = orderType.requiresOrderPhotos;
       final isAr = l10n.localeName == 'ar';
+
+      // Mobile wallet pay-on-arrival: once the driver picks up the order and
+      // reaches the customer, tapping "I Have Arrived" transitions the order
+      // to PENDING_PAYMENT so the customer immediately receives the wallet
+      // transfer prompt and uploads the transfer screenshot.
+      if (_awaitsMobileWalletOnArrival(order)) {
+        final transferAmount = _mobileWalletTransferAmount(order);
+        final amountText = transferAmount.toStringAsFixed(
+          transferAmount % 1 == 0 ? 0 : 2,
+        );
+        final currency = isAr ? 'ج.م' : 'EGP';
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PrimaryButton(
+              key: const ValueKey('driver_arrived_request_transfer_btn'),
+              text: isAr
+                  ? 'وصلت للعميل — طلب التحويل ($amountText $currency)'
+                  : 'I Have Arrived — Request Transfer ($amountText $currency)',
+              onPressed: () => handleAction(() async {
+                await ref
+                    .read(orderExecutionProvider.notifier)
+                    .markArrivedForMobileWalletPayment();
+              }),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              isAr
+                  ? 'سيتم إظهار بيانات محفظتك للعميل تلقائياً لتحويل المبلغ وتأكيد الاستلام'
+                  : 'Your wallet transfer details will automatically appear to the customer to send payment',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        );
+      }
+
       String label;
       if (isCashOnDelivery) {
         final totalStr = order['total']?.toString() ?? order['grandTotal']?.toString() ?? order['totalFee']?.toString() ?? '0.00';

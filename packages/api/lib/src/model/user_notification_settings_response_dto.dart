@@ -19,6 +19,7 @@ part 'user_notification_settings_response_dto.g.dart';
 /// * [promotions] 
 /// * [system] 
 /// * [ticketUpdates] 
+/// * [paymentUpdates] 
 /// * [updatedAt] 
 @BuiltValue()
 abstract class UserNotificationSettingsResponseDto implements Built<UserNotificationSettingsResponseDto, UserNotificationSettingsResponseDtoBuilder> {
@@ -45,6 +46,9 @@ abstract class UserNotificationSettingsResponseDto implements Built<UserNotifica
 
   @BuiltValueField(wireName: r'ticketUpdates')
   bool get ticketUpdates;
+
+  @BuiltValueField(wireName: r'paymentUpdates')
+  bool get paymentUpdates;
 
   @BuiltValueField(wireName: r'updatedAt')
   DateTime? get updatedAt;
@@ -114,6 +118,11 @@ class _$UserNotificationSettingsResponseDtoSerializer implements PrimitiveSerial
     yield r'ticketUpdates';
     yield serializers.serialize(
       object.ticketUpdates,
+      specifiedType: const FullType(bool),
+    );
+    yield r'paymentUpdates';
+    yield serializers.serialize(
+      object.paymentUpdates,
       specifiedType: const FullType(bool),
     );
     if (object.updatedAt != null) {
@@ -203,6 +212,13 @@ class _$UserNotificationSettingsResponseDtoSerializer implements PrimitiveSerial
             specifiedType: const FullType(bool),
           ) as bool;
           result.ticketUpdates = valueDes;
+          break;
+        case r'paymentUpdates':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.paymentUpdates = valueDes;
           break;
         case r'updatedAt':
           final valueDes = serializers.deserialize(

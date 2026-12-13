@@ -10,8 +10,24 @@ class OrdersStateData {
   final List<dynamic> orders;
   final int total;
   final Map<String, dynamic> params;
+  final int completedTotal;
 
-  OrdersStateData(this.orders, this.total, this.params);
+  OrdersStateData(
+    this.orders,
+    this.total,
+    this.params, {
+    int? completedTotal,
+  }) : completedTotal = completedTotal ?? _countDeliveredOrders(orders);
+
+  static int _countDeliveredOrders(List<dynamic> orders) {
+    int count = 0;
+    for (final o in orders) {
+      if (o is Map && o['status']?.toString() == 'DELIVERED') {
+        count++;
+      }
+    }
+    return count;
+  }
 }
 
 class OrdersRefreshError extends Notifier<String?> {
@@ -101,8 +117,17 @@ class OrdersNotifier extends _$OrdersNotifier {
           revisions.observeOrder(order);
         }
       }
+      final rawCompleted = result is Map ? result['completedTotal'] : null;
+      final int? completedTotal = rawCompleted is num
+          ? rawCompleted.toInt()
+          : int.tryParse(rawCompleted?.toString() ?? '');
       state = AsyncValue.data(
-        OrdersStateData(orders, result['total'] ?? 0, effectiveParams),
+        OrdersStateData(
+          orders,
+          result['total'] ?? 0,
+          effectiveParams,
+          completedTotal: completedTotal,
+        ),
       );
       ref.read(ordersRefreshErrorProvider.notifier).set(null);
     } catch (e, st) {
@@ -133,6 +158,7 @@ class OrdersNotifier extends _$OrdersNotifier {
 
     final Map<String, dynamic> updatedOrder =
         Map<String, dynamic>.from(newOrders[index]);
+    final previousStatus = updatedOrder['status']?.toString();
     final isMultiVendorPortion = updatedOrder['myFulfillmentStatus'] != null;
     final myFulfillmentId = updatedOrder['myFulfillmentId']?.toString();
 
@@ -176,9 +202,23 @@ class OrdersNotifier extends _$OrdersNotifier {
     }
 
     if (changed) {
+      final updatedStatus = updatedOrder['status']?.toString();
+      int nextCompletedTotal = currentData.completedTotal;
+      if (previousStatus != 'DELIVERED' && updatedStatus == 'DELIVERED') {
+        nextCompletedTotal++;
+      } else if (previousStatus == 'DELIVERED' &&
+          updatedStatus != 'DELIVERED' &&
+          nextCompletedTotal > 0) {
+        nextCompletedTotal--;
+      }
       newOrders[index] = updatedOrder;
       state = AsyncValue.data(
-        OrdersStateData(newOrders, currentData.total, currentData.params),
+        OrdersStateData(
+          newOrders,
+          currentData.total,
+          currentData.params,
+          completedTotal: nextCompletedTotal,
+        ),
       );
     }
   }

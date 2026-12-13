@@ -42,6 +42,7 @@ export interface DeliveryGroupSummary {
   id: string;
   sequence: number;
   status: DeliveryGroupStatus;
+  isPaymentCollector?: boolean;
   primaryDriverId: string | null;
   assistDriverId?: string | null;
   pickupImageUrl: string | null;
@@ -177,16 +178,46 @@ export class DeliveryGroupTransitionService {
       }
     }
 
-    const awaitsUpfrontPayment =
-      (order.paymentMethod === PaymentMethod.MOBILE_WALLET ||
-        Number(order.upfrontAmount ?? 0) > 0) &&
+    const awaitsPrePickupUpfront =
+      Number(order.upfrontAmount ?? 0) > 0 &&
       order.paymentStatus !== 'COMPLETED';
+    const awaitsMobileWalletOnArrival =
+      order.paymentMethod === PaymentMethod.MOBILE_WALLET &&
+      Number(order.upfrontAmount ?? 0) <= 0 &&
+      order.paymentStatus !== 'COMPLETED';
+    const allNonCancelledGroups = groups
+      .filter((g) => g.status !== DeliveryGroupStatus.CANCELLED)
+      .sort((a, b) => a.sequence - b.sequence);
+    const collectorGroup =
+      allNonCancelledGroups.find((g) => g.isPaymentCollector === true) ??
+      allNonCancelledGroups[0];
+    const isPrimaryCollectorGroup =
+      !collectorGroup || collectorGroup.id === group.id;
 
-    if (dto.status === OrderStatus.PENDING_PAYMENT && !awaitsUpfrontPayment) {
-      throw new BadRequestException(OrderErrors.NOT_AWAITING_PAYMENT);
-    }
-    if (awaitsUpfrontPayment && dto.status !== OrderStatus.PENDING_PAYMENT) {
-      throw new BadRequestException(OrderErrors.NOT_AWAITING_PAYMENT);
+    if (dto.status === OrderStatus.PENDING_PAYMENT) {
+      if (awaitsPrePickupUpfront) {
+        // Pre-pickup upfront payment orders can enter PENDING_PAYMENT before pickup.
+      } else if (
+        awaitsMobileWalletOnArrival &&
+        isPrimaryCollectorGroup &&
+        group.status === DeliveryGroupStatus.PICKED_UP
+      ) {
+        // Mobile wallet pay-on-arrival: primary collector triggers PENDING_PAYMENT
+        // upon arriving at the customer so the customer transfers the total.
+      } else {
+        throw new BadRequestException(OrderErrors.NOT_AWAITING_PAYMENT);
+      }
+    } else {
+      if (awaitsPrePickupUpfront) {
+        throw new BadRequestException(OrderErrors.NOT_AWAITING_PAYMENT);
+      }
+      if (
+        awaitsMobileWalletOnArrival &&
+        isPrimaryCollectorGroup &&
+        dto.status === OrderStatus.DELIVERED
+      ) {
+        throw new BadRequestException(OrderErrors.NOT_AWAITING_PAYMENT);
+      }
     }
 
     return this.applyGroupStatusTransition(actor, order, group, dto, driverId);
@@ -298,29 +329,33 @@ export class DeliveryGroupTransitionService {
       status:
         dto.status === OrderStatus.DELIVERED
           ? OrderStatus.DELIVERED
-          : dto.status === OrderStatus.PICKED_UP
-            ? OrderStatus.PICKED_UP
-            : isNonStandard && dto.status === OrderStatus.READY_FOR_PICKUP
-              ? OrderStatus.READY_FOR_PICKUP
-              : order.status,
-      note:
-        order.type === OrderType.RIDE
-          ? dto.status === OrderStatus.READY_FOR_PICKUP
-            ? 'Driver arrived at pickup location'
+          : dto.status === OrderStatus.PENDING_PAYMENT
+            ? OrderStatus.PENDING_PAYMENT
             : dto.status === OrderStatus.PICKED_UP
-              ? 'Ride started'
-              : dto.status === OrderStatus.DELIVERED
-                ? 'Ride completed'
-                : `Ride ${group.sequence}: ${group.status} → ${dto.status}`
-          : order.type === OrderType.CUSTOM_DELIVERY
+              ? OrderStatus.PICKED_UP
+              : isNonStandard && dto.status === OrderStatus.READY_FOR_PICKUP
+                ? OrderStatus.READY_FOR_PICKUP
+                : order.status,
+      note:
+        dto.status === OrderStatus.PENDING_PAYMENT
+          ? 'Driver arrived at customer — awaiting mobile wallet transfer.'
+          : order.type === OrderType.RIDE
             ? dto.status === OrderStatus.READY_FOR_PICKUP
-              ? 'Driver arrived at pickup point'
+              ? 'Driver arrived at pickup location'
               : dto.status === OrderStatus.PICKED_UP
-                ? 'Package picked up'
+                ? 'Ride started'
                 : dto.status === OrderStatus.DELIVERED
-                  ? 'Delivery completed'
-                  : `Delivery ${group.sequence}: ${group.status} → ${dto.status}`
-            : `Delivery ${group.sequence}: ${group.status} → ${dto.status}`,
+                  ? 'Ride completed'
+                  : `Ride ${group.sequence}: ${group.status} → ${dto.status}`
+            : order.type === OrderType.CUSTOM_DELIVERY
+              ? dto.status === OrderStatus.READY_FOR_PICKUP
+                ? 'Driver arrived at pickup point'
+                : dto.status === OrderStatus.PICKED_UP
+                  ? 'Package picked up'
+                  : dto.status === OrderStatus.DELIVERED
+                    ? 'Delivery completed'
+                    : `Delivery ${group.sequence}: ${group.status} → ${dto.status}`
+              : `Delivery ${group.sequence}: ${group.status} → ${dto.status}`,
       createdBy: actor.sub,
       actor: driverActorSnapshot,
     });
@@ -421,6 +456,9 @@ export class DeliveryGroupTransitionService {
     const allDelivered = active.every(
       (g) => g.status === DeliveryGroupStatus.DELIVERED,
     );
+    const anyPendingPayment = active.some(
+      (g) => g.status === DeliveryGroupStatus.PENDING_PAYMENT,
+    );
     const allPickedUp = active.every(
       (g) =>
         g.status === DeliveryGroupStatus.PICKED_UP ||
@@ -439,6 +477,8 @@ export class DeliveryGroupTransitionService {
     let target: OrderStatus | null = null;
     if (allDelivered) {
       target = OrderStatus.DELIVERED;
+    } else if (anyPendingPayment && fresh.paymentStatus !== 'COMPLETED') {
+      target = OrderStatus.PENDING_PAYMENT;
     } else if (allPickedUp && fresh.status !== OrderStatus.PICKED_UP) {
       target = OrderStatus.PICKED_UP;
     } else if (
@@ -466,6 +506,13 @@ export class DeliveryGroupTransitionService {
     }
 
     const allowedFrom: Record<string, OrderStatus[]> = {
+      [OrderStatus.PENDING_PAYMENT]: [
+        OrderStatus.DRIVER_ASSIGNED,
+        OrderStatus.PREPARING,
+        OrderStatus.READY_FOR_PICKUP,
+        OrderStatus.PARTIALLY_PICKED_UP,
+        OrderStatus.PICKED_UP,
+      ],
       [OrderStatus.READY_FOR_PICKUP]: [
         OrderStatus.DRIVER_ASSIGNED,
         OrderStatus.PENDING_PAYMENT,
@@ -508,27 +555,29 @@ export class DeliveryGroupTransitionService {
     }
 
     const transitionNote =
-      effectiveType === OrderType.RIDE
-        ? target === OrderStatus.DELIVERED
-          ? 'Ride completed'
-          : target === OrderStatus.PICKED_UP
-            ? 'Ride started'
-            : target === OrderStatus.READY_FOR_PICKUP
-              ? 'Driver arrived at pickup location'
-              : 'Ride status updated'
-        : effectiveType === OrderType.CUSTOM_DELIVERY
+      target === OrderStatus.PENDING_PAYMENT
+        ? 'Driver arrived at customer — awaiting mobile wallet transfer'
+        : effectiveType === OrderType.RIDE
           ? target === OrderStatus.DELIVERED
-            ? 'Custom delivery completed'
+            ? 'Ride completed'
             : target === OrderStatus.PICKED_UP
-              ? 'Package picked up'
+              ? 'Ride started'
               : target === OrderStatus.READY_FOR_PICKUP
-                ? 'Driver arrived at pickup point'
-                : 'Delivery status updated'
-          : target === OrderStatus.DELIVERED
-            ? 'All deliveries completed'
-            : target === OrderStatus.PICKED_UP
-              ? 'All deliveries picked up'
-              : 'Driver is collecting portions from stores';
+                ? 'Driver arrived at pickup location'
+                : 'Ride status updated'
+          : effectiveType === OrderType.CUSTOM_DELIVERY
+            ? target === OrderStatus.DELIVERED
+              ? 'Custom delivery completed'
+              : target === OrderStatus.PICKED_UP
+                ? 'Package picked up'
+                : target === OrderStatus.READY_FOR_PICKUP
+                  ? 'Driver arrived at pickup point'
+                  : 'Delivery status updated'
+            : target === OrderStatus.DELIVERED
+              ? 'All deliveries completed'
+              : target === OrderStatus.PICKED_UP
+                ? 'All deliveries picked up'
+                : 'Driver is collecting portions from stores';
 
     let updatedRevision = fresh.revision;
     try {

@@ -5,8 +5,10 @@ import {
   IsOptional,
   IsInt,
   Min,
+  Max,
   IsUrl,
   MaxLength,
+  IsDateString,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -91,4 +93,132 @@ export class ProcessManualTransactionDto {
   @IsString()
   @IsOptional()
   idempotencyKey?: string;
+}
+
+export enum SettlementLogCategory {
+  ALL = 'ALL',
+  TOPUP_REQUEST = 'TOPUP_REQUEST',
+  DRIVER_SETTLEMENT = 'DRIVER_SETTLEMENT',
+  VENDOR_SETTLEMENT = 'VENDOR_SETTLEMENT',
+  DRIVER_MANAGER_SETTLEMENT = 'DRIVER_MANAGER_SETTLEMENT',
+}
+
+export enum SettlementLogStatusFilter {
+  ALL = 'ALL',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+  PENDING = 'PENDING',
+  COMPLETED = 'COMPLETED',
+}
+
+export class QuerySettlementLogsDto {
+  @ApiPropertyOptional({
+    enum: SettlementLogCategory,
+    default: SettlementLogCategory.ALL,
+  })
+  @IsEnum(SettlementLogCategory)
+  @IsOptional()
+  category?: SettlementLogCategory;
+
+  @ApiPropertyOptional({
+    enum: SettlementLogStatusFilter,
+    default: SettlementLogStatusFilter.ALL,
+  })
+  @IsEnum(SettlementLogStatusFilter)
+  @IsOptional()
+  status?: SettlementLogStatusFilter;
+
+  @ApiPropertyOptional({
+    example: 'Ahmed',
+    description: 'Search by driver, store, manager, reviewer name, phone, or notes',
+  })
+  @IsString()
+  @IsOptional()
+  @MaxLength(120)
+  search?: string;
+
+  @ApiPropertyOptional({ example: '2026-12-01T00:00:00.000Z' })
+  @IsDateString()
+  @IsOptional()
+  from?: string;
+
+  @ApiPropertyOptional({ example: '2026-12-31T23:59:59.999Z' })
+  @IsDateString()
+  @IsOptional()
+  to?: string;
+
+  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  @IsOptional()
+  page?: number;
+
+  @ApiPropertyOptional({ default: 30, minimum: 1, maximum: 100 })
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  @Type(() => Number)
+  @IsOptional()
+  limit?: number;
+}
+
+export enum PlatformTransactionSource {
+  ALL = 'ALL',
+  DRIVER = 'DRIVER',
+  VENDOR = 'VENDOR',
+  DRIVER_MANAGER = 'DRIVER_MANAGER',
+}
+
+export class QueryPlatformTransactionsDto {
+  @ApiPropertyOptional({
+    enum: PlatformTransactionSource,
+    default: PlatformTransactionSource.ALL,
+  })
+  @IsEnum(PlatformTransactionSource)
+  @IsOptional()
+  source?: PlatformTransactionSource;
+
+  @ApiPropertyOptional({
+    example: 'DELIVERY_FEE',
+    description: 'Filter by transaction type (e.g. DELIVERY_FEE, CASH_COLLECTED, ORDER_REVENUE, COMMISSION_DEDUCTION, PENALTY, PAYOUT)',
+  })
+  @IsString()
+  @IsOptional()
+  @MaxLength(60)
+  type?: string;
+
+  @ApiPropertyOptional({
+    example: 'ORD-1001',
+    description: 'Search by driver, store, manager name, phone, order number, reference, or description',
+  })
+  @IsString()
+  @IsOptional()
+  @MaxLength(120)
+  search?: string;
+
+  @ApiPropertyOptional({ example: '2026-12-01T00:00:00.000Z' })
+  @IsDateString()
+  @IsOptional()
+  from?: string;
+
+  @ApiPropertyOptional({ example: '2026-12-31T23:59:59.999Z' })
+  @IsDateString()
+  @IsOptional()
+  to?: string;
+
+  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  @IsOptional()
+  page?: number;
+
+  @ApiPropertyOptional({ default: 30, minimum: 1, maximum: 100 })
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  @Type(() => Number)
+  @IsOptional()
+  limit?: number;
 }

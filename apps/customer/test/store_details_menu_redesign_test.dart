@@ -758,4 +758,15 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Variant product card shows "تبدأ من " in Arabic and "Starts from " in English with lowest starting price',
+    (tester) async {
+      await _pumpStoreDetail(tester, locale: const Locale('ar'));
+      expect(find.text('تبدأ من '), findsOneWidget);
+
+      await _pumpStoreDetail(tester, locale: const Locale('en'));
+      expect(find.text('Starts from '), findsOneWidget);
+    },
+  );
 }

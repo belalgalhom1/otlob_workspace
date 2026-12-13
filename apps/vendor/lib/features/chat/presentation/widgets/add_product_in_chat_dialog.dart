@@ -38,10 +38,13 @@ class _AddProductInChatDialogState
   late TextEditingController _skuController;
   late TextEditingController _stockController;
 
+  late TextEditingController _customTotalPriceController;
+  late TextEditingController _customNotesController;
+
+  bool _isCustomTotalMode = true;
   bool _isActive = true;
   bool _isFeatured = false;
   bool _pushToMenu = false;
-  bool _createPendingOrder = false;
 
 
   List<dynamic> _categories = [];
@@ -66,6 +69,8 @@ class _AddProductInChatDialogState
     _comparePriceController = TextEditingController();
     _skuController = TextEditingController();
     _stockController = TextEditingController();
+    _customTotalPriceController = TextEditingController();
+    _customNotesController = TextEditingController();
 
     _fetchInitialData();
   }
@@ -191,18 +196,26 @@ class _AddProductInChatDialogState
     _comparePriceController.dispose();
     _skuController.dispose();
     _stockController.dispose();
+    _customTotalPriceController.dispose();
+    _customNotesController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final theme = Theme.of(context);
 
     return AppDialog(
       maxWidth: 580,
       header: AppDialogHeader(
-        icon: LucideIcons.shoppingCart,
-        title: l10n.createOrderOffer,
+        icon: _isCustomTotalMode
+            ? LucideIcons.receipt
+            : LucideIcons.shoppingCart,
+        title: _isCustomTotalMode
+            ? (isAr ? 'طلب منتج غير موجود بالقائمة' : 'Unlisted Product Order')
+            : l10n.createOrderOffer,
         subtitle: l10n.vendor(widget.vendorName),
         onClose: () => Navigator.pop(context),
       ),
@@ -211,10 +224,133 @@ class _AddProductInChatDialogState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // ── Mode Switcher ───────────────────────────────────────────
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: AppDialogStyles.subtleSurfaceColor(context),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppDialogStyles.borderColor(context)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _buildModeTab(
+                      label: isAr ? 'غير موجود بالقائمة' : 'Unlisted Product',
+                      icon: LucideIcons.receipt,
+                      selected: _isCustomTotalMode,
+                      onTap: () => setState(() {
+                        _isCustomTotalMode = true;
+                        _validationError = null;
+                      }),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: _buildModeTab(
+                      label: isAr ? 'من القائمة' : 'Menu Product',
+                      icon: LucideIcons.shoppingBag,
+                      selected: !_isCustomTotalMode,
+                      onTap: () => setState(() {
+                        _isCustomTotalMode = false;
+                        _validationError = null;
+                      }),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
             if (_validationError != null) ...[
               AppDialogErrorBanner(message: _validationError!),
               const SizedBox(height: 16),
             ],
+
+            if (_isCustomTotalMode) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 1),
+                      child: Icon(
+                        LucideIcons.info,
+                        size: 16,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        isAr
+                            ? 'أدخل إجمالي سعر المنتجات المطلوبة في المحادثة وسيُرسل للعميل ويُضاف في الفاتورة تحت مسمى «إجمالي الطلب».'
+                            : 'Enter the total price for the unlisted item(s) agreed in chat. It will be sent to the customer and added to the receipt as "Order Total".',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurface
+                              .withValues(alpha: 0.85),
+                          height: 1.45,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              _buildTextField(
+                controller: _customTotalPriceController,
+                label: isAr ? 'إجمالي السعر (${l10n.egp})' : 'Total Price (${l10n.egp})',
+                isRequired: true,
+                hint: '0',
+                icon: LucideIcons.banknote,
+                keyboardType: TextInputType.number,
+                textDirection: TextDirection.ltr,
+                validator: (v) {
+                  final raw = v?.trim() ?? '';
+                  if (raw.isEmpty) return l10n.fieldRequired;
+                  final parsed = num.tryParse(raw);
+                  if (parsed == null || parsed <= 0 || parsed > 10000000) {
+                    return isAr
+                        ? 'أدخل سعراً صحيحاً أكبر من صفر'
+                        : 'Enter a valid price greater than 0';
+                  }
+                  if (parsed != parsed.roundToDouble()) {
+                    return isAr
+                        ? 'يرجى إدخال مبلغ صحيح بدون كسور'
+                        : 'Please enter a whole number amount';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+              _buildTextField(
+                controller: _customNotesController,
+                label: isAr
+                    ? 'تفاصيل / ملاحظات الطلب (اختياري)'
+                    : 'Order Details / Notes (Optional)',
+                hint: isAr
+                    ? 'مثال: 2 علبة دواء + شريط مسكن...'
+                    : 'e.g. 2x items agreed in chat...',
+                icon: LucideIcons.fileText,
+                maxLines: 3,
+                textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+              ),
+              const SizedBox(height: 18),
+              _buildSectionHeader(
+                LucideIcons.image,
+                '${l10n.productImage} (${isAr ? 'اختياري' : 'Optional'})',
+              ),
+              const SizedBox(height: 10),
+              _buildImagePicker(),
+            ] else ...[
             _buildSectionHeader(
               LucideIcons.search,
               l10n.searchExistingProduct,
@@ -300,13 +436,26 @@ class _AddProductInChatDialogState
                     controller: _priceController,
                     label: l10n.basePrice,
                     isRequired: true,
-                    hint: '0.00',
+                    hint: '0',
                     icon: LucideIcons.dollarSign,
                     keyboardType: TextInputType.number,
                     textDirection: TextDirection.ltr,
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? l10n.fieldRequired
-                        : null,
+                    validator: (v) {
+                      final raw = v?.trim() ?? '';
+                      if (raw.isEmpty) return l10n.fieldRequired;
+                      final parsed = num.tryParse(raw);
+                      if (parsed == null || parsed <= 0 || parsed > 10000000) {
+                        return isAr
+                            ? 'أدخل سعراً صحيحاً'
+                            : 'Enter a valid price';
+                      }
+                      if (parsed != parsed.roundToDouble()) {
+                        return isAr
+                            ? 'أدخل مبلغاً صحيحاً بدون كسور'
+                            : 'Whole number required';
+                      }
+                      return null;
+                    },
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -390,31 +539,72 @@ class _AddProductInChatDialogState
                     onChanged: (v) => setState(() => _pushToMenu = v),
                     icon: LucideIcons.listPlus,
                   ),
-                  Divider(
-                    color: AppDialogStyles.borderColor(context),
-                    height: 1,
-                    indent: 48,
-                  ),
-                  _buildSwitchTile(
-                    title: l10n.createPendingOrderImmediately,
-                    subtitle: l10n.createPendingOrderSubtitle,
-                    value: _createPendingOrder,
-                    onChanged: (v) => setState(() => _createPendingOrder = v),
-                    icon: LucideIcons.zap,
-                    activeColor: AppColors.success,
-                  ),
                 ],
               ),
             ),
+            ],
           ],
         ),
       ),
       footer: AppDialogFooter(
         cancelLabel: l10n.cancel,
         onCancel: () => Navigator.pop(context),
-        confirmLabel: l10n.sendOffer,
+        confirmLabel: _isCustomTotalMode
+            ? (isAr ? 'تفعيل وإرسال الطلب' : 'Activate & Send')
+            : l10n.sendOffer,
         confirmIcon: LucideIcons.send,
         onConfirm: _submit,
+      ),
+    );
+  }
+
+  Widget _buildModeTab({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final theme = Theme.of(context);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 15,
+                color: selected
+                    ? AppColors.onPrimary
+                    : theme.colorScheme.onSurface.withValues(alpha: 0.7),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: selected ? FontWeight.bold : FontWeight.w600,
+                    color: selected
+                        ? AppColors.onPrimary
+                        : theme.colorScheme.onSurface.withValues(alpha: 0.8),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -814,25 +1004,44 @@ class _AddProductInChatDialogState
   void _submit() {
     if (_formKey.currentState?.validate() ?? false) {
       setState(() => _validationError = null);
+      if (_isCustomTotalMode) {
+        final price = num.parse(_customTotalPriceController.text.trim()).round();
+        final notes = _customNotesController.text.trim();
+        Navigator.pop(context, {
+          'vendorId': widget.vendorId,
+          'isCustomTotal': true,
+          'productId': null,
+          'name': 'إجمالي الطلب',
+          'nameAr': 'إجمالي الطلب',
+          'description': notes,
+          'descriptionAr': notes,
+          'basePrice': price,
+          'imageFile': _imageFile,
+          'imageUrl': _existingImageUrl,
+        });
+        return;
+      }
+
+      final price = num.parse(_priceController.text.trim()).round();
       Navigator.pop(context, {
         'vendorId': widget.vendorId,
+        'isCustomTotal': false,
         'categoryId': _selectedCategoryId,
         'productId':
             _selectedProductId, // Passes the selected product ID if any
-        'name': _nameController.text,
-        'nameAr': _nameArController.text,
-        'description': _descriptionController.text,
-        'descriptionAr': _descriptionArController.text,
-        'basePrice': double.tryParse(_priceController.text),
-        'comparePrice': double.tryParse(_comparePriceController.text),
+        'name': _nameController.text.trim(),
+        'nameAr': _nameArController.text.trim(),
+        'description': _descriptionController.text.trim(),
+        'descriptionAr': _descriptionArController.text.trim(),
+        'basePrice': price,
+        'comparePrice': double.tryParse(_comparePriceController.text.trim()),
         'sku': _skuController.text.trim().isEmpty
             ? null
             : _skuController.text.trim(),
-        'stock': double.tryParse(_stockController.text),
+        'stock': double.tryParse(_stockController.text.trim()),
         'isActive': _isActive,
         'isFeatured': _isFeatured,
         'pushToMenu': _pushToMenu,
-        'createPendingOrder': _createPendingOrder, // Returns toggle state
         'imageFile': _imageFile,
         'imageUrl': _existingImageUrl,
       });

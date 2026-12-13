@@ -59,35 +59,51 @@ class GlobalMessageListener extends _$GlobalMessageListener {
 
   void _handleIncomingMessage(Map<String, dynamic> data) {
     final metadata = data['metadata'];
-    if (metadata == null) return;
+    if (metadata is! Map) return;
 
     if (metadata['type'] == 'OFFER') {
-      final offerId = data['messageId'] ?? data['id'];
-      if (offerId == _lastShownOfferId) return;
+      if (metadata['redeemedOrderId'] != null || metadata['redeemedAt'] != null) {
+        return;
+      }
 
-      final product = metadata['product'] as Map<String, dynamic>?;
-      if (product == null) return;
+      final offerId = (data['messageId'] ?? data['id'])?.toString();
+      if (offerId == null || offerId.isEmpty || offerId == _lastShownOfferId) {
+        return;
+      }
+
+      final rawProduct = metadata['product'];
+      if (rawProduct is! Map) return;
+      final product = Map<String, dynamic>.from(rawProduct);
+
+      final resolvedVendorId =
+          (metadata['vendorId'] ?? data['vendorId'])?.toString().trim() ?? '';
+      if (resolvedVendorId.isEmpty) return;
+
+      final resolvedVendorName =
+          (metadata['vendorName'] ?? data['senderName'] ?? 'Vendor')
+              .toString()
+              .trim();
 
       _lastShownOfferId = offerId;
-      
+
       // Show popup globally
       final navigation = ref.read(navigationServiceProvider);
       final context = navigation.navigatorKey.currentContext;
-      
+
       if (context != null) {
-        // Optional: Check if we are already in the chat screen for this vendor
-        // to avoid duplicate popups if ChatScreen is also listening.
-        // For now, we allow it as requested "not only in chat we make it appear auto popup"
-        
         showModalBottomSheet(
           context: context,
           isScrollControlled: true,
           useSafeArea: true,
           backgroundColor: Colors.transparent,
           builder: (context) => OrderOfferBottomSheet(
-            product: product,
-            vendorId: data['senderId'] ?? '', // Sender is the vendor
-            vendorName: data['senderName'] ?? 'Vendor',
+            product: {
+              ...product,
+              if (metadata['isCustomTotal'] == true) 'isCustomTotal': true,
+              'offerMessageId': offerId,
+            },
+            vendorId: resolvedVendorId,
+            vendorName: resolvedVendorName,
           ),
         );
       }

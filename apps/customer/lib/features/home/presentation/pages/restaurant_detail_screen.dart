@@ -20,6 +20,7 @@ import '../providers/vendor_detail_controller.dart';
 import '../widgets/category_icon_image.dart';
 import '../widgets/fly_to_cart_animation.dart';
 import '../widgets/product_bottom_sheet.dart';
+import '../widgets/product_pricing_helper.dart';
 import '../widgets/store_detail_tokens.dart';
 
 class VendorDetailScreen extends ConsumerStatefulWidget {
@@ -2064,10 +2065,9 @@ class _VendorDetailScreenState extends ConsumerState<VendorDetailScreen> {
             : (item['description'] ?? ''))
         .toString();
 
-    final price =
-        double.tryParse((item['price'] ?? item['basePrice'])?.toString() ?? '0') ??
-            0.0;
-    final comparePrice = double.tryParse(item['comparePrice']?.toString() ?? '');
+    final cardPricing = computeProductCardPrice(item);
+    final price = cardPricing.price;
+    final comparePrice = cardPricing.comparePrice;
     final hasDiscount = comparePrice != null && comparePrice > price && price > 0;
     final discountPct = hasDiscount
         ? (((comparePrice - price) / comparePrice) * 100).round()
@@ -2081,8 +2081,9 @@ class _VendorDetailScreenState extends ConsumerState<VendorDetailScreen> {
     final compareStr = hasDiscount
         ? comparePrice.toStringAsFixed(comparePrice % 1 == 0 ? 0 : 2)
         : '';
-    final pricePrefix =
-        hasMenuVariants ? (isAr ? 'من ' : 'From ') : '';
+    final pricePrefix = shouldShowStartsFromPrefix(item)
+        ? (isAr ? 'تبدأ من ' : 'Starts from ')
+        : '';
 
     final resolvedImg = (item['imageUrl'] ?? item['image'])?.toString().trim();
     final formattedThumbUrl = (resolvedImg != null && resolvedImg.isNotEmpty)

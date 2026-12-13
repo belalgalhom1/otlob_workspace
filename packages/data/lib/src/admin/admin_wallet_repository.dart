@@ -59,4 +59,46 @@ class AdminWalletRepository {
     final response = await _api.walletControllerAddDriverWallet(createMobileWalletDto: dto);
     return ResponseParser.parse(response);
   }
+
+  Future<dynamic> walletGetSettlementLogs({
+    String? category,
+    String? status,
+    String? search,
+    String? from,
+    String? to,
+    int page = 1,
+    int limit = 30,
+  }) async {
+    final response = await _api.walletControllerGetSettlementLogs(
+      category: category,
+      status: status,
+      search: search,
+      from: from,
+      to: to,
+      page: page,
+      limit: limit,
+    );
+    return ResponseParser.parse(response);
+  }
+
+  Future<dynamic> walletGetPlatformTransactions({
+    String? source,
+    String? type,
+    String? search,
+    String? from,
+    String? to,
+    int page = 1,
+    int limit = 30,
+  }) async {
+    final response = await _api.walletControllerGetPlatformTransactions(
+      source_: source,
+      type: type,
+      search: search,
+      from: from,
+      to: to,
+      page: page,
+      limit: limit,
+    );
+    return ResponseParser.parse(response);
+  }
 }

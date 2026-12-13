@@ -1,3 +1,4 @@
+import { Role } from '@prisma/client';
 import { OrdersService } from './orders.service';
 
 describe('OrdersService financial projections & vendor isolation', () => {
@@ -993,6 +994,98 @@ describe('OrdersService financial projections & vendor isolation', () => {
         'ff-far',
         'ff-near',
       ]);
+    });
+
+    it('exposes platformDeliveryProfit exclusively for SUPER_ADMIN with accurate manager & tier accounting', async () => {
+      const baseDeliveryOrder = {
+        id: 'ord-profit-1',
+        type: 'STANDARD',
+        status: 'DELIVERED',
+        paymentMethod: 'CASH_ON_DELIVERY',
+        paymentStatus: 'PENDING',
+        subtotal: 200,
+        deliveryFee: 30,
+        grandTotal: 230,
+        upfrontAmount: 0,
+        goldSurchargeAmount: 0,
+        vendorFulfillments: [],
+        items: [],
+        deliveryGroups: [
+          {
+            id: 'grp-1',
+            sequence: 1,
+            status: 'DELIVERED',
+            deliveryFee: 30,
+            isStacked: false,
+            isPaymentCollector: true,
+            primaryDriverId: 'drv-1',
+            primaryDriver: {
+              id: 'drv-1',
+              tier: 'SILVER',
+              managerAssignment: { driverManagerId: 'mgr-1' },
+            },
+          },
+        ],
+      };
+
+      // SUPER_ADMIN gets platformDeliveryProfit = 30 - 21 (driver 70%) - 3 (manager 10%) = 6
+      const superAdminProj = await (ordersService as any).enrichWithAdminHelpers(
+        baseDeliveryOrder,
+        undefined,
+        Role.SUPER_ADMIN,
+      );
+      expect(superAdminProj.driverEarnings).toBe(21);
+      expect(superAdminProj.driverManagerCommission).toBe(3);
+      expect(superAdminProj.platformDeliveryProfit).toBe(6);
+      expect(superAdminProj.financials.platformDeliveryProfit).toBe(6);
+
+      // Driver WITHOUT manager -> platform keeps unclaimed supervisor share: 30 - 21 - 0 = 9
+      const noManagerOrder = {
+        ...baseDeliveryOrder,
+        deliveryGroups: [
+          {
+            ...baseDeliveryOrder.deliveryGroups[0],
+            primaryDriver: {
+              id: 'drv-1',
+              tier: 'SILVER',
+              managerAssignment: null,
+            },
+          },
+        ],
+      };
+      const noManagerProj = await (ordersService as any).enrichWithAdminHelpers(
+        noManagerOrder,
+        undefined,
+        Role.SUPER_ADMIN,
+      );
+      expect(noManagerProj.driverManagerCommission).toBe(0);
+      expect(noManagerProj.platformDeliveryProfit).toBe(9);
+
+      // Regular ADMIN does NOT receive platformDeliveryProfit
+      const regularAdminProj = await (ordersService as any).enrichWithAdminHelpers(
+        baseDeliveryOrder,
+        undefined,
+        Role.ADMIN,
+      );
+      expect(regularAdminProj.platformDeliveryProfit).toBeUndefined();
+      expect(regularAdminProj.financials.platformDeliveryProfit).toBeUndefined();
+
+      // Settled order uses exact driverManagerTransactions ledger (DELIVERY_SHARE + BRONZE_PENALTY)
+      const settledOrder = {
+        ...baseDeliveryOrder,
+        settledAt: new Date('2026-12-13T08:00:00Z'),
+        driverManagerTransactions: [
+          { type: 'DELIVERY_SHARE', amount: 3 },
+          { type: 'BRONZE_PENALTY', amount: -1 },
+        ],
+      };
+      const settledProj = await (ordersService as any).enrichWithAdminHelpers(
+        settledOrder,
+        undefined,
+        Role.SUPER_ADMIN,
+      );
+      expect(settledProj.driverManagerCommission).toBe(2);
+      expect(settledProj.platformDeliveryProfit).toBe(7);
     });
   });
 });

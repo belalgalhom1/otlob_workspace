@@ -41,3 +41,5 @@ dev_dependencies:
   test: any
 
 flutter:
+  assets:
+    - assets/otlob_logo.png

@@ -14,6 +14,7 @@ Name | Type | Description | Notes
 **promotions** | **bool** |  | [optional] 
 **system** | **bool** |  | [optional] 
 **ticketUpdates** | **bool** |  | [optional] 
+**paymentUpdates** | **bool** |  | [optional] 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

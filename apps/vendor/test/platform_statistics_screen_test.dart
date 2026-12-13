@@ -31,6 +31,7 @@ void main() {
       'startDate': '2026-11-26T00:00:00.000Z',
       'endDate': '2026-11-26T23:59:59.999Z',
       'totalOrders': 14,
+      'totalRides': 5,
       'totalAdminRevenue': 1520,
       'totalDeliveryFees': 980,
       'totalDeliveryProfit': 310,
@@ -43,6 +44,7 @@ void main() {
       'startDate': '2026-11-27T00:00:00.000Z',
       'endDate': '2026-11-27T23:59:59.999Z',
       'totalOrders': 9,
+      'totalRides': 3,
       'totalAdminRevenue': 840,
       'totalDeliveryFees': 620,
       'totalDeliveryProfit': 190,
@@ -66,6 +68,7 @@ void main() {
 
       expect(find.text('إحصائيات المنصة'), findsOneWidget);
       expect(find.text('إجمالي الطلبات'), findsOneWidget);
+      expect(find.text('إجمالي الرحلات'), findsOneWidget);
       expect(find.text('إجمالي أرباح المنصة'), findsOneWidget);
       expect(find.text('إجمالي رسوم التوصيل'), findsOneWidget);
       expect(find.text('إجمالي الربح من رسوم التوصيل'), findsOneWidget);
@@ -74,6 +77,7 @@ void main() {
       expect(find.text('إجمالي العمولات من المتاجر'), findsOneWidget);
 
       expect(find.text('23'), findsOneWidget);
+      expect(find.text('8'), findsOneWidget);
       expect(find.text('2,360.00 ج.م'), findsOneWidget);
       expect(find.text('1,600.00 ج.م'), findsOneWidget);
       expect(find.text('500.00 ج.م'), findsOneWidget);
@@ -86,6 +90,7 @@ void main() {
         find.text('عمولات المتاجر 1,150.00 ج.م'),
         200,
       );
+      expect(find.text('5 رحلة'), findsOneWidget);
       expect(find.text('ربح التوصيل 310.00 ج.م'), findsOneWidget);
       expect(find.text('ربح السائقين 545.00 ج.م'), findsOneWidget);
       expect(find.text('مسؤولو السائقين 125.00 ج.م'), findsOneWidget);
@@ -109,6 +114,7 @@ void main() {
 
       expect(find.text('Platform Statistics'), findsOneWidget);
       expect(find.text('Total Orders'), findsOneWidget);
+      expect(find.text('Total Rides'), findsOneWidget);
       expect(find.text('Total Admin Revenue'), findsOneWidget);
       expect(find.text('Total Delivery Fees'), findsOneWidget);
       expect(find.text('Delivery Fees Profit'), findsOneWidget);
@@ -144,6 +150,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(find.text('إجمالي الرحلات'), findsOneWidget);
+      expect(find.text('0'), findsOneWidget);
       expect(find.text('إجمالي الربح من رسوم التوصيل'), findsOneWidget);
       expect(find.text('إجمالي ربح السائقين'), findsOneWidget);
       expect(find.text('إجمالي ربح مسؤولي السائقين'), findsOneWidget);

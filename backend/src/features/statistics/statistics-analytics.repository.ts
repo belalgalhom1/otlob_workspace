@@ -1032,6 +1032,7 @@ export class StatisticsAnalyticsRepository {
       driverDays,
       managerEarningsRows,
       serviceFeeRows,
+      rideRows,
     ] = await Promise.all([
       this.prisma.appStatistic.findMany({
         where: {
@@ -1063,6 +1064,7 @@ export class StatisticsAnalyticsRepository {
       }),
       this.computeDriverManagerEarnings(period, fromDate, toDate),
       this.computeDeliveredServiceFees(period, fromDate, toDate),
+      this.computeDeliveredRides(period, fromDate, toDate),
     ]);
 
     const activeByKey = new Map(
@@ -1080,9 +1082,13 @@ export class StatisticsAnalyticsRepository {
         r.totalServiceFees,
       ]),
     );
+    const ridesByKey = new Map(
+      rideRows.map((r) => [this.groupKey(r.startDate, period), r.totalRides]),
+    );
 
     const createEmptyGroup = () => ({
       totalOrders: 0,
+      totalRides: 0,
       totalAdminRevenue: 0,
       totalDeliveryFees: 0,
       totalDeliveryProfit: 0,
@@ -1123,6 +1129,11 @@ export class StatisticsAnalyticsRepository {
       const g = groups.get(key) ?? createEmptyGroup();
       g.activeCustomers = active.activeCustomers;
       g.activeDrivers = active.activeDrivers;
+      groups.set(key, g);
+    }
+    for (const [key, rides] of ridesByKey) {
+      const g = groups.get(key) ?? createEmptyGroup();
+      g.totalRides = rides;
       groups.set(key, g);
     }
     return [...groups.entries()]
@@ -1269,6 +1280,51 @@ export class StatisticsAnalyticsRepository {
         startDate,
         endDate,
         totalServiceFees: Number(row.totalServiceFees),
+      };
+    });
+  }
+
+  async computeDeliveredRides(
+    period: StatisticPeriod,
+    from: Date,
+    to: Date,
+  ): Promise<
+    Array<{
+      startDate: Date;
+      endDate: Date;
+      totalRides: number;
+    }>
+  > {
+    const trunc = this.periodToTrunc(period);
+    const tz = appTimeZone();
+    const rows = await this.prisma.$queryRaw<
+      Array<{ key: string; totalRides: bigint | number }>
+    >`
+      SELECT
+        to_char(
+          date_trunc(
+            ${trunc}::text,
+            COALESCE(o."actualDeliveryTime", o."updatedAt") AT TIME ZONE ${tz}
+          ),
+          'YYYY-MM-DD'
+        ) AS key,
+        COUNT(o.id)::bigint AS "totalRides"
+      FROM orders o
+      WHERE o.type = 'RIDE'
+        AND o.status = 'DELIVERED'
+        AND o."deletedAt" IS NULL
+        AND COALESCE(o."actualDeliveryTime", o."updatedAt") >= ${from}
+        AND COALESCE(o."actualDeliveryTime", o."updatedAt") < ${to}
+      GROUP BY 1
+      ORDER BY 1 ASC
+    `;
+
+    return rows.map((row) => {
+      const { startDate, endDate } = this.groupBounds(row.key, period);
+      return {
+        startDate,
+        endDate,
+        totalRides: Number(row.totalRides),
       };
     });
   }

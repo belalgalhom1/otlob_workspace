@@ -33,8 +33,12 @@ class DriverRankTable extends ConsumerWidget {
       onRefresh: onRefresh,
       child: state.when(
         data: (allDrivers) {
+          final isDebtFilter = sortBy == 'debt';
+          final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+
           // ── Filter ──────────────────────────────────────────────────
           var drivers = allDrivers.where((d) {
+            if (isDebtFilter && d.walletBalance >= 0) return false;
             if (searchQuery.isEmpty) return true;
             return d.name.toLowerCase().contains(searchQuery) ||
                 (d.phone ?? '').contains(searchQuery);
@@ -49,13 +53,31 @@ class DriverRankTable extends ConsumerWidget {
             case 'wallet':
               drivers.sort((a, b) => b.walletBalance.compareTo(a.walletBalance));
               break;
+            case 'debt':
+              drivers.sort((a, b) {
+                final cmp = a.walletBalance.compareTo(b.walletBalance);
+                return cmp != 0 ? cmp : b.totalOrders.compareTo(a.totalOrders);
+              });
+              break;
           }
 
           if (drivers.isEmpty) {
             return PullToRefreshStateBox(
-              child: _emptyState(context, isDark),
+              child: _emptyState(
+                context,
+                isDark,
+                isDebtFilter: isDebtFilter,
+                isArabic: isArabic,
+              ),
             );
           }
+
+          final totalDebt = isDebtFilter
+              ? drivers.fold<double>(
+                  0,
+                  (sum, d) => sum + d.walletBalance.abs(),
+                )
+              : 0.0;
 
           return LayoutBuilder(
             builder: (context, constraints) {
@@ -74,12 +96,25 @@ class DriverRankTable extends ConsumerWidget {
                       isPhone ? 12 : 20,
                       24,
                     ),
-                    itemCount: drivers.length,
+                    itemCount: drivers.length + (isDebtFilter ? 1 : 0),
                     itemBuilder: (context, index) {
-                      final driver = drivers[index];
+                      if (isDebtFilter && index == 0) {
+                        return _DebtSummaryBanner(
+                          count: drivers.length,
+                          totalDebt: totalDebt,
+                          isArabic: isArabic,
+                          isDark: isDark,
+                          egpLabel: l10n.egp,
+                          entityLabelAr: 'سائق',
+                          entityLabelEn:
+                              drivers.length == 1 ? 'driver' : 'drivers',
+                        );
+                      }
+                      final driverIndex = isDebtFilter ? index - 1 : index;
+                      final driver = drivers[driverIndex];
                       return _DriverCard(
                         driver: driver,
-                        rank: index,
+                        rank: driverIndex,
                         isDark: isDark,
                         isPhone: isPhone,
                         l10n: l10n,
@@ -109,24 +144,130 @@ class DriverRankTable extends ConsumerWidget {
     );
   }
 
-  Widget _emptyState(BuildContext context, bool isDark) {
+  Widget _emptyState(
+    BuildContext context,
+    bool isDark, {
+    required bool isDebtFilter,
+    required bool isArabic,
+  }) {
+    final showNoDebt = isDebtFilter && searchQuery.isEmpty;
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              showNoDebt ? LucideIcons.circleCheck : LucideIcons.truck,
+              size: 52,
+              color: showNoDebt
+                  ? AppColors.success.withValues(alpha: 0.45)
+                  : (isDark ? Colors.white : Colors.black)
+                      .withValues(alpha: 0.15),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              showNoDebt
+                  ? (isArabic
+                      ? 'لا يوجد سائقون عليهم مديونية حالياً'
+                      : 'No drivers with debt right now')
+                  : AppLocalizations.of(context)!.noDataAvailable,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.55)
+                    : Colors.black54,
+                fontSize: 15,
+                fontWeight: showNoDebt ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DebtSummaryBanner extends StatelessWidget {
+  final int count;
+  final double totalDebt;
+  final bool isArabic;
+  final bool isDark;
+  final String egpLabel;
+  final String entityLabelAr;
+  final String entityLabelEn;
+
+  const _DebtSummaryBanner({
+    required this.count,
+    required this.totalDebt,
+    required this.isArabic,
+    required this.isDark,
+    required this.egpLabel,
+    required this.entityLabelAr,
+    required this.entityLabelEn,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final textColor = isDark ? Colors.white : Colors.black87;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.error.withValues(alpha: isDark ? 0.12 : 0.07),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: AppColors.error.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Row(
         children: [
-          Icon(
-            LucideIcons.truck,
-            size: 52,
-            color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.15),
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: AppColors.error.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(
+              LucideIcons.circleAlert,
+              size: 18,
+              color: AppColors.error,
+            ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isArabic ? 'إجمالي المديونية' : 'Total Debt',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: textColor.withValues(alpha: 0.72),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  isArabic
+                      ? '$count $entityLabelAr عليه مديونية'
+                      : '$count $entityLabelEn with debt',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: textColor.withValues(alpha: 0.55),
+                  ),
+                ),
+              ],
+            ),
+          ),
           Text(
-            AppLocalizations.of(context)!.noDataAvailable,
-            style: TextStyle(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.4)
-                  : Colors.black38,
+            '-${totalDebt.toStringAsFixed(2)} $egpLabel',
+            style: const TextStyle(
+              color: AppColors.error,
+              fontWeight: FontWeight.bold,
               fontSize: 15,
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
         ],
