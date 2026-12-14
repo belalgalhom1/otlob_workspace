@@ -77,6 +77,32 @@ double? resolveVendorDeliveryFeeAmount(
   return null;
 }
 
+/// Formats a store distance (in kilometers) with meter precision:
+///
+/// - Under 1 km: displays meters (`100 م` / `100 m`, `200 م` / `200 m`).
+/// - 1 km and above: displays km with up to 2 decimals so 10m–90m differences
+///   remain visible (`7.96 كم`, `8.04 كم`) while keeping exact 100m increments
+///   clean (`8.1 كم`, `8.2 كم`, `8.0 كم`).
+String? formatVendorDistance(num? distanceKm, {required bool isAr}) {
+  if (distanceKm == null) return null;
+  final d = distanceKm.toDouble();
+  if (!d.isFinite || d < 0) return null;
+
+  if (d < 1.0) {
+    final meters = (d * 1000).round();
+    if (meters >= 1000) {
+      return isAr ? '1.0 كم' : '1.0 km';
+    }
+    return isAr ? '$meters م' : '$meters m';
+  }
+
+  final fixed2 = d.toStringAsFixed(2);
+  final formatted = fixed2.endsWith('0')
+      ? fixed2.substring(0, fixed2.length - 1)
+      : fixed2;
+  return isAr ? '$formatted كم' : '$formatted km';
+}
+
 /// Formats a delivery fee amount into a concise localized label.
 ///
 /// - When [compact] is `false` (wide rows / store header):

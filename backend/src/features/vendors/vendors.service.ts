@@ -216,6 +216,7 @@ export class VendorsService {
         branchIs24Hours: boolean;
         branchZoneId: string;
         inZone: boolean;
+        exactDistanceKm?: number;
         distanceKm: number;
       };
 
@@ -237,7 +238,8 @@ export class VendorsService {
               vb."is24Hours" AS "branchIs24Hours",
               vb."zoneId" AS "branchZoneId",
               true AS "inZone",
-              ${hasCoords ? Prisma.sql`ROUND((ST_Distance(vb.location::geography, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography) / 1000.0)::numeric, 1)::float` : Prisma.sql`0.0::float`} AS "distanceKm",
+              ${hasCoords ? Prisma.sql`(ST_Distance(vb.location::geography, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography) / 1000.0)::float` : Prisma.sql`0.0::float`} AS "exactDistanceKm",
+              ${hasCoords ? Prisma.sql`ROUND((ST_Distance(vb.location::geography, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography) / 1000.0)::numeric, 2)::float` : Prisma.sql`0.0::float`} AS "distanceKm",
               ROW_NUMBER() OVER (
                 PARTITION BY vb."vendorId"
                 ORDER BY
@@ -263,12 +265,13 @@ export class VendorsService {
             "branchIs24Hours",
             "branchZoneId",
             "inZone",
+            "exactDistanceKm",
             "distanceKm"
           FROM ranked_branches
           WHERE rank = 1
           ORDER BY
             "branchIsOpen" DESC,
-            "distanceKm" ASC
+            "exactDistanceKm" ASC
         `;
       } catch (err) {
         this.logger.warn(`Nearest branch query failed: ${err}`);
@@ -319,6 +322,7 @@ export class VendorsService {
             branches: inZoneBranches,
             _proximity: {
               distanceKm: branch.distanceKm,
+              exactDistanceKm: branch.exactDistanceKm ?? branch.distanceKm,
               inCustomerZone: true,
               closestBranch: {
                 id: branch.branchId,
@@ -695,28 +699,37 @@ export class VendorsService {
           ? Prisma.sql`AND vb."zoneId" = ${targetZoneId}`
           : Prisma.empty;
         const branchDistances = await this.prisma.$queryRaw<
-          { vendorId: string; distanceKm: number }[]
+          { vendorId: string; distanceKm: number; exactDistanceKm?: number }[]
         >`
           SELECT
             vb."vendorId",
-            ROUND((MIN(ST_Distance(vb.location::geography, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography)) / 1000.0)::numeric, 1)::float AS "distanceKm"
+            (MIN(ST_Distance(vb.location::geography, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography)) / 1000.0)::float AS "exactDistanceKm",
+            ROUND((MIN(ST_Distance(vb.location::geography, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography)) / 1000.0)::numeric, 2)::float AS "distanceKm"
           FROM vendor_branches vb
           WHERE vb."vendorId" IN (${Prisma.join(vendorIds)})
             ${zoneCondition}
           GROUP BY vb."vendorId"
         `;
         const distanceMap = new Map(
-          branchDistances.map((b) => [b.vendorId, b.distanceKm]),
+          branchDistances.map((b) => [
+            b.vendorId,
+            {
+              distanceKm: b.distanceKm,
+              exactDistanceKm: b.exactDistanceKm ?? b.distanceKm,
+            },
+          ]),
         );
         const sortedResults = Array.from(vendorMap.values())
           .map((v) => {
-            const d = distanceMap.get(v.id);
-            if (d !== undefined) {
+            const distEntry = distanceMap.get(v.id);
+            if (distEntry !== undefined) {
+              const d = distEntry.distanceKm;
+              const exactD = distEntry.exactDistanceKm;
               v.distanceKm = d;
               if (targetZoneId) {
                 v.inCustomerZone = true;
               }
-              const baseMin = Math.max(15, Math.round(15 + d * 2.5));
+              const baseMin = Math.max(15, Math.round(15 + exactD * 2.5));
               const baseMax = baseMin + 10;
               v.deliveryTime = `${baseMin}-${baseMax} دقيقة`;
               v.deliveryTimeEn = `${baseMin}-${baseMax} mins`;
@@ -726,7 +739,7 @@ export class VendorsService {
                 v.branches?.[0]?.zoneId ??
                 null;
               const feeFields = this.computeDeliveryFeeFields(
-                d,
+                exactD,
                 zoneId,
                 pricingContext,
               );
@@ -737,8 +750,10 @@ export class VendorsService {
             return v;
           })
           .sort((a, b) => {
-            const da = a.distanceKm ?? 9999;
-            const db = b.distanceKm ?? 9999;
+            const da =
+              distanceMap.get(a.id)?.exactDistanceKm ?? a.distanceKm ?? 9999;
+            const db =
+              distanceMap.get(b.id)?.exactDistanceKm ?? b.distanceKm ?? 9999;
             return da - db;
           });
 
@@ -1254,6 +1269,8 @@ export class VendorsService {
     const proximity = (vendor as any)._proximity;
     const distanceKm: number | null =
       proximity?.distanceKm ?? (vendor as any).distanceKm ?? null;
+    const exactDistanceKm: number | null =
+      proximity?.exactDistanceKm ?? distanceKm;
     const inCustomerZone: boolean = proximity?.inCustomerZone ?? false;
     const rawClosestBranch = proximity?.closestBranch ?? null;
     const closestBranch = rawClosestBranch
@@ -1280,8 +1297,8 @@ export class VendorsService {
 
     let deliveryTime = '20-30 دقيقة';
     let deliveryTimeEn = '20-30 mins';
-    if (distanceKm !== null && distanceKm > 0) {
-      const baseMin = Math.max(15, Math.round(15 + distanceKm * 2.5));
+    if (exactDistanceKm !== null && exactDistanceKm > 0) {
+      const baseMin = Math.max(15, Math.round(15 + exactDistanceKm * 2.5));
       const baseMax = baseMin + 10;
       deliveryTime = `${baseMin}-${baseMax} دقيقة`;
       deliveryTimeEn = `${baseMin}-${baseMax} mins`;
@@ -1290,7 +1307,7 @@ export class VendorsService {
     const effectiveZoneId: string | null =
       closestBranch?.zoneId ?? branches[0]?.zoneId ?? null;
     const deliveryFeeFields = this.computeDeliveryFeeFields(
-      distanceKm,
+      exactDistanceKm,
       effectiveZoneId,
       pricingContext,
     );

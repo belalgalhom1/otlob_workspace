@@ -208,6 +208,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     });
     try {
       final authStatus = ref.read(authControllerProvider);
+      ref.invalidate(effectiveCustomerLocationProvider);
       ref.invalidate(homeControllerProvider);
       await ref.read(homeControllerProvider.future);
       if (authStatus == AuthStatus.authenticated) {
@@ -2309,6 +2310,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: () {
+                ref.invalidate(effectiveCustomerLocationProvider);
                 ref.invalidate(homeControllerProvider);
                 ref.invalidate(platformSettingsProvider);
               },

@@ -326,7 +326,7 @@ class Profile extends _$Profile {
     state = state.copyWith(isArabic: !state.isArabic);
   }
 
-  Future<void> addAddress(Map<String, dynamic> addressData) async {
+  Future<Map<String, dynamic>> addAddress(Map<String, dynamic> addressData) async {
     try {
       final addressRepo = ref.read(customerAddressesRepositoryProvider);
       
@@ -360,10 +360,20 @@ class Profile extends _$Profile {
       }
       
       final address = await addressRepo.createAddress(builder.build());
+      final created = Map<String, dynamic>.from(address);
+      final isNewDefault = created['isDefault'] == true;
+      final existing = isNewDefault
+          ? state.addresses
+              .map((a) => {...a, 'isDefault': false})
+              .toList()
+          : state.addresses;
 
-      state = state.copyWith(addresses: [...state.addresses, Map<String, dynamic>.from(address)]);
+      // Prepend to match backend ORDER BY "createdAt" DESC so the newest
+      // address becomes active immediately without requiring an app restart.
+      state = state.copyWith(addresses: [created, ...existing]);
       // First address saved — release the post-login address gate.
       ref.read(needsAddressProvider.notifier).set(false);
+      return created;
     } catch (e) {
       debugPrint('Add Address Error: $e');
       throw ApiErrorMapper.fromError(e);
@@ -400,9 +410,14 @@ class Profile extends _$Profile {
       }
       
       final updatedAddress = await addressRepo.updateAddress(id, builder.build());
+      final updatedMap = Map<String, dynamic>.from(updatedAddress);
+      final isNowDefault = updatedMap['isDefault'] == true;
       
       state = state.copyWith(
-        addresses: state.addresses.map((a) => a['id'] == id ? Map<String, dynamic>.from(updatedAddress) : a).toList(),
+        addresses: state.addresses.map((a) {
+          if (a['id'] == id) return updatedMap;
+          return isNowDefault ? {...a, 'isDefault': false} : a;
+        }).toList(),
       );
     } catch (e) {
       debugPrint('Edit Address Error: $e');

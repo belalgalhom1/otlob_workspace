@@ -37,12 +37,9 @@ class HomeSuggestedStoreCard extends ConsumerWidget {
     final parts = <String>[];
 
     final distNum = num.tryParse(v['distanceKm']?.toString() ?? '');
-    if (distNum != null) {
-      parts.add(
-        isAr
-            ? '${distNum.toStringAsFixed(1)} كم'
-            : '${distNum.toStringAsFixed(1)} km',
-      );
+    final distLabel = formatVendorDistance(distNum, isAr: isAr);
+    if (distLabel != null) {
+      parts.add(distLabel);
     }
 
     final rawTime = isAr

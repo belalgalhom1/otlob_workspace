@@ -201,7 +201,8 @@ class VendorCard extends ConsumerWidget {
         ),
       );
     }
-    if (distanceNum != null) {
+    final distanceLabel = formatVendorDistance(distanceNum, isAr: isAr);
+    if (distanceLabel != null) {
       metaItems.add(
         Row(
           mainAxisSize: MainAxisSize.min,
@@ -213,9 +214,7 @@ class VendorCard extends ConsumerWidget {
             ),
             const SizedBox(width: 2),
             Text(
-              isAr
-                  ? '${distanceNum.toStringAsFixed(1)} كم'
-                  : '${distanceNum.toStringAsFixed(1)} km',
+              distanceLabel,
               style: HomeDesignTokens.numeric(
                 size: 11.5,
                 weight: FontWeight.w600,

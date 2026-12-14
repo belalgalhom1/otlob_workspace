@@ -478,7 +478,7 @@ void main() {
     expect(find.text('Double Cheese Burger'), findsOneWidget);
     expect(find.text('Burger King'), findsWidgets);
     // Verify store distance + delivery time never uses ellipsis truncation
-    final metaText = tester.widget<Text>(find.text('0.9 km • 17-27 mins'));
+    final metaText = tester.widget<Text>(find.text('900 m • 17-27 mins'));
     expect(metaText.overflow, isNot(TextOverflow.ellipsis));
 
     // Also verify tight 360x740 viewport at 1.3x text scale has zero overflow

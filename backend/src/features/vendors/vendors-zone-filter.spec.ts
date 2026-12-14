@@ -234,5 +234,59 @@ describe('VendorsService strict customer-zone filtering', () => {
       expect(res.results[0].branches).toHaveLength(1);
       expect(res.results[0].branches[0].zoneId).toBe('zone-a');
     });
+
+    it('sorts discovery results by exactDistanceKm even when rounded distanceKm values tie', async () => {
+      const { service, prisma, locationRepository } = buildService();
+      locationRepository.findContainingActiveZone.mockResolvedValue({
+        id: 'zone-a',
+      });
+
+      prisma.product.findMany.mockResolvedValue([]);
+      prisma.vendor.findMany.mockResolvedValue([
+        {
+          id: 'v-farther',
+          storeName: 'Store Farther',
+          storeNameAr: 'متجر أبعد',
+          slug: 'store-farther',
+          status: 'OPEN',
+          rating: 4.5,
+          ratingCount: 10,
+          vertical: { id: 'vert-1', name: 'Food', nameAr: 'مطاعم', slug: 'restaurant' },
+          branches: [
+            { id: 'b-1', name: 'Branch 1', isOpen: true, zoneId: 'zone-a' },
+          ],
+        },
+        {
+          id: 'v-closer',
+          storeName: 'Store Closer',
+          storeNameAr: 'متجر أقرب',
+          slug: 'store-closer',
+          status: 'OPEN',
+          rating: 4.5,
+          ratingCount: 10,
+          vertical: { id: 'vert-1', name: 'Food', nameAr: 'مطاعم', slug: 'restaurant' },
+          branches: [
+            { id: 'b-2', name: 'Branch 2', isOpen: true, zoneId: 'zone-a' },
+          ],
+        },
+      ]);
+      prisma.$queryRaw.mockResolvedValue([
+        { vendorId: 'v-farther', distanceKm: 8.04, exactDistanceKm: 8.042 },
+        { vendorId: 'v-closer', distanceKm: 7.96, exactDistanceKm: 7.961 },
+      ]);
+
+      const res = await service.searchDiscovery({
+        search: 'store',
+        lat: 30.9995,
+        lng: 31.412,
+      } as any);
+
+      expect(res.results.map((r: any) => r.id)).toEqual([
+        'v-closer',
+        'v-farther',
+      ]);
+      expect(res.results[0].distanceKm).toBe(7.96);
+      expect(res.results[1].distanceKm).toBe(8.04);
+    });
   });
 });

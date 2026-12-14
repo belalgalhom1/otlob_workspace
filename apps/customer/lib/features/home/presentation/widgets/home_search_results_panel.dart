@@ -8,6 +8,7 @@ import '../../../../core/utils/image_utils.dart';
 import '../providers/discovery_search_controller.dart';
 import 'category_icon_image.dart';
 import 'home_design_tokens.dart';
+import 'vendor_card_helpers.dart';
 
 /// Backend-driven product & vendor discovery search results panel rendered
 /// directly inside the Home Screen whenever the customer searches for a
@@ -257,12 +258,9 @@ class HomeSearchResultsPanel extends ConsumerWidget {
         : (vendor['deliveryTimeEn'] ?? vendor['deliveryTime'])?.toString();
 
     final metaParts = <String>[];
-    if (distanceNum != null) {
-      metaParts.add(
-        isAr
-            ? '${distanceNum.toStringAsFixed(1)} كم'
-            : '${distanceNum.toStringAsFixed(1)} km',
-      );
+    final distanceLabel = formatVendorDistance(distanceNum, isAr: isAr);
+    if (distanceLabel != null) {
+      metaParts.add(distanceLabel);
     }
     if (deliveryTime != null && deliveryTime.isNotEmpty) {
       metaParts.add(deliveryTime);

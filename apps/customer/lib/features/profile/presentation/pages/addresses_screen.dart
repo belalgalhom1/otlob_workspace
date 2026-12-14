@@ -8,6 +8,7 @@ import '../../../auth/presentation/providers/auth_controller.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/widgets/location_picker_map.dart';
+import '../providers/delivery_address_provider.dart';
 import '../providers/profile_controller.dart';
 import 'package:otlob_customer/core/utils/error_utils.dart';
 
@@ -165,20 +166,22 @@ class AddressesScreen extends ConsumerWidget {
     
     double? selectedLat;
     double? selectedLng;
+    bool detecting = false;
     
     final locationData = address['location'];
-    if (locationData is List && locationData.length == 2) {
-      selectedLng = (locationData[0] as num).toDouble();
-      selectedLat = (locationData[1] as num).toDouble();
+    if (locationData is List && locationData.length >= 2) {
+      selectedLng = (locationData[0] as num?)?.toDouble();
+      selectedLat = (locationData[1] as num?)?.toDouble();
     } else if (locationData is Map && locationData['coordinates'] is List) {
       final coords = locationData['coordinates'] as List;
-      if (coords.length == 2) {
-        selectedLng = (coords[0] as num).toDouble();
-        selectedLat = (coords[1] as num).toDouble();
+      if (coords.length >= 2) {
+        selectedLng = (coords[0] as num?)?.toDouble();
+        selectedLat = (coords[1] as num?)?.toDouble();
       }
     }
 
     final s = AppStrings.of(context);
+    final isAr = s.isArabic;
 
     showModalBottomSheet(
       context: context,
@@ -187,6 +190,7 @@ class AddressesScreen extends ConsumerWidget {
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {
+          final hasValidCoords = selectedLat != null && selectedLng != null;
           return SingleChildScrollView(
             padding: EdgeInsets.only(
               bottom: MediaQuery.of(ctx).viewInsets.bottom +
@@ -199,7 +203,7 @@ class AddressesScreen extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(s.isArabic ? 'تعديل العنوان' : 'Edit Address', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
+                Text(isAr ? 'تعديل العنوان' : 'Edit Address', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
                 const SizedBox(height: 24),
                 TextField(controller: labelCtrl, decoration: InputDecoration(labelText: s.addressLabel, prefixIcon: const Icon(Icons.label))),
                 const SizedBox(height: 16),
@@ -207,18 +211,66 @@ class AddressesScreen extends ConsumerWidget {
                 const SizedBox(height: 16),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.map_outlined),
-                  title: Text(selectedLat != null ? (s.isArabic ? 'تم تحديد الموقع الجغرافي' : 'Location Selected') : (s.isArabic ? 'تحديد الموقع على الخريطة' : 'Pick Location on Map')),
-                  subtitle: selectedLat != null ? Text('$selectedLat, $selectedLng') : null,
-                  trailing: const Icon(Icons.chevron_right),
+                  leading: detecting
+                      ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+                      : Icon(
+                          hasValidCoords ? Icons.check_circle : Icons.map_outlined,
+                          color: hasValidCoords ? Colors.green : null,
+                        ),
+                  title: Text(
+                    detecting
+                        ? (isAr ? 'جاري تحديد موقعك...' : 'Detecting your location...')
+                        : (hasValidCoords
+                            ? (isAr ? 'تم تحديد الموقع الجغرافي' : 'Location Selected')
+                            : (isAr ? 'تحديد الموقع على الخريطة' : 'Pick Location on Map')),
+                  ),
+                  subtitle: hasValidCoords && !detecting
+                      ? Text(
+                          '${selectedLat!.toStringAsFixed(5)}, ${selectedLng!.toStringAsFixed(5)} • ${isAr ? 'اضغط للتعديل على الخريطة' : 'Tap to adjust on map'}',
+                        )
+                      : null,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: isAr ? 'استخدام موقعي الحالي' : 'Use my current GPS',
+                        icon: const Icon(Icons.my_location_rounded, color: AppColors.primary),
+                        onPressed: detecting
+                            ? null
+                            : () {
+                                setState(() => detecting = true);
+                                _detectCurrentPosition(
+                                  setState,
+                                  onDetected: (lat, lng) {
+                                    if (ctx.mounted) {
+                                      setState(() {
+                                        selectedLat = lat;
+                                        selectedLng = lng;
+                                      });
+                                    }
+                                  },
+                                  onDone: () {
+                                    if (ctx.mounted) setState(() => detecting = false);
+                                  },
+                                );
+                              },
+                      ),
+                      const Icon(Icons.chevron_right),
+                    ],
+                  ),
                   onTap: () async {
                     final result = await Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (context) => LocationPickerMap(
-                          initialLocation: (selectedLat != null && selectedLng != null)
+                          initialLocation: hasValidCoords
                               ? LatLng(selectedLat!, selectedLng!)
                               : null,
+                          onAddressResolved: (resolved) {
+                            if (addressCtrl.text.trim().isEmpty && resolved.isNotEmpty) {
+                              addressCtrl.text = resolved;
+                            }
+                          },
                         ),
                       ),
                     );
@@ -234,33 +286,57 @@ class AddressesScreen extends ConsumerWidget {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    onPressed: () async {
-                      if (labelCtrl.text.isNotEmpty && addressCtrl.text.isNotEmpty) {
-                        try {
-                          await ref.read(profileProvider.notifier).editAddress(address['id'], {
-                            'label': labelCtrl.text.trim(),
-                            'address': addressCtrl.text.trim(),
-                            'location': [
-                              selectedLng ?? 31.2357,
-                              selectedLat ?? 30.0444,
-                            ],
-                            'isDefault': address['isDefault'] ?? false,
-                          });
-                          if (ctx.mounted) {
-                            Navigator.pop(ctx);
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              SnackBar(content: Text(s.addressUpdated), backgroundColor: Colors.green),
-                            );
-                          }
-                        } catch (e) {
-                          if (ctx.mounted) {
-                            ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(ErrorUtils.translate(ctx, e))));
-                          }
-                        }
-                      }
-                    },
+                    onPressed: detecting
+                        ? null
+                        : () async {
+                            if (labelCtrl.text.trim().isEmpty || addressCtrl.text.trim().isEmpty) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    isAr
+                                        ? 'يرجى إدخال اسم العنوان والعنوان التفصيلي'
+                                        : 'Please enter address label and full address',
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+                            if (selectedLat == null || selectedLng == null) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    isAr
+                                        ? 'يرجى تحديد الموقع على الخريطة أولاً'
+                                        : 'Please pick your location on the map first',
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+                            try {
+                              await ref.read(profileProvider.notifier).editAddress(address['id'], {
+                                'label': labelCtrl.text.trim(),
+                                'address': addressCtrl.text.trim(),
+                                'location': [
+                                  selectedLng!,
+                                  selectedLat!,
+                                ],
+                                'isDefault': address['isDefault'] ?? false,
+                              });
+                              if (ctx.mounted) {
+                                Navigator.pop(ctx);
+                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                  SnackBar(content: Text(s.addressUpdated), backgroundColor: Colors.green),
+                                );
+                              }
+                            } catch (e) {
+                              if (ctx.mounted) {
+                                ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(ErrorUtils.translate(ctx, e))));
+                              }
+                            }
+                          },
                     style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                    child: Text(s.isArabic ? 'حفظ التعديلات' : 'Save Changes'),
+                    child: Text(isAr ? 'حفظ التعديلات' : 'Save Changes'),
                   ),
                 ),
                 const SizedBox(height: 32),
@@ -371,8 +447,40 @@ class AddressesScreen extends ConsumerWidget {
                       : (selectedLat != null
                           ? (isAr ? 'تم تحديد الموقع' : 'Location Selected')
                           : (isAr ? 'تحديد الموقع على الخريطة' : 'Pick Location on Map'))),
-                  subtitle: selectedLat != null && !detecting ? Text('$selectedLat, $selectedLng') : null,
-                  trailing: const Icon(Icons.chevron_right),
+                  subtitle: selectedLat != null && selectedLng != null && !detecting
+                      ? Text(
+                          '${selectedLat!.toStringAsFixed(5)}, ${selectedLng!.toStringAsFixed(5)} • ${isAr ? 'اضغط للتحقق على الخريطة' : 'Tap to verify on map'}',
+                        )
+                      : null,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: isAr ? 'تحديد موقعي الحالي' : 'Detect current GPS',
+                        icon: const Icon(Icons.my_location_rounded, color: AppColors.primary),
+                        onPressed: detecting
+                            ? null
+                            : () {
+                                setState(() => detecting = true);
+                                _detectCurrentPosition(
+                                  setState,
+                                  onDetected: (lat, lng) {
+                                    if (ctx.mounted) {
+                                      setState(() {
+                                        selectedLat = lat;
+                                        selectedLng = lng;
+                                      });
+                                    }
+                                  },
+                                  onDone: () {
+                                    if (ctx.mounted) setState(() => detecting = false);
+                                  },
+                                );
+                              },
+                      ),
+                      const Icon(Icons.chevron_right),
+                    ],
+                  ),
                   onTap: () async {
                     // Navigate to map picker
                     final result = await Navigator.push(
@@ -382,6 +490,11 @@ class AddressesScreen extends ConsumerWidget {
                           initialLocation: (selectedLat != null && selectedLng != null)
                               ? LatLng(selectedLat!, selectedLng!)
                               : null,
+                          onAddressResolved: (resolved) {
+                            if (addressCtrl.text.trim().isEmpty && resolved.isNotEmpty) {
+                              addressCtrl.text = resolved;
+                            }
+                          },
                         ),
                       ),
                     );
@@ -397,38 +510,68 @@ class AddressesScreen extends ConsumerWidget {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    onPressed: () async {
-                      if (labelCtrl.text.isNotEmpty && addressCtrl.text.isNotEmpty) {
-                        try {
-                          // Gated first-run (no back stack): adding the first
-                          // address must land the user on home.
-                          final wasGated = ref.read(needsAddressProvider);
-                          await ref.read(profileProvider.notifier).addAddress({
-                            'label': labelCtrl.text.trim(),
-                            'address': addressCtrl.text.trim(),
-                            'location': [
-                              selectedLng ?? 31.2357, // Default to Cairo Lng if none picked
-                              selectedLat ?? 30.0444, // Default to Cairo Lat if none picked
-                            ],
-                            'isDefault': false,
-                          });
-                          if (ctx.mounted) {
-                            Navigator.pop(ctx);
-                            if (wasGated) {
-                              if (context.mounted) context.go('/home');
-                            } else {
+                    onPressed: detecting
+                        ? null
+                        : () async {
+                            if (labelCtrl.text.trim().isEmpty || addressCtrl.text.trim().isEmpty) {
                               ScaffoldMessenger.of(ctx).showSnackBar(
-                                SnackBar(content: Text(AppStrings.of(context).addressAdded), backgroundColor: Colors.green),
+                                SnackBar(
+                                  content: Text(
+                                    isAr
+                                        ? 'يرجى إدخال اسم العنوان والعنوان التفصيلي'
+                                        : 'Please enter address label and full address',
+                                  ),
+                                ),
                               );
+                              return;
                             }
-                          }
-                        } catch (e) {
-                          if (ctx.mounted) {
-                            ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(ErrorUtils.translate(ctx, e))));
-                          }
-                        }
-                      }
-                    },
+                            if (selectedLat == null || selectedLng == null) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    isAr
+                                        ? 'يرجى تحديد موقعك على الخريطة قبل الحفظ'
+                                        : 'Please pick your location on the map before saving',
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+                            try {
+                              // Gated first-run (no back stack): adding the first
+                              // address must land the user on home.
+                              final wasGated = ref.read(needsAddressProvider);
+                              final created = await ref.read(profileProvider.notifier).addAddress({
+                                'label': labelCtrl.text.trim(),
+                                'address': addressCtrl.text.trim(),
+                                'location': [
+                                  selectedLng!,
+                                  selectedLat!,
+                                ],
+                                'isDefault': false,
+                              });
+                              final createdId = created['id']?.toString();
+                              if (createdId != null && createdId.isNotEmpty) {
+                                ref
+                                    .read(manualSelectedAddressIdProvider.notifier)
+                                    .setAddressId(createdId);
+                              }
+                              if (ctx.mounted) {
+                                Navigator.pop(ctx);
+                                if (wasGated) {
+                                  if (context.mounted) context.go('/home');
+                                } else {
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    SnackBar(content: Text(AppStrings.of(context).addressAdded), backgroundColor: Colors.green),
+                                  );
+                                }
+                              }
+                            } catch (e) {
+                              if (ctx.mounted) {
+                                ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(ErrorUtils.translate(ctx, e))));
+                              }
+                            }
+                          },
                     style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                     child: Text(AppStrings.of(context).addAddress),
                   ),
