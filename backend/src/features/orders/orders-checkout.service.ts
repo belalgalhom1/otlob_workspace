@@ -22,6 +22,7 @@ import {
   resolveActiveDriverBonusFee,
   resolveCustomerDeliveryBreakdown,
 } from './helpers/order-pricing.helper';
+import { ceilMoneyWholeEgp } from '../../common/orders/money.helper';
 import {
   PlaceOrderDto,
   PlaceCustomOrderDto,
@@ -428,11 +429,11 @@ export class OrdersCheckoutService {
         : vendor.isContracted;
 
     const serviceFee = !isContracted
-      ? Math.round(subtotal * commissionRate)
+      ? ceilMoneyWholeEgp(subtotal * commissionRate)
       : 0;
 
     const taxRate = Number(settings.defaultTaxRate) / 100;
-    const tax = Math.round((subtotal + serviceFee) * taxRate);
+    const tax = ceilMoneyWholeEgp((subtotal + serviceFee) * taxRate);
 
     const driverBonusFee = resolveActiveDriverBonusFee(settings);
 

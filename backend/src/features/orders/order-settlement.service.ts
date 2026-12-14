@@ -12,8 +12,9 @@ import { OrderSettledEvent, DriverStatusChangedEvent } from 'src/common/events';
 import { EVENTS } from 'src/common/events/event-names';
 import { OrderEarningsCalculator } from '../../common/orders/order-earnings.calculator';
 import {
-  centsToWholeEgp,
-  multiplyMoneyRatioToWholeEgp,
+  centsToDecimalEgp,
+  multiplyMoneyRatioToDecimalEgp,
+  roundMoneyDecimalEgp,
   toMoneyCents,
 } from '../../common/orders/money.helper';
 import {
@@ -47,6 +48,8 @@ export interface SettleOrderPayload {
   distanceKm: number;
   driverTier: string;
   deliveryFee: number;
+  multiVendorDeliveryDiscountAmount?: number;
+  multiVendorDeliveryDiscountPercent?: number;
   goldSurchargeAmount?: number;
   driverBonusFee: number;
   subtotal: number;
@@ -86,6 +89,7 @@ interface DeliveredGroupRow {
   assistCustomerApproved: boolean | null;
   isStacked?: boolean | null;
   isPaymentCollector?: boolean | null;
+  items?: Array<{ fulfillmentId?: string | null }> | null;
 }
 
 interface ManagerPayout {
@@ -213,7 +217,12 @@ export class OrderSettlementService {
     // Fast-path idempotency & eligibility guard before loading settlement inputs.
     const orderRow = await this.prisma.order.findUnique({
       where: { id: payload.orderId },
-      select: { settledAt: true, status: true },
+      select: {
+        settledAt: true,
+        status: true,
+        multiVendorDeliveryDiscountAmount: true,
+        multiVendorDeliveryDiscountPercent: true,
+      },
     });
     if (orderRow?.settledAt) {
       this.logger.log(
@@ -228,7 +237,23 @@ export class OrderSettlementService {
       return;
     }
 
-    const plan = await this.buildSettlementPlan(payload);
+    const enrichedPayload: SettleOrderPayload = {
+      ...payload,
+      multiVendorDeliveryDiscountAmount:
+        payload.multiVendorDeliveryDiscountAmount ??
+        Number(
+          (orderRow as { multiVendorDeliveryDiscountAmount?: number | null } | null)
+            ?.multiVendorDeliveryDiscountAmount ?? 0,
+        ),
+      multiVendorDeliveryDiscountPercent:
+        payload.multiVendorDeliveryDiscountPercent ??
+        Number(
+          (orderRow as { multiVendorDeliveryDiscountPercent?: number | null } | null)
+            ?.multiVendorDeliveryDiscountPercent ?? 0,
+        ),
+    };
+
+    const plan = await this.buildSettlementPlan(enrichedPayload);
     const now = new Date();
     const periods = getStatsPeriodsForDate(now);
 
@@ -282,19 +307,24 @@ export class OrderSettlementService {
 
     const commission =
       portions.length > 0
-        ? portions.reduce((sum, p: any) => {
-            const contracted =
-              p.isContracted ??
-              p.vendorBranch?.isContracted ??
-              p.vendor?.isContracted ??
-              false;
-            if (!contracted) return sum;
-            return (
-              sum +
-              Math.round(p.subtotal * (Number(p.commissionRate ?? 0) / 100))
-            );
-          }, 0)
-        : Math.round(subtotal * (commissionRate / 100));
+        ? roundMoneyDecimalEgp(
+            portions.reduce((sum, p: any) => {
+              const contracted =
+                p.isContracted ??
+                p.vendorBranch?.isContracted ??
+                p.vendor?.isContracted ??
+                false;
+              if (!contracted) return sum;
+              return (
+                sum +
+                multiplyMoneyRatioToDecimalEgp(
+                  p.subtotal,
+                  Number(p.commissionRate ?? 0) / 100,
+                )
+              );
+            }, 0),
+          )
+        : multiplyMoneyRatioToDecimalEgp(subtotal, commissionRate / 100);
     const vendorRevenue =
       portions.length > 0
         ? portions.reduce((sum, p) => sum + Number(p.subtotal ?? 0), 0)
@@ -320,7 +350,7 @@ export class OrderSettlementService {
 
     const configuredBronzeDriverDeduction = Math.max(
       0,
-      centsToWholeEgp(
+      centsToDecimalEgp(
         toMoneyCents(
           (settings as { bronzeTierDeductionAmount?: number | null })
             .bronzeTierDeductionAmount ?? 0,
@@ -329,7 +359,7 @@ export class OrderSettlementService {
     );
     const configuredBronzeSupervisorDeduction = Math.max(
       0,
-      centsToWholeEgp(
+      centsToDecimalEgp(
         toMoneyCents(
           (settings as { bronzeSupervisorDeductionAmount?: number | null })
             .bronzeSupervisorDeductionAmount ?? 0,
@@ -352,7 +382,7 @@ export class OrderSettlementService {
     // surcharge is strictly excluded from assisting drivers, and fixed Bronze
     // deductions are recorded separately via `bronzeTierDeductionAmount`.
     const assistFeeFor = (baseFee: number): number =>
-      Math.max(0, multiplyMoneyRatioToWholeEgp(baseFee, driverShare));
+      Math.max(0, multiplyMoneyRatioToDecimalEgp(baseFee, driverShare));
 
     const groups = (await this.prisma.orderDeliveryGroup.findMany({
       where: {
@@ -375,6 +405,7 @@ export class OrderSettlementService {
         assistCustomerApproved: true,
         isStacked: true,
         isPaymentCollector: true,
+        items: { select: { fulfillmentId: true } },
       },
       orderBy: { sequence: 'asc' },
     })) as DeliveredGroupRow[];
@@ -537,9 +568,12 @@ export class OrderSettlementService {
           : isMultiVendorOrder
             ? multiVendorDriverShare
             : driverShare;
+        // Customer multi-vendor discount is already deducted from g.deliveryFee;
+        // driver, manager, and platform each take their exact 2-decimal percentage
+        // from the remaining post-discount delivery fee (`baseGroupDeliveryFee`).
         const amount = Math.max(
           0,
-          multiplyMoneyRatioToWholeEgp(baseGroupDeliveryFee, groupShare),
+          multiplyMoneyRatioToDecimalEgp(baseGroupDeliveryFee, groupShare),
         );
 
         primaryPayouts.push({
@@ -560,7 +594,7 @@ export class OrderSettlementService {
                 : supervisorCommissionRate;
           managerShareForGroup = Math.max(
             0,
-            multiplyMoneyRatioToWholeEgp(baseGroupDeliveryFee, rate),
+            multiplyMoneyRatioToDecimalEgp(baseGroupDeliveryFee, rate),
           );
           if (managerShareForGroup > 0) {
             const existing = managerPayoutBuckets.get(gManager.id);
@@ -663,7 +697,7 @@ export class OrderSettlementService {
         payload.isStacked === true ? stackedDriverShare : driverShare;
       const normalDriverAmount = Math.max(
         0,
-        multiplyMoneyRatioToWholeEgp(baseDeliveryFee, orderShare),
+        multiplyMoneyRatioToDecimalEgp(baseDeliveryFee, orderShare),
       );
       primaryPayouts.push({
         driverId,
@@ -681,7 +715,7 @@ export class OrderSettlementService {
             : supervisorCommissionRate;
         managerShare = Math.max(
           0,
-          multiplyMoneyRatioToWholeEgp(baseDeliveryFee, rate),
+          multiplyMoneyRatioToDecimalEgp(baseDeliveryFee, rate),
         );
         if (managerShare > 0) {
           managerPayoutBuckets.set(manager.id, {
@@ -773,10 +807,11 @@ export class OrderSettlementService {
       }
     }
 
-    const driverEarnings = primaryPayouts.reduce((sum, p) => sum + p.amount, 0);
-    const totalAssistEarnings = assistPayouts.reduce(
-      (sum, p) => sum + p.amount,
-      0,
+    const driverEarnings = roundMoneyDecimalEgp(
+      primaryPayouts.reduce((sum, p) => sum + p.amount, 0),
+    );
+    const totalAssistEarnings = roundMoneyDecimalEgp(
+      assistPayouts.reduce((sum, p) => sum + p.amount, 0),
     );
     const paidDriverIds = Array.from(
       new Set(
@@ -822,11 +857,10 @@ export class OrderSettlementService {
         bucket.groupIds.size === 1 ? Array.from(bucket.groupIds)[0] : null,
     }));
 
-    const totalManagerShare = managerPayouts.reduce(
-      (sum, m) => sum + m.amount,
-      0,
+    const totalManagerShare = roundMoneyDecimalEgp(
+      managerPayouts.reduce((sum, m) => sum + m.amount, 0),
     );
-    platformRevenue -= totalManagerShare;
+    platformRevenue = roundMoneyDecimalEgp(platformRevenue - totalManagerShare);
 
     return {
       commission,
@@ -1116,9 +1150,12 @@ export class OrderSettlementService {
             : (f.vendor?.isContracted ?? false));
         const commRate = Number(f.commissionRate ?? 10) / 100;
         const itemComm = branchOrVendorContracted
-          ? Math.round(f.subtotal * commRate)
+          ? multiplyMoneyRatioToDecimalEgp(f.subtotal, commRate)
           : 0;
-        const paidToStore = Math.max(0, f.subtotal - itemComm);
+        const paidToStore = Math.max(
+          0,
+          roundMoneyDecimalEgp(f.subtotal - itemComm),
+        );
         cashPaidByGroup.set(
           item.deliveryGroupId,
           (cashPaidByGroup.get(item.deliveryGroupId) ?? 0) + paidToStore,
@@ -1630,7 +1667,10 @@ export class OrderSettlementService {
             })
             .map((p: any) => {
               const rate = Number(p.commissionRate ?? 0);
-              const portionComm = Math.round(p.subtotal * (rate / 100));
+              const portionComm = multiplyMoneyRatioToDecimalEgp(
+                p.subtotal,
+                rate / 100,
+              );
               const bName = p.vendorBranch?.name
                 ? ` (${p.vendorBranch.name})`
                 : '';
@@ -1833,8 +1873,9 @@ export class OrderSettlementService {
             ? portion.vendorBranch.isContracted
             : (portion.vendor?.isContracted ?? false));
         const portionComm = portionContracted
-          ? Math.round(
-              portion.subtotal * (Number(portion.commissionRate) / 100),
+          ? multiplyMoneyRatioToDecimalEgp(
+              portion.subtotal,
+              Number(portion.commissionRate) / 100,
             )
           : 0;
         const existing = vendorStatsByVendor.get(portion.vendorId);

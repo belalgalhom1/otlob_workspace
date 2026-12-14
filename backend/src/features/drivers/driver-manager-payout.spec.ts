@@ -158,11 +158,17 @@ describe('DriverManager Wallet Payout & Receipt Lifecycle', () => {
 
     const partial = await service.processPayout(
       'u-mgr-2',
-      { amount: 150 },
+      { amount: 150.5 },
       'u-super-1',
     );
-    expect(partial.paidAmount).toBe(150);
-    expect(partial.walletBalance).toBe(250);
+    expect(partial.paidAmount).toBe(150.5);
+    expect(partial.walletBalance).toBe(249.5);
+
+    await expect(
+      service.processPayout('u-mgr-2', { amount: 10.555 }, 'u-super-1'),
+    ).rejects.toThrow(
+      new BadRequestException(DriverManagerErrors.INVALID_PAYOUT_AMOUNT),
+    );
 
     balance = 0;
     await expect(

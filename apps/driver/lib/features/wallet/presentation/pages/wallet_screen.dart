@@ -161,9 +161,13 @@ class WalletScreen extends ConsumerWidget {
         ? (isAr ? 'مستحقات المنصة في عهدتك' : 'Cash Due to Platform')
         : (isAr ? 'أرباحك المتاحة للسحب' : 'Available Earnings');
 
+    final absBal = balance.abs().toDouble();
+    final formattedBal = (absBal - absBal.roundToDouble()).abs() < 0.005
+        ? absBal.toStringAsFixed(0)
+        : absBal.toStringAsFixed(2);
     final displayAmount = isNegative
-        ? '${balance.abs().toStringAsFixed(0)} $currency'
-        : '+${balance.toStringAsFixed(0)} $currency';
+        ? '$formattedBal $currency'
+        : '+$formattedBal $currency';
 
     final settleLabel = isNegative
         ? (isAr ? 'سداد وتوريد النقدية' : 'Settle Dues')

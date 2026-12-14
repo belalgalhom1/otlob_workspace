@@ -56,10 +56,10 @@ double? resolveVendorDeliveryFeeAmount(
       fee = settings.minDeliveryFee;
     }
 
-    final baseWhole = fee < 0 ? 0.0 : fee.roundToDouble();
+    final baseWhole = fee <= 0 ? 0.0 : fee.ceilToDouble();
     final goldSurcharge =
         settings.goldTierBonusPerOrder > 0 ? settings.goldTierBonusPerOrder : 0.0;
-    return (baseWhole + goldSurcharge).roundToDouble();
+    return (baseWhole + goldSurcharge).ceilToDouble();
   }
 
   final rawLabel =

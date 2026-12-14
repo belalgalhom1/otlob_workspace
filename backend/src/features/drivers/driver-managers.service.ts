@@ -27,6 +27,7 @@ import {
   AssignDriversToManagerDto,
   ProcessDriverManagerPayoutDto,
 } from './dto/driver-manager.dto';
+import { roundMoneyDecimalEgp } from '../../common/orders/money.helper';
 
 @Injectable()
 export class DriverManagersService {
@@ -190,7 +191,11 @@ export class DriverManagersService {
 
     if (!settleFull) {
       const requested = Number(dto.amount);
-      if (!Number.isInteger(requested) || requested <= 0) {
+      if (
+        !Number.isFinite(requested) ||
+        requested <= 0 ||
+        Math.abs(requested - roundMoneyDecimalEgp(requested)) > 1e-6
+      ) {
         throw new BadRequestException(
           DriverManagerErrors.INVALID_PAYOUT_AMOUNT,
         );
@@ -231,9 +236,12 @@ export class DriverManagersService {
       });
       if (!fresh) throw new NotFoundException(DriverManagerErrors.NOT_FOUND);
 
+      const availableBalance = roundMoneyDecimalEgp(
+        Number(fresh.walletBalance ?? 0),
+      );
       const payoutAmount = settleFull
-        ? fresh.walletBalance
-        : Math.round(Number(dto.amount));
+        ? availableBalance
+        : roundMoneyDecimalEgp(Number(dto.amount));
 
       if (payoutAmount <= 0) {
         throw new BadRequestException(
@@ -243,17 +251,19 @@ export class DriverManagersService {
         );
       }
 
-      if (payoutAmount > fresh.walletBalance) {
+      if (payoutAmount > availableBalance) {
         throw new BadRequestException(
           DriverManagerErrors.INSUFFICIENT_BALANCE,
         );
       }
 
-      // Atomic guarded decrement to prevent concurrent double-payout races
+      // Atomic guarded decrement to prevent concurrent double-payout races.
+      // Subtract a tiny epsilon on the guard so IEEE-754 sums (e.g. 4.499999999999999)
+      // still match an exact full settlement.
       const updatedCount = await tx.driverManager.updateMany({
         where: {
           id: manager.id,
-          walletBalance: { gte: payoutAmount },
+          walletBalance: { gte: payoutAmount - 0.001 },
         },
         data: {
           walletBalance: { decrement: payoutAmount },
@@ -269,7 +279,9 @@ export class DriverManagersService {
         where: { id: manager.id },
         select: { walletBalance: true },
       });
-      const newBalance = after?.walletBalance ?? fresh.walletBalance - payoutAmount;
+      const newBalance = roundMoneyDecimalEgp(
+        after?.walletBalance ?? availableBalance - payoutAmount,
+      );
 
       const defaultDescription = settleFull
         ? `Full wallet settlement payout (${payoutAmount} EGP)`

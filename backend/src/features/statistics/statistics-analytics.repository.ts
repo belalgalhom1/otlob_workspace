@@ -233,17 +233,20 @@ export class StatisticsAnalyticsRepository {
           SELECT
             f."vendorId",
             COUNT(DISTINCT f."orderId")::int AS "totalOrders",
-            COALESCE(SUM(f.subtotal), 0)::int AS "totalRevenue",
-            COALESCE(
-              SUM(
-                CASE
-                  WHEN f."isContracted"
-                  THEN ROUND(f.subtotal * f."commissionRate" / 100.0)
-                  ELSE 0
-                END
-              ),
-              0
-            )::int AS "totalCommission"
+            ROUND(COALESCE(SUM(f.subtotal), 0)::numeric, 2)::float AS "totalRevenue",
+            ROUND(
+              COALESCE(
+                SUM(
+                  CASE
+                    WHEN f."isContracted"
+                    THEN ROUND((f.subtotal * f."commissionRate" / 100.0)::numeric, 2)
+                    ELSE 0
+                  END
+                ),
+                0
+              )::numeric,
+              2
+            )::float AS "totalCommission"
           FROM order_vendor_fulfillments f
           JOIN orders o ON o.id = f."orderId"
           WHERE o.status = 'DELIVERED'
@@ -265,8 +268,8 @@ export class StatisticsAnalyticsRepository {
           SELECT
             "vendorId",
             SUM("totalOrders")::int as "totalOrders",
-            SUM("totalRevenue")::int as "totalRevenue",
-            COALESCE(SUM("totalCommission"), 0)::int as "totalCommission"
+            ROUND(SUM("totalRevenue")::numeric, 2)::float as "totalRevenue",
+            ROUND(COALESCE(SUM("totalCommission"), 0)::numeric, 2)::float as "totalCommission"
           FROM vendor_statistics
           WHERE period = 'DAILY'
           GROUP BY "vendorId"
@@ -538,12 +541,15 @@ export class StatisticsAnalyticsRepository {
           MAX(vi."productImage") AS "productImage",
           SUM(vi."quantity")::int AS "quantitySold",
           COUNT(DISTINCT vi."orderId")::int AS "ordersCount",
-          SUM(vi."totalPrice")::int AS "grossRevenue",
-          SUM(CASE WHEN vi."isContracted" THEN ROUND(vi."totalPrice" * vi."commissionRate" / 100.0) ELSE 0 END)::int AS "commission",
-          (
-            SUM(vi."totalPrice") -
-            SUM(CASE WHEN vi."isContracted" THEN ROUND(vi."totalPrice" * vi."commissionRate" / 100.0) ELSE 0 END)
-          )::int AS "netRevenue"
+          ROUND(SUM(vi."totalPrice")::numeric, 2)::float AS "grossRevenue",
+          ROUND(SUM(CASE WHEN vi."isContracted" THEN ROUND((vi."totalPrice" * vi."commissionRate" / 100.0)::numeric, 2) ELSE 0 END)::numeric, 2)::float AS "commission",
+          ROUND(
+            (
+              SUM(vi."totalPrice") -
+              SUM(CASE WHEN vi."isContracted" THEN ROUND((vi."totalPrice" * vi."commissionRate" / 100.0)::numeric, 2) ELSE 0 END)
+            )::numeric,
+            2
+          )::float AS "netRevenue"
         FROM vendor_items vi
         ${searchSql}
         GROUP BY vi."productId", vi."customKey"
@@ -564,8 +570,8 @@ export class StatisticsAnalyticsRepository {
           COUNT(DISTINCT COALESCE(vi."productId", 'custom:' || vi."customKey"))::int AS "productCount",
           COALESCE(SUM(vi."quantity"), 0)::int AS "quantitySold",
           COUNT(DISTINCT vi."orderId")::int AS "ordersCount",
-          COALESCE(SUM(vi."totalPrice"), 0)::int AS "grossRevenue",
-          COALESCE(SUM(CASE WHEN vi."isContracted" THEN ROUND(vi."totalPrice" * vi."commissionRate" / 100.0) ELSE 0 END), 0)::int AS "commission"
+          ROUND(COALESCE(SUM(vi."totalPrice"), 0)::numeric, 2)::float AS "grossRevenue",
+          ROUND(COALESCE(SUM(CASE WHEN vi."isContracted" THEN ROUND((vi."totalPrice" * vi."commissionRate" / 100.0)::numeric, 2) ELSE 0 END), 0)::numeric, 2)::float AS "commission"
         FROM vendor_items vi
         ${searchSql}
       `),

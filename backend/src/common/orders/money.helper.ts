@@ -21,6 +21,17 @@ export function centsToWholeEgp(cents: number): number {
 }
 
 /**
+ * Converts integer piasters/cents to whole EGP integer ALWAYS rounding UP
+ * away from zero whenever there is any fractional piaster (e.g. 1.10 -> 2,
+ * 42.01 -> 43, 45.00 -> 45). Used for customer-facing charges so customers
+ * always pay clean whole EGP without piaster change confusion.
+ */
+export function centsToCeilWholeEgp(cents: number): number {
+  if (!Number.isFinite(cents) || cents === 0) return 0;
+  return Math.sign(cents) * Math.ceil(Math.abs(cents) / CENTS_SCALE);
+}
+
+/**
  * Converts integer piasters/cents to exact 2-decimal number without IEEE-754 noise.
  */
 export function centsToDecimalEgp(cents: number): number {
@@ -38,6 +49,26 @@ export function roundMoneyWholeEgp(
 }
 
 /**
+ * Rounds a customer-facing monetary value UP to whole EGP whenever any piaster
+ * fraction exists (e.g. 1.10 -> 2, 1.00 -> 1).
+ */
+export function ceilMoneyWholeEgp(
+  value: number | string | null | undefined,
+): number {
+  return centsToCeilWholeEgp(toMoneyCents(value));
+}
+
+/**
+ * Rounds an internal monetary value to exact 2-decimal EGP (piasters/half-pounds,
+ * e.g. 31.50, 4.50, 12.25) without IEEE-754 drift.
+ */
+export function roundMoneyDecimalEgp(
+  value: number | string | null | undefined,
+): number {
+  return centsToDecimalEgp(toMoneyCents(value));
+}
+
+/**
  * Computes `Math.round(amount * ratio)` using scaled integer arithmetic so
  * percentage splits never drift due to floating-point representation.
  */
@@ -52,6 +83,24 @@ export function multiplyMoneyRatioToWholeEgp(
   if (amountCents === 0 || ratioBasisPoints === 0) return 0;
   const scaled = (amountCents * ratioBasisPoints) / 10_000;
   return Math.sign(scaled) * Math.round(Math.abs(scaled) / CENTS_SCALE);
+}
+
+/**
+ * Computes `amount * ratio` rounded to exact 2-decimal EGP (piasters, e.g.
+ * `45 * 0.70 = 31.5`, `45 * 0.10 = 4.5`, `125 * 0.10 = 12.5`) using scaled
+ * integer arithmetic to avoid IEEE-754 floating-point drift.
+ */
+export function multiplyMoneyRatioToDecimalEgp(
+  amount: number | string | null | undefined,
+  ratio: number,
+): number {
+  const amountCents = toMoneyCents(amount);
+  const ratioBasisPoints = Number.isFinite(ratio)
+    ? Math.round(ratio * 10_000)
+    : 0;
+  if (amountCents === 0 || ratioBasisPoints === 0) return 0;
+  const resultCents = Math.round((amountCents * ratioBasisPoints) / 10_000);
+  return centsToDecimalEgp(resultCents);
 }
 
 /**

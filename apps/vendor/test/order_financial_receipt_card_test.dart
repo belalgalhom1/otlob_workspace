@@ -372,5 +372,75 @@ void main() {
         expect(find.text('10.00 EGP'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'SUPER_ADMIN multi-vendor receipt displays 50 EGP gross fee, 10% multi-vendor discount (-5), 30 driver, 5 manager, and 10 platform profit',
+      (tester) async {
+        final mvOrder = <String, dynamic>{
+          'id': 'ord-mv-50',
+          'type': 'STANDARD',
+          'isMultiVendor': true,
+          'subtotal': 200,
+          'deliveryFee': 45,
+          'deliveryFeeBeforeDiscount': 50,
+          'multiVendorDeliveryDiscountPercent': 10,
+          'multiVendorDeliveryDiscountAmount': 5,
+          'discount': 0,
+          'grandTotal': 245,
+          'financials': {
+            'viewRole': 'ADMIN',
+            'cashToCollect': 245,
+            'isPrepaid': false,
+            'cashToPayStore': 180,
+            'driverEarnings': 30,
+            'driverManagerCommission': 5,
+            'platformDeliveryProfit': 10,
+            'deliveryFee': 45,
+            'deliveryFeeBeforeDiscount': 50,
+            'multiVendorDeliveryDiscountPercent': 10,
+            'multiVendorDeliveryDiscountAmount': 5,
+            'storePayments': [
+              {
+                'vendorName': 'متجر 1',
+                'subtotal': 100,
+                'isContracted': true,
+                'commissionRate': 10,
+                'commissionAmount': 10,
+                'cashToPay': 90,
+                'status': 'DELIVERED',
+              },
+              {
+                'vendorName': 'متجر 2',
+                'subtotal': 100,
+                'isContracted': true,
+                'commissionRate': 10,
+                'commissionAmount': 10,
+                'cashToPay': 90,
+                'status': 'DELIVERED',
+              },
+            ],
+          },
+        };
+
+        await pumpCard(
+          tester,
+          order: mvOrder,
+          userRole: 'SUPER_ADMIN',
+          isArabic: true,
+        );
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('رسوم التوصيل'), findsOneWidget);
+        expect(find.text('50.00 ج.م'), findsOneWidget);
+        expect(find.text('خصم توصيل المتاجر المتعددة (10٪)'), findsOneWidget);
+        expect(find.text('-5.00 ج.م'), findsOneWidget);
+        expect(find.text('أرباح السائق'), findsOneWidget);
+        expect(find.text('30.00 ج.م'), findsOneWidget);
+        expect(find.text('عمولة مسؤول السائقين'), findsOneWidget);
+        expect(find.text('5.00 ج.م'), findsOneWidget);
+        expect(find.text('إجمالي ربح المنصة من التوصيل'), findsOneWidget);
+        expect(find.text('10.00 ج.م'), findsOneWidget);
+      },
+    );
   });
 }

@@ -475,9 +475,9 @@ describe('Unified Gold / Silver / Bronze Financial Rules Across All Service Type
       ).toMatchObject({
         baseDeliveryFee: 25,
         adjustedBaseFee: 25,
-        baseEarnings: 18, // round(25 * 0.7) = 18
+        baseEarnings: 17.5, // exact 25 * 0.7 = 17.50
         goldBonus: 5,
-        netEarnings: 23,
+        netEarnings: 22.5,
       });
 
       expect(
@@ -490,11 +490,11 @@ describe('Unified Gold / Silver / Bronze Financial Rules Across All Service Type
       ).toMatchObject({
         baseDeliveryFee: 25,
         adjustedBaseFee: 25,
-        baseEarnings: 18, // round(25 * 0.7) = 18
+        baseEarnings: 17.5, // exact 25 * 0.7 = 17.50
         goldBonus: 0,
         platformRetainedGoldSurcharge: 5,
         bronzeDeduction: 0,
-        netEarnings: 18,
+        netEarnings: 17.5,
       });
     });
 
@@ -587,24 +587,24 @@ describe('Unified Gold / Silver / Bronze Financial Rules Across All Service Type
       const bonusTx = h.walletTxCreates.find((t) => t.type === 'BONUS');
       const penaltyTx = h.walletTxCreates.find((t) => t.type === 'PENALTY');
 
-      expect(feeTx?.amount).toBe(18); // round(25 * 0.70) = 18
+      expect(feeTx?.amount).toBe(17.5); // exact 25 * 0.70 = 17.50
       expect(bonusTx?.amount).toBe(5); // full Gold surcharge recorded separately
       expect(bonusTx?.idempotencyKey).toBe('settle:order-1:GOLD_BONUS:drv-gold');
       expect(penaltyTx).toBeUndefined();
 
-      // Primary supervisor earns commission strictly on base 25 (3), NOT on 30
+      // Primary supervisor earns commission strictly on base 25 (2.50), NOT on 30
       expect(h.managerTxCreates).toHaveLength(1);
       expect(h.managerTxCreates[0]).toMatchObject({
         managerId: 'mgr-primary',
         type: 'DELIVERY_SHARE',
-        amount: 3, // round(25 * 0.10) = 3
+        amount: 2.5, // exact 25 * 0.10 = 2.50
       });
 
-      // Platform revenue excludes the 5 Gold bonus: (25 - 18 - 3) = 4
+      // Platform revenue excludes the 5 Gold bonus: (25 - 17.5 - 2.5) = 5.00
       const appJob = (h.statsQueue.add as jest.Mock).mock.calls.find(
         (c) => c[0] === STATS_JOBS.UPDATE_APP,
       );
-      expect(appJob?.[1]?.increment?.totalAdminRevenue).toBe(4);
+      expect(appJob?.[1]?.increment?.totalAdminRevenue).toBe(5);
       expect(h.orderUpdates[0]?.settledGoldBonusAmount).toBe(5);
       expect(h.orderUpdates[0]?.settledGoldPlatformRetainedAmount).toBe(0);
     });
@@ -645,17 +645,17 @@ describe('Unified Gold / Silver / Bronze Financial Rules Across All Service Type
         }),
       );
 
-      expect(h.walletTxCreates.find((t) => t.type === 'DELIVERY_FEE')?.amount).toBe(18);
+      expect(h.walletTxCreates.find((t) => t.type === 'DELIVERY_FEE')?.amount).toBe(17.5);
       expect(h.walletTxCreates.find((t) => t.type === 'BONUS')).toBeUndefined();
       expect(h.walletTxCreates.find((t) => t.type === 'PENALTY')).toBeUndefined();
       expect(h.managerTxCreates).toHaveLength(1);
-      expect(h.managerTxCreates[0].amount).toBe(3);
+      expect(h.managerTxCreates[0].amount).toBe(2.5);
 
-      // Platform retains base cut (4) + Gold surcharge (5) = 9
+      // Platform retains base cut (5.00) + Gold surcharge (5) = 10.00
       const appJob = (h.statsQueue.add as jest.Mock).mock.calls.find(
         (c) => c[0] === STATS_JOBS.UPDATE_APP,
       );
-      expect(appJob?.[1]?.increment?.totalAdminRevenue).toBe(9);
+      expect(appJob?.[1]?.increment?.totalAdminRevenue).toBe(10);
       expect(h.orderUpdates[0]?.settledGoldPlatformRetainedAmount).toBe(5);
     });
 
@@ -701,21 +701,21 @@ describe('Unified Gold / Silver / Bronze Financial Rules Across All Service Type
       const mgrShareTx = h.managerTxCreates.find((t) => t.type === 'DELIVERY_SHARE');
       const mgrPenaltyTx = h.managerTxCreates.find((t) => t.type === 'BRONZE_PENALTY');
 
-      expect(feeTx?.amount).toBe(18);
+      expect(feeTx?.amount).toBe(17.5);
       expect(penaltyTx?.amount).toBe(-4);
       expect(penaltyTx?.idempotencyKey).toBe('settle:order-1:BRONZE_PENALTY:drv-bronze');
-      expect(h.driverBalances.get('drv-bronze')).toBe(14); // 18 - 4
+      expect(h.driverBalances.get('drv-bronze')).toBe(13.5); // 17.5 - 4
 
-      expect(mgrShareTx?.amount).toBe(3);
+      expect(mgrShareTx?.amount).toBe(2.5);
       expect(mgrPenaltyTx?.amount).toBe(-2);
       expect(mgrPenaltyTx?.referenceId).toBe('drv-bronze');
-      expect(h.managerBalances.get('mgr-primary')).toBe(1); // 3 - 2
+      expect(h.managerBalances.get('mgr-primary')).toBe(0.5); // 2.5 - 2
 
-      // Platform revenue = 4 base + 5 surcharge + 4 driver deduction + 2 sup deduction = 15
+      // Platform revenue = 5 base + 5 surcharge + 4 driver deduction + 2 sup deduction = 16
       const appJob = (h.statsQueue.add as jest.Mock).mock.calls.find(
         (c) => c[0] === STATS_JOBS.UPDATE_APP,
       );
-      expect(appJob?.[1]?.increment?.totalAdminRevenue).toBe(15);
+      expect(appJob?.[1]?.increment?.totalAdminRevenue).toBe(16);
     });
 
     it('excludes supervisors and assisting drivers from receiving the Gold per-order surcharge', async () => {
@@ -1048,7 +1048,7 @@ describe('Unified Gold / Silver / Bronze Financial Rules Across All Service Type
         }),
       );
 
-      expect(h.walletTxCreates.find((t) => t.type === 'DELIVERY_FEE')?.amount).toBe(18);
+      expect(h.walletTxCreates.find((t) => t.type === 'DELIVERY_FEE')?.amount).toBe(17.5);
       expect(h.walletTxCreates.find((t) => t.type === 'PENALTY')?.amount).toBe(-6);
       expect(h.managerTxCreates).toHaveLength(0);
     });
@@ -1086,7 +1086,7 @@ describe('Unified Gold / Silver / Bronze Financial Rules Across All Service Type
       await h.service.settleOrder(payload);
 
       expect(h.walletTxCreates).toHaveLength(2); // 1 DELIVERY_FEE + 1 BONUS, never duplicated
-      expect(h.driverBalances.get('drv-gold')).toBe(23);
+      expect(h.driverBalances.get('drv-gold')).toBe(22.5);
     });
 
     it('never creates bonuses, deductions, or payouts on cancelled/non-delivered orders', async () => {
@@ -1185,7 +1185,7 @@ describe('Unified Gold / Silver / Bronze Financial Rules Across All Service Type
         { sub: 'drv-u', role: 'DRIVER' as any },
       );
 
-      expect(projected.driverEarnings).toBe(23); // 18 base + 5 snapshotted Gold bonus
+      expect(projected.driverEarnings).toBe(22.5); // 17.5 base + 5 snapshotted Gold bonus
       expect(projected.financials.goldBonusAmount).toBe(5);
       expect(projected.financials.bronzeDeductionAmount).toBe(0);
     });
@@ -1277,7 +1277,7 @@ describe('Unified Gold / Silver / Bronze Financial Rules Across All Service Type
           paymentMethod: 'CREDIT_CARD',
         }),
       );
-      expect(silverSettlement.walletTxCreates.find((t) => t.type === 'DELIVERY_FEE')?.amount).toBe(46); // round(65 * 0.7)
+      expect(silverSettlement.walletTxCreates.find((t) => t.type === 'DELIVERY_FEE')?.amount).toBe(45.5); // exact 65 * 0.7 = 45.50
       expect(silverSettlement.walletTxCreates.find((t) => t.type === 'BONUS')).toBeUndefined();
       expect(silverSettlement.walletTxCreates.find((t) => t.type === 'PENALTY')).toBeUndefined();
     });

@@ -878,9 +878,9 @@ const List<SettingsSection> platformSettingsSections = [
         labelAr: 'نسبة المنصة من الطلب متعدد المتاجر',
         labelEn: 'Multi-Vendor Platform Cut',
         helpAr:
-            'نسبة عمولة المنصة المقتطعة من أجر توصيل مجموعة الطلبات متعددة المتاجر (الافتراضي 20%).',
+            'نسبة عمولة المنصة من صافي أجر التوصيل بعد خصم العميل للطلب متعدد المتاجر (الافتراضي 20%).',
         helpEn:
-            'Platform delivery fee commission percentage for multi-vendor delivery groups (default 20%).',
+            'Platform delivery commission percentage on the remaining post-discount multi-vendor delivery fee (default 20%).',
       ),
       SettingsField(
         key: 'multiVendorDriverManagerCommissionRate',
@@ -889,9 +889,9 @@ const List<SettingsSection> platformSettingsSections = [
         labelAr: 'نسبة مدير المناديب من متعدد المتاجر',
         labelEn: 'Multi-Vendor Manager Cut',
         helpAr:
-            'نسبة عمولة مشرف المناديب من أجر توصيل مجموعة الطلب متعدد المتاجر (الافتراضي 10%).',
+            'نسبة عمولة مسؤول السائقين من صافي أجر التوصيل بعد خصم العميل للطلب متعدد المتاجر (الافتراضي 10%).',
         helpEn:
-            'Driver manager commission percentage for multi-vendor delivery groups (default 10%).',
+            'Driver manager commission percentage on the remaining post-discount multi-vendor delivery fee (default 10%).',
       ),
       SettingsField(
         key: 'multiVendorDriverPercentage',
@@ -900,9 +900,9 @@ const List<SettingsSection> platformSettingsSections = [
         labelAr: 'نسبة المندوب من متعدد المتاجر',
         labelEn: 'Multi-Vendor Driver Cut',
         helpAr:
-            'نسبة أجر التوصيل الصافية المخصصة للمندوب في مسار توصيل الطلب متعدد المتاجر (الافتراضي 70%).',
+            'نسبة أرباح المندوب من صافي أجر التوصيل بعد خصم العميل للطلب متعدد المتاجر (الافتراضي 70%: 100% - المنصة - مسؤول السائقين).',
         helpEn:
-            'Driver net delivery fee percentage for multi-vendor delivery groups (default 70%).',
+            'Driver share of the remaining post-discount multi-vendor delivery fee (default 70%: 100% - platform - manager).',
       ),
       SettingsField(
         key: 'dispatchHandoffDedupeTtlSecs',

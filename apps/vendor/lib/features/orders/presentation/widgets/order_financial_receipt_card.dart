@@ -92,6 +92,9 @@ class OrderFinancialReceiptCard extends StatelessWidget {
       financials?['driverEarnings'] ?? order['driverEarnings'],
     );
     final isSuperAdmin = userRole.toUpperCase() == 'SUPER_ADMIN';
+    final driverManagerCommission = _parseNullableNum(
+      financials?['driverManagerCommission'] ?? order['driverManagerCommission'],
+    );
     final platformDeliveryProfit = _parseNullableNum(
       financials?['platformDeliveryProfit'] ?? order['platformDeliveryProfit'],
     );
@@ -237,6 +240,20 @@ class OrderFinancialReceiptCard extends StatelessWidget {
               valueFontSize: 13,
             ),
           ],
+          if (isSuperAdmin &&
+              driverManagerCommission != null &&
+              driverManagerCommission > 0) ...[
+            const SizedBox(height: 5),
+            _buildHighlightRow(
+              label: isArabic
+                  ? 'عمولة مسؤول السائقين'
+                  : 'Driver Manager Commission',
+              value: '${driverManagerCommission.toStringAsFixed(2)} $currency',
+              valueColor: AppColors.warning,
+              labelFontSize: 12,
+              valueFontSize: 13,
+            ),
+          ],
           if (isSuperAdmin && platformDeliveryProfit != null) ...[
             const SizedBox(height: 5),
             _buildHighlightRow(
@@ -311,6 +328,9 @@ class OrderFinancialReceiptCard extends StatelessWidget {
       financials?['driverEarnings'] ?? order['driverEarnings'],
     );
     final isSuperAdmin = userRole.toUpperCase() == 'SUPER_ADMIN';
+    final driverManagerCommission = _parseNullableNum(
+      financials?['driverManagerCommission'] ?? order['driverManagerCommission'],
+    );
     final platformDeliveryProfit = _parseNullableNum(
       financials?['platformDeliveryProfit'] ?? order['platformDeliveryProfit'],
     );
@@ -597,6 +617,20 @@ class OrderFinancialReceiptCard extends StatelessWidget {
               label: isArabic ? 'أرباح السائق' : 'Driver Earnings',
               value: '${driverEarnings.toStringAsFixed(2)} $currency',
               valueColor: AppColors.success,
+              labelFontSize: 12,
+              valueFontSize: 13,
+            ),
+          ],
+          if (isSuperAdmin &&
+              driverManagerCommission != null &&
+              driverManagerCommission > 0) ...[
+            const SizedBox(height: 5),
+            _buildHighlightRow(
+              label: isArabic
+                  ? 'عمولة مسؤول السائقين'
+                  : 'Driver Manager Commission',
+              value: '${driverManagerCommission.toStringAsFixed(2)} $currency',
+              valueColor: AppColors.warning,
               labelFontSize: 12,
               valueFontSize: 13,
             ),

@@ -52,7 +52,6 @@ class DriverManagerPayoutDialog extends ConsumerStatefulWidget {
 class _DriverManagerPayoutDialogState
     extends ConsumerState<DriverManagerPayoutDialog> {
   static final _moneyFmt = NumberFormat('#,##0.00', 'en_US');
-  static final _intFmt = NumberFormat('#,##0', 'en_US');
 
   final _amountController = TextEditingController();
   final _notesController = TextEditingController();
@@ -84,13 +83,16 @@ class _DriverManagerPayoutDialogState
 
   bool get _isAr => Localizations.localeOf(context).languageCode == 'ar';
 
-  int get _wholeBalance => widget.currentBalance.floor();
+  double get _availableBalance =>
+      (widget.currentBalance * 100).round() / 100.0;
 
-  int? get _effectiveAmount {
-    if (_settleFullBalance) return _wholeBalance > 0 ? _wholeBalance : null;
-    final parsed = int.tryParse(_amountController.text.trim());
-    if (parsed == null || parsed <= 0) return null;
-    return parsed;
+  double? get _effectiveAmount {
+    if (_settleFullBalance) {
+      return _availableBalance > 0 ? _availableBalance : null;
+    }
+    final parsed = double.tryParse(_amountController.text.trim());
+    if (parsed == null || !parsed.isFinite || parsed <= 0) return null;
+    return (parsed * 100).round() / 100.0;
   }
 
   Future<void> _pickReceipt(ImageSource source) async {
@@ -124,7 +126,7 @@ class _DriverManagerPayoutDialogState
     if (_isSubmitting) return;
     final isAr = _isAr;
 
-    if (_wholeBalance <= 0) {
+    if (_availableBalance <= 0) {
       setState(() {
         _errorMessage = isAr
             ? 'لا يوجد رصيد موجب متاح للتصفية في محفظة مسؤول السائقين.'
@@ -143,11 +145,11 @@ class _DriverManagerPayoutDialogState
       return;
     }
 
-    if (!_settleFullBalance && amount > _wholeBalance) {
+    if (!_settleFullBalance && amount > _availableBalance + 0.001) {
       setState(() {
         _errorMessage = isAr
-            ? 'مبلغ التحويل أكبر من الرصيد الحالي (${_intFmt.format(_wholeBalance)} ج.م).'
-            : 'Payout amount exceeds current balance (${_intFmt.format(_wholeBalance)} EGP).';
+            ? 'مبلغ التحويل أكبر من الرصيد الحالي (${_moneyFmt.format(_availableBalance)} ج.م).'
+            : 'Payout amount exceeds current balance (${_moneyFmt.format(_availableBalance)} EGP).';
       });
       return;
     }
@@ -300,7 +302,7 @@ class _DriverManagerPayoutDialogState
                   selected: _settleFullBalance,
                   icon: LucideIcons.checkCheck,
                   title: isAr ? 'تصفير كامل الرصيد' : 'Zero Out Full',
-                  subtitle: '${_intFmt.format(_wholeBalance)} $currency',
+                  subtitle: '${_moneyFmt.format(_availableBalance)} $currency',
                   onTap: _isSubmitting
                       ? null
                       : () => setState(() {
@@ -332,12 +334,14 @@ class _DriverManagerPayoutDialogState
             TextField(
               controller: _amountController,
               enabled: !_isSubmitting,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+              ],
               onChanged: (_) => setState(() => _errorMessage = null),
               decoration: InputDecoration(
                 labelText: isAr ? 'المبلغ المحوّل ($currency)' : 'Transfer Amount ($currency)',
-                hintText: _wholeBalance > 0 ? _intFmt.format(_wholeBalance) : '0',
+                hintText: _availableBalance > 0 ? _moneyFmt.format(_availableBalance) : '0.00',
                 prefixIcon: const Icon(LucideIcons.banknote, size: 18),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -557,7 +561,7 @@ class _DriverManagerPayoutDialogState
         confirmIcon: LucideIcons.send,
         isLoading: _isSubmitting,
         loadingLabel: _statusLabel,
-        onConfirm: _wholeBalance > 0 ? _submit : null,
+        onConfirm: _availableBalance > 0 ? _submit : null,
       ),
     );
   }

@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { PlatformSetting } from '@prisma/client';
 import {
+  centsToCeilWholeEgp,
   centsToDecimalEgp,
-  centsToWholeEgp,
   toMoneyCents,
 } from '../../common/orders/money.helper';
 
@@ -172,6 +172,7 @@ export class DeliveryFeeCalculator {
   /**
    * Computes integer-EGP delivery fee breakdown for checkout/order creation so
    * `baseFee + goldSurcharge === totalFee` strictly holds in DB integer columns.
+   * Any fractional piaster is rounded UP to the next whole EGP (e.g. 1.10 -> 2).
    */
   calculateCustomerDeliveryBreakdown(
     settings: PlatformSetting,
@@ -181,14 +182,14 @@ export class DeliveryFeeCalculator {
       ...input,
       includeGoldSurcharge: false,
     });
-    const baseFee = Math.max(0, centsToWholeEgp(toMoneyCents(rawBase)));
+    const baseFee = Math.max(0, centsToCeilWholeEgp(toMoneyCents(rawBase)));
     const rawGoldSurchargeCents = Math.max(
       0,
       toMoneyCents((settings as { goldTierBonusPerOrder?: number | null })?.goldTierBonusPerOrder ?? 0),
     );
     const totalFee = Math.max(
       baseFee,
-      centsToWholeEgp(toMoneyCents(baseFee) + rawGoldSurchargeCents),
+      centsToCeilWholeEgp(toMoneyCents(baseFee) + rawGoldSurchargeCents),
     );
     return {
       baseFee,
@@ -240,9 +241,9 @@ export class DeliveryFeeCalculator {
       });
       const flooredBase = Math.max(
         minFee,
-        centsToWholeEgp(toMoneyCents(base)),
+        centsToCeilWholeEgp(toMoneyCents(base)),
       );
-      const finalFee = centsToWholeEgp(
+      const finalFee = centsToCeilWholeEgp(
         toMoneyCents(flooredBase) + goldSurchargeCents,
       );
       return {
@@ -270,13 +271,13 @@ export class DeliveryFeeCalculator {
       rawSumCents += toMoneyCents(fee);
     }
 
-    const rawBase = Math.max(minFee, centsToWholeEgp(rawSumCents));
+    const rawBase = Math.max(minFee, centsToCeilWholeEgp(rawSumCents));
     const discountedBase = Math.max(
       minFee,
-      centsToWholeEgp(Math.round(rawSumCents * (1 - discountMultiplier))),
+      centsToCeilWholeEgp(Math.round(rawSumCents * (1 - discountMultiplier))),
     );
-    const rawFee = centsToWholeEgp(toMoneyCents(rawBase) + goldSurchargeCents);
-    const finalFee = centsToWholeEgp(
+    const rawFee = centsToCeilWholeEgp(toMoneyCents(rawBase) + goldSurchargeCents);
+    const finalFee = centsToCeilWholeEgp(
       toMoneyCents(discountedBase) + goldSurchargeCents,
     );
     const discountAmount = Math.max(0, rawFee - finalFee);

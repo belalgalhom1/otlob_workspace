@@ -230,7 +230,7 @@ class AdminDriversRepository {
 
   Future<dynamic> processDriverManagerPayout({
     required String driverManagerUserId,
-    int? amount,
+    num? amount,
     bool settleFullBalance = false,
     String? receiptUrl,
     String? description,

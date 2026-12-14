@@ -508,7 +508,8 @@ export class PlatformSettingsService {
       platformKey: keyof PlatformSetting & keyof UpdatePlatformSettingsDto;
       managerKey: keyof PlatformSetting & keyof UpdatePlatformSettingsDto;
       driverKey: keyof PlatformSetting & keyof UpdatePlatformSettingsDto;
-      defaults: [number, number, number];
+      discountKey?: keyof PlatformSetting & keyof UpdatePlatformSettingsDto;
+      defaults: [number, number, number] | [number, number, number, number];
     },
   ): void {
     const dtoRec = dto as Record<string, unknown>;
@@ -524,20 +525,37 @@ export class PlatformSettingsService {
     const newDriver = Number(
       dtoRec[keys.driverKey] ?? curRec[keys.driverKey] ?? keys.defaults[2],
     );
+    const newDiscount = keys.discountKey
+      ? Number(
+          dtoRec[keys.discountKey] ??
+            curRec[keys.discountKey] ??
+            keys.defaults[3] ??
+            0,
+        )
+      : 0;
 
     const ratesChanged =
       (dtoRec[keys.platformKey] !== undefined &&
         dtoRec[keys.platformKey] !== curRec[keys.platformKey]) ||
       (dtoRec[keys.managerKey] !== undefined &&
-        dtoRec[keys.managerKey] !== curRec[keys.managerKey]);
+        dtoRec[keys.managerKey] !== curRec[keys.managerKey]) ||
+      (keys.discountKey !== undefined &&
+        dtoRec[keys.discountKey] !== undefined &&
+        dtoRec[keys.discountKey] !== curRec[keys.discountKey]);
     const driverChanged =
       dtoRec[keys.driverKey] !== undefined &&
       dtoRec[keys.driverKey] !== curRec[keys.driverKey];
 
     if (ratesChanged && !driverChanged) {
-      dataRec[keys.driverKey] = Math.max(0, 100 - newPlatform - newManager);
+      dataRec[keys.driverKey] = Math.max(
+        0,
+        100 - newPlatform - newManager - newDiscount,
+      );
     } else if (driverChanged && !ratesChanged) {
-      dataRec[keys.platformKey] = Math.max(0, 100 - newDriver - newManager);
+      dataRec[keys.platformKey] = Math.max(
+        0,
+        100 - newDriver - newManager - newDiscount,
+      );
     }
   }
 }

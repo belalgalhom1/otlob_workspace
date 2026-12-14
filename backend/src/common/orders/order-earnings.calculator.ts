@@ -3,7 +3,8 @@ import { PlatformSettingsService } from '../../features/platform-settings/platfo
 import {
   centsToDecimalEgp,
   centsToWholeEgp,
-  multiplyMoneyRatioToWholeEgp,
+  multiplyMoneyRatioToDecimalEgp,
+  roundMoneyDecimalEgp,
   toMoneyCents,
 } from './money.helper';
 
@@ -16,6 +17,7 @@ export interface DriverCommissionSettings {
   multiVendorDeliveryCommissionRate?: number | null;
   multiVendorDriverManagerCommissionRate?: number | null;
   multiVendorDriverPercentage?: number | null;
+  multiVendorDeliveryDiscountPercent?: number | null;
   driverShiftsEnabled?: boolean | null;
   goldTierBonusPerOrder?: number | null;
   bronzeTierDeductionAmount?: number | null;
@@ -43,12 +45,27 @@ export interface DriverFeeEarningsContext extends DriverShareContext {
    * Defaults to true.
    */
   applyBronzeDeduction?: boolean;
+  /**
+   * Customer multi-vendor delivery discount amount (in EGP) already deducted
+   * from `fee` (so `grossBaseDeliveryFee = baseDeliveryFee + multiVendorDiscountAmount`).
+   *
+   * When > 0 on a non-stacked multi-vendor delivery group:
+   * - Platform commission (%) and driver manager commission (%) are calculated
+   *   from `grossBaseDeliveryFee` (before discount, e.g. 50 EGP).
+   * - Driver receives the remainder after customer discount, manager cut, and
+   *   platform cut: `max(0, baseDeliveryFee - platformCut - managerCut)`.
+   */
+  multiVendorDiscountAmount?: number | null;
 }
 
 export interface DriverEarningsBreakdown {
   baseDeliveryFee: number;
+  grossBaseDeliveryFee: number;
+  multiVendorDiscountAmount: number;
   adjustedBaseFee: number;
   driverShareRatio: number;
+  platformShareAmount: number;
+  supervisorShareAmount: number;
   baseEarnings: number;
   goldSurcharge: number;
   goldBonus: number;
@@ -154,11 +171,40 @@ export class OrderEarningsCalculator {
     );
     const goldSurcharge = centsToWholeEgp(effectiveSurchargeCents);
 
+    const multiVendorDiscountAmount =
+      context.isMultiVendor && !context.isStacked
+        ? Math.max(
+            0,
+            centsToWholeEgp(
+              toMoneyCents(context.multiVendorDiscountAmount ?? 0),
+            ),
+          )
+        : 0;
+    const grossBaseDeliveryFee = centsToDecimalEgp(
+      Math.max(0, feeCents - effectiveSurchargeCents) +
+        toMoneyCents(multiVendorDiscountAmount),
+    );
+
+    // After the customer's multi-vendor discount is deducted, the remaining net
+    // delivery fee (`baseDeliveryFee`) is split by percentages among driver,
+    // driver manager, and platform to exact 2-decimal piasters (e.g. 45 EGP ->
+    // 31.50 driver + 4.50 manager + 9.00 platform = 45.00).
     const share = this.computeDriverShare(settings, context);
+    const supervisorRatio = this.computeSupervisorShare(settings, context);
     const adjustedBaseFee = baseDeliveryFee;
     const baseEarnings = Math.max(
       0,
-      multiplyMoneyRatioToWholeEgp(adjustedBaseFee, share),
+      multiplyMoneyRatioToDecimalEgp(adjustedBaseFee, share),
+    );
+    const supervisorShareAmount = Math.max(
+      0,
+      multiplyMoneyRatioToDecimalEgp(adjustedBaseFee, supervisorRatio),
+    );
+    const platformShareAmount = Math.max(
+      0,
+      roundMoneyDecimalEgp(
+        adjustedBaseFee - baseEarnings - supervisorShareAmount,
+      ),
     );
 
     const tier = String(context.driverTier ?? '').toUpperCase();
@@ -170,19 +216,28 @@ export class OrderEarningsCalculator {
         ? 0
         : Math.max(
             0,
-            centsToWholeEgp(toMoneyCents(settings?.bronzeTierDeductionAmount ?? 0)),
+            centsToDecimalEgp(
+              toMoneyCents(settings?.bronzeTierDeductionAmount ?? 0),
+            ),
           );
     const bronzeDeduction =
       tier === 'BRONZE'
         ? Math.min(configuredBronzeDeduction, baseEarnings)
         : 0;
 
-    const netEarnings = Math.max(0, baseEarnings + goldBonus - bronzeDeduction);
+    const netEarnings = Math.max(
+      0,
+      roundMoneyDecimalEgp(baseEarnings + goldBonus - bronzeDeduction),
+    );
 
     return {
       baseDeliveryFee,
+      grossBaseDeliveryFee,
+      multiVendorDiscountAmount,
       adjustedBaseFee,
       driverShareRatio: share,
+      platformShareAmount,
+      supervisorShareAmount,
       baseEarnings,
       goldSurcharge,
       goldBonus,

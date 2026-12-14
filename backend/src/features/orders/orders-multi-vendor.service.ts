@@ -28,6 +28,7 @@ import {
   resolveActiveDriverBonusFee,
   resolveGoldSurchargeAmount,
 } from './helpers/order-pricing.helper';
+import { ceilMoneyWholeEgp } from '../../common/orders/money.helper';
 import { BranchAllocatorHelper } from './helpers/branch-allocator.helper';
 import { RoutingService } from '../location/routing.service';
 import {
@@ -935,7 +936,7 @@ export class OrdersMultiVendorService {
       ? driverBonusFee
       : 0;
 
-    const tax = Math.round(
+    const tax = ceilMoneyWholeEgp(
       (subtotal + serviceFee) * (Number(settings.defaultTaxRate) / 100),
     );
 
@@ -987,7 +988,7 @@ export class OrdersMultiVendorService {
     // a service fee; contracted stores absorb commission from subtotal.
     return portions.reduce((sum, p) => {
       if (p.isContracted) return sum;
-      return sum + Math.round(p.subtotal * (p.commissionRate / 100));
+      return sum + ceilMoneyWholeEgp(p.subtotal * (p.commissionRate / 100));
     }, 0);
   }
 

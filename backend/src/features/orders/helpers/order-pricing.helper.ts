@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { PaymentMethod, PlatformSetting } from '@prisma/client';
 import { CustomerErrors } from '../../../common/constants/response.constants';
+import { ceilMoneyWholeEgp } from '../../../common/orders/money.helper';
 import { PlatformSettingsService } from '../../platform-settings/platform-settings.service';
 
 export const DEFAULT_DRIVER_SEARCH_RADIUS_KM = 3;
@@ -115,7 +116,7 @@ export async function resolveCustomerDeliveryBreakdown(
     Math.round(Number(params.settings.goldTierBonusPerOrder ?? 0)),
   );
   return {
-    deliveryFee: Math.round(baseFee) + goldSurchargeAmount,
+    deliveryFee: ceilMoneyWholeEgp(baseFee) + goldSurchargeAmount,
     goldSurchargeAmount,
   };
 }
@@ -162,7 +163,7 @@ export function applyOrderCoinsAndUpfront(params: {
     }
   }
 
-  const grandTotal = Math.max(0, preDiscountTotal - discount);
+  const grandTotal = Math.max(0, ceilMoneyWholeEgp(preDiscountTotal - discount));
   const amountSpentPerCoin = Number(settings.amountSpentPerCoin ?? 0) || 0;
   const coinsEarned =
     amountSpentPerCoin > 0 ? Math.floor(grandTotal / amountSpentPerCoin) : 0;
@@ -174,7 +175,7 @@ export function applyOrderCoinsAndUpfront(params: {
     highValueThreshold > 0 &&
     grandTotal >= highValueThreshold
   ) {
-    upfrontAmount = Math.round(
+    upfrontAmount = ceilMoneyWholeEgp(
       grandTotal * (Number(settings.highValueUpfrontRate ?? 0) / 100),
     );
   }

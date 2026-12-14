@@ -4,12 +4,14 @@ import { GeoPoint, haversineKm } from '../../../common/geo/geo.utils';
 import { extractGeoPointFromUnknown } from '../../../common/geo/polyline.utils';
 import { JwtAccessPayload } from '../../../common/interfaces/jwt-payload.interface';
 import {
-  centsToWholeEgp,
-  multiplyMoneyRatioToWholeEgp,
+  centsToDecimalEgp,
+  multiplyMoneyRatioToDecimalEgp,
+  roundMoneyDecimalEgp,
   toMoneyCents,
 } from '../../../common/orders/money.helper';
 import { OrderEarningsCalculator } from '../../../common/orders/order-earnings.calculator';
 import {
+  allocateMultiVendorDiscountAcrossGroups,
   allocateOrderCashCollection,
   computeIsMultiVendorOrder,
 } from '../../../common/orders/order-financials.helper';
@@ -237,6 +239,7 @@ export class OrderRoleProjector {
     let projectedDeliveryImageUrl: string | null =
       collectorGroup?.deliveryImageUrl ?? null;
     let activeDeliveryGroupId: string | null = collectorGroup?.id ?? null;
+    let scopedGroups: any[] = [];
     let scopedItems = order.items;
     let scopedFulfillments =
       computedBaselineFulfillments.length > 0
@@ -268,7 +271,7 @@ export class OrderRoleProjector {
           const nonCancelledClosed = myGroups.filter(
             (g: any) => g.status !== 'CANCELLED',
           );
-          const scopedGroups =
+          scopedGroups =
             openMyGroups.length > 0
               ? openMyGroups
               : nonCancelledClosed.length > 0
@@ -324,6 +327,16 @@ export class OrderRoleProjector {
             (ag: any) => Number(ag.goldSurchargeAmount ?? 0) > 0,
           );
           const fallbackCollectorId = collectorGroup?.id ?? activeDeliveryGroups[0]?.id;
+          const driverMvDiscountInfo = this.resolveMultiVendorDeliveryDiscount(
+            order,
+            activeDeliveryGroups,
+            settings,
+          );
+          const driverGroupMvDiscountMap = this.buildGroupMvDiscountMap(
+            order,
+            activeDeliveryGroups,
+            driverMvDiscountInfo.amount,
+          );
 
           customDriverEarnings = scopedGroups.reduce((sum: number, g: any) => {
             const gFee = g.deliveryFee != null ? Number(g.deliveryFee) : 0;
@@ -341,6 +354,7 @@ export class OrderRoleProjector {
             }
             const isGroupStacked = Boolean(g.isStacked);
             const gTier = g.primaryDriverTierSnapshot ?? myDriver?.tier;
+            const gMvDiscount = driverGroupMvDiscountMap.get(g.id) ?? 0;
             const gCtx = {
               isStacked: isGroupStacked,
               isMultiVendor,
@@ -351,6 +365,7 @@ export class OrderRoleProjector {
                   : Number(order.distanceKm ?? 0),
               isStandardOrder: order.type === 'STANDARD',
               goldSurcharge: gGoldSurcharge,
+              multiVendorDiscountAmount: gMvDiscount,
             };
             if (typeof this.earnings.calculateDriverEarningsBreakdown === 'function') {
               const bd = this.earnings.calculateDriverEarningsBreakdown(
@@ -635,6 +650,31 @@ export class OrderRoleProjector {
       activeFulfillmentsCount: activeFulfillments.length,
     });
     const orderGoldSurcharge = Number(order.goldSurchargeAmount ?? 0);
+    const driverMvDeliveryDiscount = this.resolveMultiVendorDeliveryDiscount(
+      order,
+      activeDeliveryGroups,
+      settings,
+    );
+    const driverFallbackMvDiscountMap = this.buildGroupMvDiscountMap(
+      order,
+      activeDeliveryGroups,
+      driverMvDeliveryDiscount.amount,
+    );
+    const scopedMvDiscountAmount =
+      scopedGroups.length > 0
+        ? scopedGroups.reduce(
+            (sum: number, g: any) =>
+              sum + (driverFallbackMvDiscountMap.get(g.id) ?? 0),
+            0,
+          )
+        : driverMvDeliveryDiscount.amount;
+    const scopedMvDiscountPercent =
+      scopedMvDiscountAmount > 0 || scopedGroups.length === 0
+        ? driverMvDeliveryDiscount.percent
+        : 0;
+    const scopedDeliveryFeeBeforeDiscount =
+      scopedMvDiscountAmount > 0 ? deliveryFee + scopedMvDiscountAmount : null;
+
     const fallbackDriverCtx = {
       isStacked: projectedIsStacked,
       isMultiVendor,
@@ -643,6 +683,7 @@ export class OrderRoleProjector {
       distanceKm: Number(order.distanceKm ?? 0),
       isStandardOrder: order.type === 'STANDARD',
       goldSurcharge: orderGoldSurcharge,
+      multiVendorDiscountAmount: scopedMvDiscountAmount,
     };
     let driverEarnings: number;
     if (customDriverEarnings != null) {
@@ -716,6 +757,11 @@ export class OrderRoleProjector {
       deliveryImageUrl: projectedDeliveryImageUrl,
       driverEarnings,
       deliveryFee,
+      multiVendorDeliveryDiscountPercent: scopedMvDiscountPercent,
+      multiVendorDeliveryDiscountAmount: scopedMvDiscountAmount,
+      ...(scopedDeliveryFeeBeforeDiscount != null
+        ? { deliveryFeeBeforeDiscount: scopedDeliveryFeeBeforeDiscount }
+        : {}),
       isPrimaryDriver,
       isAssistDriver,
       isPrimaryCollector,
@@ -748,6 +794,11 @@ export class OrderRoleProjector {
         goldBonusAmount: projectedGoldBonusAmount,
         bronzeDeductionAmount: projectedBronzeDeductionAmount,
         deliveryFee,
+        multiVendorDeliveryDiscountPercent: scopedMvDiscountPercent,
+        multiVendorDeliveryDiscountAmount: scopedMvDiscountAmount,
+        ...(scopedDeliveryFeeBeforeDiscount != null
+          ? { deliveryFeeBeforeDiscount: scopedDeliveryFeeBeforeDiscount }
+          : {}),
         storePayments:
           scopedFulfillments && scopedFulfillments.length > 0
             ? scopedFulfillments.map((f: any) => ({
@@ -1440,7 +1491,7 @@ export class OrderRoleProjector {
 
     const configuredBronzeSupervisorDeduction = Math.max(
       0,
-      centsToWholeEgp(
+      centsToDecimalEgp(
         toMoneyCents(
           (order.settledAt && order.settledBronzeSupervisorDeductionRate != null
             ? order.settledBronzeSupervisorDeductionRate
@@ -1474,6 +1525,17 @@ export class OrderRoleProjector {
       );
     };
 
+    const adminMvDeliveryDiscount = this.resolveMultiVendorDeliveryDiscount(
+      order,
+      activeDeliveryGroups,
+      settings,
+    );
+    const adminGroupMvDiscountMap = this.buildGroupMvDiscountMap(
+      order,
+      activeDeliveryGroups,
+      adminMvDeliveryDiscount.amount,
+    );
+
     const driverEarnings =
       activeDeliveryGroups.length > 0
         ? activeDeliveryGroups.reduce((sum: number, g: any) => {
@@ -1487,6 +1549,7 @@ export class OrderRoleProjector {
               g.primaryDriverTierSnapshot ??
               g.primaryDriver?.tier ??
               order.driver?.tier;
+            const gMvDiscount = adminGroupMvDiscountMap.get(g.id) ?? 0;
             const gCtx = {
               isStacked: Boolean(g.isStacked),
               isMultiVendor,
@@ -1497,6 +1560,7 @@ export class OrderRoleProjector {
                   : Number(order.distanceKm ?? 0),
               isStandardOrder: order.type === 'STANDARD',
               goldSurcharge: gGoldSurcharge,
+              multiVendorDiscountAmount: gMvDiscount,
             };
             let baseFeeForGroup = Math.max(
               0,
@@ -1527,12 +1591,15 @@ export class OrderRoleProjector {
 
             // Assist driver payout comes out of delivery fee when approved
             if (g.assistDriverId && g.assistCustomerApproved !== false) {
-              assistDriverEarnings += Math.max(
-                0,
-                multiplyMoneyRatioToWholeEgp(
-                  baseFeeForGroup,
-                  normalDriverShare,
-                ),
+              assistDriverEarnings = roundMoneyDecimalEgp(
+                assistDriverEarnings +
+                  Math.max(
+                    0,
+                    multiplyMoneyRatioToDecimalEgp(
+                      baseFeeForGroup,
+                      normalDriverShare,
+                    ),
+                  ),
               );
             }
 
@@ -1565,17 +1632,19 @@ export class OrderRoleProjector {
               });
               const rawSupAmt = Math.max(
                 0,
-                multiplyMoneyRatioToWholeEgp(baseFeeForGroup, supShare),
+                multiplyMoneyRatioToDecimalEgp(baseFeeForGroup, supShare),
               );
               const bronzeSupDed =
                 String(gTier ?? '').toUpperCase() === 'BRONZE'
                   ? Math.min(configuredBronzeSupervisorDeduction, rawSupAmt)
                   : 0;
-              projectedSupervisorCommission += Math.max(
-                0,
-                rawSupAmt - bronzeSupDed,
+              projectedSupervisorCommission = roundMoneyDecimalEgp(
+                projectedSupervisorCommission +
+                  Math.max(0, roundMoneyDecimalEgp(rawSupAmt - bronzeSupDed)),
               );
-              projectedBronzeSupervisorDeduction += bronzeSupDed;
+              projectedBronzeSupervisorDeduction = roundMoneyDecimalEgp(
+                projectedBronzeSupervisorDeduction + bronzeSupDed,
+              );
             }
 
             return sum + groupNetEarnings;
@@ -1639,7 +1708,7 @@ export class OrderRoleProjector {
               });
               const rawSupAmt = Math.max(
                 0,
-                multiplyMoneyRatioToWholeEgp(baseFeeForOrder, supShare),
+                multiplyMoneyRatioToDecimalEgp(baseFeeForOrder, supShare),
               );
               const bronzeSupDed =
                 String(singleTier ?? '').toUpperCase() === 'BRONZE'
@@ -1647,7 +1716,7 @@ export class OrderRoleProjector {
                   : 0;
               projectedSupervisorCommission = Math.max(
                 0,
-                rawSupAmt - bronzeSupDed,
+                roundMoneyDecimalEgp(rawSupAmt - bronzeSupDed),
               );
               projectedBronzeSupervisorDeduction = bronzeSupDed;
             }
@@ -1771,12 +1840,6 @@ export class OrderRoleProjector {
           )
         : null;
 
-    const adminMvDeliveryDiscount = this.resolveMultiVendorDeliveryDiscount(
-      order,
-      activeDeliveryGroups,
-      settings,
-    );
-
     return {
       ...order,
       items: normalizedOrderItems,
@@ -1855,6 +1918,52 @@ export class OrderRoleProjector {
         storePayments,
       },
     };
+  }
+
+  private buildGroupMvDiscountMap(
+    order: any,
+    activeDeliveryGroups: any[],
+    totalDiscountAmount: number,
+  ): Map<string, number> {
+    const rawFulfillments = Array.isArray(order?.vendorFulfillments)
+      ? order.vendorFulfillments
+      : [];
+    const activeFulfillmentIds = new Set<string>(
+      rawFulfillments
+        .filter((f: any) => f?.status !== 'REJECTED' && f?.status !== 'CANCELLED')
+        .map((f: any) => f?.id)
+        .filter(Boolean),
+    );
+
+    return allocateMultiVendorDiscountAcrossGroups({
+      groups: activeDeliveryGroups.map((g: any) => {
+        const groupFulfillmentIds = new Set<string>();
+        if (Array.isArray(g?.items)) {
+          for (const it of g.items) {
+            const fId = it?.fulfillmentId;
+            if (
+              fId &&
+              (activeFulfillmentIds.size === 0 || activeFulfillmentIds.has(fId))
+            ) {
+              groupFulfillmentIds.add(fId);
+            }
+          }
+        }
+        const activeCount =
+          groupFulfillmentIds.size > 0
+            ? groupFulfillmentIds.size
+            : activeDeliveryGroups.length === 1
+              ? activeFulfillmentIds.size
+              : 0;
+        return {
+          id: g.id,
+          deliveryFee: g.deliveryFee,
+          goldSurchargeAmount: g.goldSurchargeAmount,
+          activeFulfillmentCount: activeCount,
+        };
+      }),
+      totalDiscountAmount,
+    });
   }
 
   private resolveMultiVendorDeliveryDiscount(
@@ -1961,12 +2070,12 @@ export class OrderRoleProjector {
     const comm = isCancelledOrRejected
       ? 0
       : contracted
-        ? Math.round(sub * (commRate / 100))
+        ? multiplyMoneyRatioToDecimalEgp(sub, commRate / 100)
         : 0;
     const toPay = isCancelledOrRejected
       ? 0
       : contracted
-        ? Math.max(0, sub - comm)
+        ? Math.max(0, roundMoneyDecimalEgp(sub - comm))
         : sub;
     return {
       fulfillmentId: f.id,

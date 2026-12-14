@@ -519,7 +519,7 @@ model Vendor {
   commissionRate     Int                       @default(10)
   status             VendorStatus              @default(CLOSED)
   // Vendor-owned wallet. Every VendorMember reads this same balance and ledger.
-  walletBalance      Int                       @default(0)
+  walletBalance      Float                     @default(0)
   isContracted       Boolean                   @default(false)
   verticalId         String
   deletedAt          DateTime?                 @db.Timestamptz(3)
@@ -607,8 +607,8 @@ model VendorWalletTransaction {
   orderId        String?
   fulfillmentId  String?
   type           VendorTransactionType
-  amount         Int
-  balanceAfter   Int
+  amount         Float
+  balanceAfter   Float
   description    String?
   referenceId    String?
   idempotencyKey String?
@@ -634,9 +634,9 @@ model VendorStatistic {
   startDate       DateTime        @db.Date
   endDate         DateTime        @db.Date
   totalOrders     Int             @default(0)
-  totalRevenue    Int             @default(0)
-  totalCommission Int             @default(0)
-  totalTax        Int             @default(0)
+  totalRevenue    Float           @default(0)
+  totalCommission Float           @default(0)
+  totalTax        Float           @default(0)
   completedOrders Int             @default(0)
   cancelledOrders Int             @default(0)
   avgPrepTimeMins Float?
@@ -655,8 +655,8 @@ model AppStatistic {
   startDate         DateTime        @db.Date
   endDate           DateTime        @db.Date
   totalOrders       Int             @default(0)
-  totalAdminRevenue Int             @default(0)
-  totalDeliveryFees Int             @default(0)
+  totalAdminRevenue Float           @default(0)
+  totalDeliveryFees Float           @default(0)
   activeCustomers   Int             @default(0)
   activeDrivers     Int             @default(0)
   createdAt         DateTime        @default(now()) @db.Timestamptz(3)
@@ -1240,7 +1240,7 @@ model Driver {
   ratingCount         Int                       @default(0)
   totalOrders         Int                       @default(0)
   ordersSinceSettlement Int                    @default(0)
-  walletBalance       Int                       @default(0)
+  walletBalance       Float                     @default(0)
   hasUnpaidCommission Boolean                   @default(false)
   version             Int                       @default(100)
   deletedAt           DateTime?                 @db.Timestamptz(3)
@@ -1289,7 +1289,7 @@ model DriverShift {
   endingLocation     Unsupported("geometry")?
   status             DriverShiftStatus         @default(SCHEDULED)
   breakMinutes       Int?
-  totalEarnings      Int?
+  totalEarnings      Float?
   totalDeliveries    Int?
   expiredDispatches  Int                       @default(0)
   rejectedDispatches Int                       @default(0)
@@ -1375,7 +1375,7 @@ model DriverManager {
   id                 String                      @id @default(uuid())
   userId             String                      @unique
   zoneId             String?
-  walletBalance      Int                         @default(0)
+  walletBalance      Float                       @default(0)
   manageAllDrivers   Boolean                     @default(false)
   createdAt          DateTime                    @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime                    @updatedAt @db.Timestamptz(3)
@@ -1408,8 +1408,8 @@ model DriverManagerWalletTransaction {
   orderId         String?
   deliveryGroupId String?
   type            DriverManagerTransactionType
-  amount          Int
-  balanceAfter    Int
+  amount          Float
+  balanceAfter    Float
   description     String?
   referenceId     String?
   receiptUrl      String?
@@ -1436,8 +1436,8 @@ model DriverWalletTransaction {
   deliveryGroupId    String?
   driverShiftId      String?
   type               WalletTransactionType
-  amount             Int
-  balanceAfter       Int
+  amount             Float
+  balanceAfter       Float
   description        String?
   note               String?
   isManualAdjustment Boolean               @default(false)
@@ -1467,7 +1467,7 @@ model DriverStatistic {
   startDate               DateTime        @db.Date
   endDate                 DateTime        @db.Date
   totalOrders             Int             @default(0)
-  totalEarnings           Int             @default(0)
+  totalEarnings           Float           @default(0)
   completedOrders         Int             @default(0)
   cancelledOrders         Int             @default(0)
   onlineHours             Float?
@@ -2087,7 +2087,7 @@ model WalletTopUpRequest {
   id               String      @id @default(uuid())
   driverId         String
   platformWalletId String
-  amount           Int
+  amount           Float
   receiptUrl       String
   status           TopUpStatus @default(PENDING)
   notes            String?

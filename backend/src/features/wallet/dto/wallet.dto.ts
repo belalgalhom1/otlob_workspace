@@ -4,6 +4,7 @@ import {
   IsBoolean,
   IsOptional,
   IsInt,
+  IsNumber,
   Min,
   Max,
   IsUrl,
@@ -34,9 +35,9 @@ export class CreateWalletTopUpDto {
   @IsString()
   platformWalletId!: string;
 
-  @ApiProperty({ example: 5000 })
-  @IsInt()
-  @Min(1)
+  @ApiProperty({ example: 500.5 })
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
   @Type(() => Number)
   amount!: number;
 
@@ -61,8 +62,8 @@ export class ReviewWalletTopUpDto {
 }
 
 export class ProcessManualTransactionDto {
-  @ApiProperty({ example: 5000, description: 'Positive or negative amount' })
-  @IsInt()
+  @ApiProperty({ example: 31.5, description: 'Positive or negative amount (supports piasters/decimals up to 2 places)' })
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Type(() => Number)
   amount!: number;
 

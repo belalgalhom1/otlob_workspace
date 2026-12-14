@@ -500,6 +500,7 @@ export class DispatchService implements DispatchPort {
           pickupAddress: true,
           deliveryAddress: true,
           deliveryFee: true,
+          multiVendorDeliveryDiscountAmount: true,
           customer: {
             select: { userId: true, user: { select: { name: true, avatar: true } } },
           },
@@ -605,6 +606,7 @@ export class DispatchService implements DispatchPort {
       type: string;
       pickupAddress: string | null;
       deliveryAddress?: string | null;
+      multiVendorDeliveryDiscountAmount?: number | null;
       customer: {
         user: { name: string; avatar?: string | null } | null;
       } | null;
@@ -685,6 +687,15 @@ export class DispatchService implements DispatchPort {
           0,
           Math.round(Number(group.goldSurchargeAmount ?? 0)),
         );
+        const groupMvDiscount =
+          isCandidateMultiVendor && group.items.length >= 2
+            ? Math.max(
+                0,
+                Math.round(
+                  Number(order.multiVendorDeliveryDiscountAmount ?? 0),
+                ),
+              )
+            : 0;
 
         const estimatedEarnings =
           await this.earnings.calculateEstimatedEarningsFromDistance({
@@ -711,6 +722,7 @@ export class DispatchService implements DispatchPort {
                   distanceKm: orderDistanceKm,
                   isStandardOrder: order.type === 'STANDARD',
                   goldSurcharge: groupGoldSurcharge,
+                  multiVendorDiscountAmount: groupMvDiscount,
                 },
               )
             : estimatedEarnings;

@@ -11,14 +11,14 @@ part 'process_driver_manager_payout_dto.g.dart';
 /// ProcessDriverManagerPayoutDto
 ///
 /// Properties:
-/// * [amount] - Amount in EGP to deduct and transfer to the driver manager. Omit when settleFullBalance is true to zero out the full positive balance.
+/// * [amount] - Amount in EGP (supports up to 2 decimal places) to deduct and transfer to the driver manager. Omit when settleFullBalance is true to zero out the full positive balance.
 /// * [settleFullBalance] - When true, transfers the full current positive walletBalance and resets it to 0.
 /// * [receiptUrl] - Uploaded transfer screenshot URL
 /// * [description] - Optional payout description or transfer reference note
 /// * [idempotencyKey] - Optional idempotency key to prevent duplicate payouts
 @BuiltValue()
 abstract class ProcessDriverManagerPayoutDto implements Built<ProcessDriverManagerPayoutDto, ProcessDriverManagerPayoutDtoBuilder> {
-  /// Amount in EGP to deduct and transfer to the driver manager. Omit when settleFullBalance is true to zero out the full positive balance.
+  /// Amount in EGP (supports up to 2 decimal places) to deduct and transfer to the driver manager. Omit when settleFullBalance is true to zero out the full positive balance.
   @BuiltValueField(wireName: r'amount')
   num? get amount;
 

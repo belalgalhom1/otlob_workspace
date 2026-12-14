@@ -847,6 +847,28 @@ class OrderDetailsBottomSheet extends ConsumerWidget {
                 final double deliveryFee = financials?['deliveryFee'] != null
                     ? (double.tryParse(financials!['deliveryFee'].toString()) ?? 0.0)
                     : (double.tryParse(order['deliveryFee']?.toString() ?? '0') ?? 0.0);
+                final double mvDiscountPercent = double.tryParse(
+                      (order['multiVendorDeliveryDiscountPercent'] ??
+                              financials?['multiVendorDeliveryDiscountPercent'] ??
+                              '0')
+                          .toString(),
+                    ) ??
+                    0.0;
+                final double mvDiscountAmount = double.tryParse(
+                      (order['multiVendorDeliveryDiscountAmount'] ??
+                              financials?['multiVendorDeliveryDiscountAmount'] ??
+                              '0')
+                          .toString(),
+                    ) ??
+                    0.0;
+                final double deliveryFeeBeforeDiscount =
+                    mvDiscountPercent > 0 && mvDiscountAmount > 0
+                        ? deliveryFee + mvDiscountAmount
+                        : deliveryFee;
+                final String mvPctText = mvDiscountPercent ==
+                        mvDiscountPercent.roundToDouble()
+                    ? mvDiscountPercent.round().toString()
+                    : mvDiscountPercent.toStringAsFixed(1);
 
                 final double driverEarnings = financials?['driverEarnings'] != null
                     ? (double.tryParse(financials!['driverEarnings'].toString()) ?? 0.0)
@@ -1152,6 +1174,73 @@ class OrderDetailsBottomSheet extends ConsumerWidget {
                             ],
                           ),
                           if (deliveryFee > 0 && (deliveryFee - driverEarnings).abs() > 0.01) ...[
+                            if (mvDiscountPercent > 0 && mvDiscountAmount > 0) ...[
+                              const SizedBox(height: 6),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      isAr
+                                          ? 'رسوم التوصيل (قبل الخصم)'
+                                          : 'Delivery Fee (Before Discount)',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      '${deliveryFeeBeforeDiscount.toStringAsFixed(2)} $currency',
+                                      textAlign: TextAlign.end,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                                        fontFeatures: const [FontFeature.tabularFigures()],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            if (mvDiscountPercent > 0) ...[
+                              const SizedBox(height: 5),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      isAr
+                                          ? 'خصم توصيل المتاجر المتعددة ($mvPctText٪)'
+                                          : 'Multi-Vendor Delivery Discount ($mvPctText%)',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.success,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      mvDiscountAmount > 0
+                                          ? '-${mvDiscountAmount.toStringAsFixed(2)} $currency'
+                                          : (isAr ? 'مُطبّق' : 'Applied'),
+                                      textAlign: TextAlign.end,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.success,
+                                        fontFeatures: [FontFeature.tabularFigures()],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                             const SizedBox(height: 6),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,

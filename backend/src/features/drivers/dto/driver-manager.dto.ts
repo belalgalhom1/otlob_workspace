@@ -4,11 +4,12 @@ import {
   IsArray,
   IsOptional,
   IsBoolean,
-  IsInt,
+  IsNumber,
   IsPositive,
   IsString,
   MaxLength,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class AssignDriversToManagerDto {
   @ApiProperty({
@@ -52,12 +53,13 @@ export class UnassignDriversFromManagerDto {
 
 export class ProcessDriverManagerPayoutDto {
   @ApiPropertyOptional({
-    example: 500,
+    example: 500.5,
     description:
-      'Amount in EGP to deduct and transfer to the driver manager. Omit when settleFullBalance is true to zero out the full positive balance.',
+      'Amount in EGP (supports up to 2 decimal places) to deduct and transfer to the driver manager. Omit when settleFullBalance is true to zero out the full positive balance.',
   })
-  @IsInt()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @IsPositive()
+  @Type(() => Number)
   @IsOptional()
   amount?: number;
 

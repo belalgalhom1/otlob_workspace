@@ -35,6 +35,75 @@ export function computeIsMultiVendorOrder(params: {
   );
 }
 
+export interface MultiVendorDiscountGroupInput {
+  id: string;
+  deliveryFee?: number | null;
+  goldSurchargeAmount?: number | null;
+  /** Number of distinct active vendor fulfillments bundled in this delivery group. */
+  activeFulfillmentCount?: number | null;
+}
+
+/**
+ * Allocates an order-level `multiVendorDeliveryDiscountAmount` across active
+ * delivery groups so each group knows the exact customer discount granted on
+ * its trip (used to reconstruct the pre-discount gross delivery fee for
+ * platform/manager commissions and driver remainder earnings).
+ *
+ * Rules:
+ * - Only groups combining 2+ vendor stops received the multi-vendor bundle
+ *   discount.
+ * - If no group carries explicit fulfillment counts (e.g. single-group legacy
+ *   row) and there is exactly 1 group, that group receives 100% of the discount.
+ * - Multiple bundled groups split the total proportionally by their base
+ *   delivery fee using Hamilton's largest-remainder method so allocations sum
+ *   strictly to `totalDiscountAmount`.
+ */
+export function allocateMultiVendorDiscountAcrossGroups(params: {
+  groups: MultiVendorDiscountGroupInput[];
+  totalDiscountAmount: number;
+}): Map<string, number> {
+  const result = new Map<string, number>();
+  for (const g of params.groups) {
+    result.set(g.id, 0);
+  }
+
+  const safeTotal = Math.max(0, Math.round(Number(params.totalDiscountAmount) || 0));
+  if (safeTotal <= 0 || params.groups.length === 0) {
+    return result;
+  }
+
+  const bundledGroups = params.groups.filter(
+    (g) => Number(g.activeFulfillmentCount ?? 0) >= 2,
+  );
+
+  const eligibleGroups =
+    bundledGroups.length > 0
+      ? bundledGroups
+      : params.groups.length === 1
+        ? params.groups
+        : [];
+
+  if (eligibleGroups.length === 0) {
+    return result;
+  }
+
+  if (eligibleGroups.length === 1) {
+    result.set(eligibleGroups[0].id, safeTotal);
+    return result;
+  }
+
+  const weights = eligibleGroups.map((g) => {
+    const fee = Math.max(0, Number(g.deliveryFee ?? 0));
+    const gold = Math.min(fee, Math.max(0, Number(g.goldSurchargeAmount ?? 0)));
+    return Math.max(0, fee - gold);
+  });
+  const shares = allocateIntegerProportional(safeTotal, weights);
+  for (let i = 0; i < eligibleGroups.length; i++) {
+    result.set(eligibleGroups[i].id, shares[i]);
+  }
+  return result;
+}
+
 /**
  * Distributes an integer non-negative total across non-negative weights using
  * Hamilton's largest-remainder method so the output sums strictly to `total`.

@@ -11,7 +11,7 @@ part 'process_manual_transaction_dto.g.dart';
 /// ProcessManualTransactionDto
 ///
 /// Properties:
-/// * [amount] - Positive or negative amount
+/// * [amount] - Positive or negative amount (supports piasters/decimals up to 2 places)
 /// * [type] - Type of transaction
 /// * [description] 
 /// * [note] - Driver-facing note for manual wallet adjustments
@@ -19,7 +19,7 @@ part 'process_manual_transaction_dto.g.dart';
 /// * [idempotencyKey] 
 @BuiltValue()
 abstract class ProcessManualTransactionDto implements Built<ProcessManualTransactionDto, ProcessManualTransactionDtoBuilder> {
-  /// Positive or negative amount
+  /// Positive or negative amount (supports piasters/decimals up to 2 places)
   @BuiltValueField(wireName: r'amount')
   num get amount;
 
