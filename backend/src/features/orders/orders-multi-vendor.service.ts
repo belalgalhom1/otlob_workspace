@@ -29,6 +29,7 @@ import {
   resolveGoldSurchargeAmount,
 } from './helpers/order-pricing.helper';
 import { BranchAllocatorHelper } from './helpers/branch-allocator.helper';
+import { RoutingService } from '../location/routing.service';
 import {
   OrderGroupingService,
   VendorStop,
@@ -81,6 +82,7 @@ export class OrdersMultiVendorService {
     private readonly outbox: OutboxService,
     @Optional() private readonly stockService?: StockService,
     @Optional() private readonly branchAllocatorHelper?: BranchAllocatorHelper,
+    @Optional() private readonly routingService?: RoutingService,
   ) {}
 
   private get stock(): StockService {
@@ -769,6 +771,42 @@ export class OrdersMultiVendorService {
       throw new BadRequestException(OrderErrors.NO_DELIVERY_GROUPS);
     }
 
+    // Enrich each group's stop distances with OSRM road driving distances when available
+    // so multi-vendor fees and stored group distances match store cards and Google Maps.
+    const groupStopDists: number[][] = [];
+    for (const g of grouping.groups) {
+      let stopDists: number[];
+      if (g.stops.length > 0 && this.routingService) {
+        try {
+          const roadResults =
+            await this.routingService.computeRoadDistancesToDestination(
+              g.stops.map((stop) => ({ lng: stop.lng, lat: stop.lat })),
+              { lng: deliveryLng, lat: deliveryLat },
+            );
+          stopDists = roadResults.map((r, idx) =>
+            Number.isFinite(r.distanceKm) && r.distanceKm >= 0
+              ? r.distanceKm
+              : haversineKm(g.stops[idx], { lng: deliveryLng, lat: deliveryLat }),
+          );
+        } catch {
+          stopDists = g.stops.map((stop) =>
+            haversineKm(stop, { lng: deliveryLng, lat: deliveryLat }),
+          );
+        }
+      } else if (g.stops.length > 0) {
+        stopDists = g.stops.map((stop) =>
+          haversineKm(stop, { lng: deliveryLng, lat: deliveryLat }),
+        );
+      } else {
+        stopDists = [g.farthestToCustomerKm];
+      }
+
+      if (stopDists.length > 0) {
+        g.farthestToCustomerKm = Math.max(...stopDists);
+      }
+      groupStopDists.push(stopDists);
+    }
+
     const maxRadius = Number(settings.maxDeliveryRadiusKm ?? 1500);
     if (
       maxRadius > 0 &&
@@ -785,7 +823,7 @@ export class OrdersMultiVendorService {
       throw new BadRequestException(OrderErrors.MIN_ORDER_AMOUNT_NOT_MET);
     }
 
-    // Option 1: Calculate delivery fee based on each stop's distance to the customer.
+    // Option 1: Calculate delivery fee based on each stop's road distance to the customer.
     // When 2+ vendor stops share the same delivery trip (1 driver), their individual
     // distance fees are summed and discounted by multiVendorDeliveryDiscountPercent.
     // For single-stop trips (isolated or split deliveries), no bundle discount applies.
@@ -797,13 +835,8 @@ export class OrdersMultiVendorService {
       Math.min(100, Number(settings.multiVendorDeliveryDiscountPercent ?? 20)),
     );
 
-    for (const g of grouping.groups) {
-      const stopDists =
-        g.stops.length > 0
-          ? g.stops.map((stop) =>
-              haversineKm(stop, { lng: deliveryLng, lat: deliveryLat }),
-            )
-          : [g.farthestToCustomerKm];
+    for (let gi = 0; gi < grouping.groups.length; gi++) {
+      const stopDists = groupStopDists[gi];
 
       if (
         typeof this.platformSettings.calculateGroupDeliveryFeeBreakdown ===

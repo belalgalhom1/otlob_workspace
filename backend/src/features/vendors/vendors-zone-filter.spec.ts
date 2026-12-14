@@ -4,6 +4,7 @@ describe('VendorsService strict customer-zone filtering', () => {
   const buildService = (overrides?: {
     prisma?: any;
     locationRepository?: any;
+    routingService?: any;
   }) => {
     const prisma: any = overrides?.prisma ?? {
       $queryRaw: jest.fn(),
@@ -44,6 +45,7 @@ describe('VendorsService strict customer-zone filtering', () => {
       undefined,
       locationRepository,
       undefined,
+      overrides?.routingService,
     );
 
     return { service, prisma, locationRepository };
@@ -142,6 +144,102 @@ describe('VendorsService strict customer-zone filtering', () => {
       expect(res.vendors[0].inCustomerZone).toBe(true);
       expect(res.vendors[0].branches).toHaveLength(1);
       expect(res.vendors[0].branches[0].zoneId).toBe('zone-a');
+    });
+
+    it('replaces straight-line distances with OSRM road distances, re-sorts closest-first, and derives ETA from road duration', async () => {
+      const routingService = {
+        computeRoadDistancesToDestination: jest.fn().mockResolvedValue([
+          { distanceKm: 12.53, durationSeconds: 852, isRoadRoute: true, source: 'osrm' },
+          { distanceKm: 12.02, durationSeconds: 804, isRoadRoute: true, source: 'osrm' },
+        ]),
+      };
+      const { service, prisma, locationRepository } = buildService({
+        routingService,
+      });
+      locationRepository.findContainingActiveZone.mockResolvedValue({
+        id: 'zone-mansoura',
+      });
+
+      prisma.$queryRaw.mockResolvedValue([
+        {
+          vendorId: 'v-noor',
+          branchId: 'b-noor',
+          branchName: 'Noor',
+          branchNameAr: 'مكتبة نور',
+          branchAddress: 'Mit Badr',
+          branchIsOpen: true,
+          branchIsContracted: true,
+          branchCommissionRate: 10,
+          branchWorkingHours: null,
+          branchIsScheduleActive: false,
+          branchIs24Hours: true,
+          branchZoneId: 'zone-mansoura',
+          inZone: true,
+          branchLng: 31.33853,
+          branchLat: 31.03364,
+          exactDistanceKm: 7.97,
+          distanceKm: 7.97,
+        },
+        {
+          vendorId: 'v-najjar',
+          branchId: 'b-najjar',
+          branchName: 'Najjar',
+          branchNameAr: 'سوبر ماركت النجار',
+          branchAddress: 'Mit Badr',
+          branchIsOpen: true,
+          branchIsContracted: true,
+          branchCommissionRate: 10,
+          branchWorkingHours: null,
+          branchIsScheduleActive: false,
+          branchIs24Hours: true,
+          branchZoneId: 'zone-mansoura',
+          inZone: true,
+          branchLng: 31.34091,
+          branchLat: 31.03767,
+          exactDistanceKm: 8.0,
+          distanceKm: 8.0,
+        },
+      ]);
+
+      prisma.vendor.findMany.mockResolvedValue([
+        {
+          id: 'v-noor',
+          storeName: 'Noor',
+          storeNameAr: 'مكتبة نور',
+          slug: 'noor',
+          status: 'OPEN',
+          rating: 4.5,
+          ratingCount: 5,
+          vertical: { id: 'vert-1', name: 'Books', nameAr: 'أدوات مكتبية', slug: 'books' },
+          branches: [{ id: 'b-noor', name: 'Noor', isOpen: true, zoneId: 'zone-mansoura' }],
+        },
+        {
+          id: 'v-najjar',
+          storeName: 'Najjar',
+          storeNameAr: 'سوبر ماركت النجار',
+          slug: 'najjar',
+          status: 'OPEN',
+          rating: 4.6,
+          ratingCount: 8,
+          vertical: { id: 'vert-2', name: 'Market', nameAr: 'سوبرماركت', slug: 'market' },
+          branches: [{ id: 'b-najjar', name: 'Najjar', isOpen: true, zoneId: 'zone-mansoura' }],
+        },
+      ]);
+
+      const res = await service.findAll({
+        lat: 30.9995,
+        lng: 31.412,
+        page: 1,
+        limit: 20,
+      } as any);
+
+      expect(routingService.computeRoadDistancesToDestination).toHaveBeenCalledTimes(1);
+      // Najjar (12.02 km road) now sorts ahead of Noor (12.53 km road) even though Noor was closer straight-line
+      expect(res.vendors.map((v: any) => v.id)).toEqual(['v-najjar', 'v-noor']);
+      expect(res.vendors[0].distanceKm).toBe(12.02);
+      expect(res.vendors[0].deliveryTimeEn).toBe('28-38 mins');
+      expect(res.vendors[1].distanceKm).toBe(12.53);
+      expect(res.vendors[1].deliveryTimeEn).toBe('29-39 mins');
     });
 
     it('returns empty list when target zone has no vendor branches', async () => {

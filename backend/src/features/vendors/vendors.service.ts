@@ -11,6 +11,7 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { PrismaService } from 'src/infrastructure/prisma/prisma.service';
 import { LocationRepository } from 'src/features/location/location.repository';
+import { RoutingService } from 'src/features/location/routing.service';
 import { StorageService } from 'src/infrastructure/storage/storage.service';
 import { PlatformSettingsService } from 'src/features/platform-settings/platform-settings.service';
 import { DeliveryFeeCalculator } from 'src/features/platform-settings/delivery-fee.calculator';
@@ -56,6 +57,7 @@ export class VendorsService {
     @Optional() private readonly vendorCache?: VendorCacheService,
     @Optional() private readonly locationRepository?: LocationRepository,
     @Optional() private readonly deliveryFeeCalculator?: DeliveryFeeCalculator,
+    @Optional() private readonly routingService?: RoutingService,
   ) {}
 
   // ─── Admin: create ────────────────────────────────────────────────────────
@@ -216,8 +218,11 @@ export class VendorsService {
         branchIs24Hours: boolean;
         branchZoneId: string;
         inZone: boolean;
+        branchLng?: number | null;
+        branchLat?: number | null;
         exactDistanceKm?: number;
         distanceKm: number;
+        roadDurationSeconds?: number | null;
       };
 
       let nearestBranches: NearestBranchRow[] = [];
@@ -238,6 +243,8 @@ export class VendorsService {
               vb."is24Hours" AS "branchIs24Hours",
               vb."zoneId" AS "branchZoneId",
               true AS "inZone",
+              ST_X(vb.location::geometry)::float AS "branchLng",
+              ST_Y(vb.location::geometry)::float AS "branchLat",
               ${hasCoords ? Prisma.sql`(ST_Distance(vb.location::geography, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography) / 1000.0)::float` : Prisma.sql`0.0::float`} AS "exactDistanceKm",
               ${hasCoords ? Prisma.sql`ROUND((ST_Distance(vb.location::geography, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography) / 1000.0)::numeric, 2)::float` : Prisma.sql`0.0::float`} AS "distanceKm",
               ROW_NUMBER() OVER (
@@ -265,6 +272,8 @@ export class VendorsService {
             "branchIs24Hours",
             "branchZoneId",
             "inZone",
+            "branchLng",
+            "branchLat",
             "exactDistanceKm",
             "distanceKm"
           FROM ranked_branches
@@ -292,6 +301,55 @@ export class VendorsService {
           limit,
           totalPages: 0,
         };
+      }
+
+      // Enrich with OSRM road driving distances (branch -> customer) when available.
+      if (hasCoords && this.routingService) {
+        const routableIndices: number[] = [];
+        const branchPoints: Array<{ lat: number; lng: number }> = [];
+        for (let i = 0; i < nearestBranches.length; i++) {
+          const b = nearestBranches[i];
+          if (
+            typeof b.branchLat === 'number' &&
+            typeof b.branchLng === 'number' &&
+            Number.isFinite(b.branchLat) &&
+            Number.isFinite(b.branchLng)
+          ) {
+            routableIndices.push(i);
+            branchPoints.push({ lat: b.branchLat, lng: b.branchLng });
+          }
+        }
+        if (branchPoints.length > 0) {
+          try {
+            const roadResults =
+              await this.routingService.computeRoadDistancesToDestination(
+                branchPoints,
+                { lat: dto.lat!, lng: dto.lng! },
+              );
+            for (let k = 0; k < routableIndices.length; k++) {
+              const road = roadResults[k];
+              if (road?.isRoadRoute) {
+                const branch = nearestBranches[routableIndices[k]];
+                branch.exactDistanceKm = road.distanceKm;
+                branch.distanceKm = Math.round(road.distanceKm * 100) / 100;
+                branch.roadDurationSeconds = road.durationSeconds;
+              }
+            }
+            nearestBranches.sort((a, b) => {
+              if (a.branchIsOpen !== b.branchIsOpen) {
+                return a.branchIsOpen ? -1 : 1;
+              }
+              return (
+                (a.exactDistanceKm ?? a.distanceKm) -
+                (b.exactDistanceKm ?? b.distanceKm)
+              );
+            });
+          } catch (err) {
+            this.logger.warn(
+              `Road distance enrichment fallback in findAll: ${(err as Error).message}`,
+            );
+          }
+        }
       }
 
       const inZoneVendorIds = nearestBranches.map((b) => b.vendorId);
@@ -323,6 +381,7 @@ export class VendorsService {
             _proximity: {
               distanceKm: branch.distanceKm,
               exactDistanceKm: branch.exactDistanceKm ?? branch.distanceKm,
+              roadDurationSeconds: branch.roadDurationSeconds ?? null,
               inCustomerZone: true,
               closestBranch: {
                 id: branch.branchId,
@@ -699,26 +758,81 @@ export class VendorsService {
           ? Prisma.sql`AND vb."zoneId" = ${targetZoneId}`
           : Prisma.empty;
         const branchDistances = await this.prisma.$queryRaw<
-          { vendorId: string; distanceKm: number; exactDistanceKm?: number }[]
+          {
+            vendorId: string;
+            distanceKm: number;
+            exactDistanceKm?: number;
+            branchLng?: number | null;
+            branchLat?: number | null;
+          }[]
         >`
-          SELECT
+          SELECT DISTINCT ON (vb."vendorId")
             vb."vendorId",
-            (MIN(ST_Distance(vb.location::geography, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography)) / 1000.0)::float AS "exactDistanceKm",
-            ROUND((MIN(ST_Distance(vb.location::geography, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography)) / 1000.0)::numeric, 2)::float AS "distanceKm"
+            ST_X(vb.location::geometry)::float AS "branchLng",
+            ST_Y(vb.location::geometry)::float AS "branchLat",
+            (ST_Distance(vb.location::geography, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography) / 1000.0)::float AS "exactDistanceKm",
+            ROUND((ST_Distance(vb.location::geography, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography) / 1000.0)::numeric, 2)::float AS "distanceKm"
           FROM vendor_branches vb
           WHERE vb."vendorId" IN (${Prisma.join(vendorIds)})
             ${zoneCondition}
-          GROUP BY vb."vendorId"
+          ORDER BY
+            vb."vendorId",
+            ST_Distance(vb.location::geography, ST_SetSRID(ST_MakePoint(${dto.lng}, ${dto.lat}), 4326)::geography) ASC
         `;
-        const distanceMap = new Map(
+        const distanceMap = new Map<
+          string,
+          {
+            distanceKm: number;
+            exactDistanceKm: number;
+            roadDurationSeconds: number | null;
+          }
+        >(
           branchDistances.map((b) => [
             b.vendorId,
             {
               distanceKm: b.distanceKm,
               exactDistanceKm: b.exactDistanceKm ?? b.distanceKm,
+              roadDurationSeconds: null,
             },
           ]),
         );
+
+        if (this.routingService && branchDistances.length > 0) {
+          const routableRows = branchDistances.filter(
+            (b) =>
+              typeof b.branchLat === 'number' &&
+              typeof b.branchLng === 'number' &&
+              Number.isFinite(b.branchLat) &&
+              Number.isFinite(b.branchLng),
+          );
+          if (routableRows.length > 0) {
+            try {
+              const roadResults =
+                await this.routingService.computeRoadDistancesToDestination(
+                  routableRows.map((b) => ({
+                    lat: b.branchLat!,
+                    lng: b.branchLng!,
+                  })),
+                  { lat: dto.lat!, lng: dto.lng! },
+                );
+              for (let k = 0; k < routableRows.length; k++) {
+                const road = roadResults[k];
+                if (road?.isRoadRoute) {
+                  distanceMap.set(routableRows[k].vendorId, {
+                    distanceKm: Math.round(road.distanceKm * 100) / 100,
+                    exactDistanceKm: road.distanceKm,
+                    roadDurationSeconds: road.durationSeconds,
+                  });
+                }
+              }
+            } catch (err) {
+              this.logger.warn(
+                `Road distance enrichment fallback in searchDiscovery: ${(err as Error).message}`,
+              );
+            }
+          }
+        }
+
         const sortedResults = Array.from(vendorMap.values())
           .map((v) => {
             const distEntry = distanceMap.get(v.id);
@@ -729,7 +843,14 @@ export class VendorsService {
               if (targetZoneId) {
                 v.inCustomerZone = true;
               }
-              const baseMin = Math.max(15, Math.round(15 + exactD * 2.5));
+              const baseMin =
+                distEntry.roadDurationSeconds != null &&
+                distEntry.roadDurationSeconds > 0
+                  ? Math.max(
+                      15,
+                      Math.round(15 + distEntry.roadDurationSeconds / 60),
+                    )
+                  : Math.max(15, Math.round(15 + exactD * 2.5));
               const baseMax = baseMin + 10;
               v.deliveryTime = `${baseMin}-${baseMax} دقيقة`;
               v.deliveryTimeEn = `${baseMin}-${baseMax} mins`;
@@ -1271,6 +1392,8 @@ export class VendorsService {
       proximity?.distanceKm ?? (vendor as any).distanceKm ?? null;
     const exactDistanceKm: number | null =
       proximity?.exactDistanceKm ?? distanceKm;
+    const roadDurationSeconds: number | null =
+      proximity?.roadDurationSeconds ?? null;
     const inCustomerZone: boolean = proximity?.inCustomerZone ?? false;
     const rawClosestBranch = proximity?.closestBranch ?? null;
     const closestBranch = rawClosestBranch
@@ -1297,7 +1420,12 @@ export class VendorsService {
 
     let deliveryTime = '20-30 دقيقة';
     let deliveryTimeEn = '20-30 mins';
-    if (exactDistanceKm !== null && exactDistanceKm > 0) {
+    if (roadDurationSeconds !== null && roadDurationSeconds > 0) {
+      const baseMin = Math.max(15, Math.round(15 + roadDurationSeconds / 60));
+      const baseMax = baseMin + 10;
+      deliveryTime = `${baseMin}-${baseMax} دقيقة`;
+      deliveryTimeEn = `${baseMin}-${baseMax} mins`;
+    } else if (exactDistanceKm !== null && exactDistanceKm > 0) {
       const baseMin = Math.max(15, Math.round(15 + exactDistanceKm * 2.5));
       const baseMax = baseMin + 10;
       deliveryTime = `${baseMin}-${baseMax} دقيقة`;

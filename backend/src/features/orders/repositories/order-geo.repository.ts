@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { haversineKm } from '../../../common/geo/geo.utils';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
+import { RoutingService } from '../../location/routing.service';
 
 export interface NearestBranchLocationResult {
   id: string;
@@ -25,7 +26,10 @@ export interface BranchWithProductCoverage extends NearestBranchLocationResult {
  */
 @Injectable()
 export class OrderGeoRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly routingService?: RoutingService,
+  ) {}
 
   private buildZoneFilter(zoneId?: string): Prisma.Sql {
     return zoneId
@@ -227,6 +231,19 @@ export class OrderGeoRepository {
       !Number.isFinite(toLat)
     ) {
       return 3;
+    }
+    if (this.routingService) {
+      try {
+        const road = await this.routingService.computeRoadDistanceKm(
+          { lng: fromLng, lat: fromLat },
+          { lng: toLng, lat: toLat },
+        );
+        if (Number.isFinite(road.distanceKm) && road.distanceKm >= 0) {
+          return road.distanceKm;
+        }
+      } catch {
+        // Graceful fallback to straight-line below.
+      }
     }
     return haversineKm(
       { lng: fromLng, lat: fromLat },
