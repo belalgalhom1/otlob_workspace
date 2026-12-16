@@ -1914,26 +1914,25 @@ describe('Multi-Vendor Order End-to-End Workflow (1, 2, and 3+ Vendors)', () => 
           .mockImplementation(async (strings: TemplateStringsArray, ...vals: any[]) => {
             const sql = strings.join(' ');
             if (sql.includes('INSERT INTO orders')) {
+              // Regression guard: orders table has no vendorId/vendorBranchId columns
+              // (vendor linkage lives on order_vendor_fulfillments).
+              expect(sql).not.toContain('"vendorId"');
+              expect(sql).not.toContain('"vendorBranchId"');
               const id = vals[0];
               const orderNumber = vals[1];
-              const vendorId = vals[4];
-              const subtotal = vals[12];
-              const deliveryFee = vals[13];
-              const grandTotal = vals[23];
-              const distanceKm = vals[26];
+              const subtotal = vals[10];
+              const deliveryFee = vals[11];
+              const grandTotal = vals[21];
+              const distanceKm = vals[24];
               loadedById.set(id, {
                 id,
                 orderNumber,
-                vendorId,
-                vendor:
-                  vendorId === 'v-pharmacy'
-                    ? { storeName: 'Alalfy Pharmacy', storeNameAr: 'صيدلية الألفي' }
-                    : { storeName: 'Blaban', storeNameAr: 'بلبن' },
                 subtotal,
                 deliveryFee,
                 grandTotal,
                 distanceKm,
                 status: 'PENDING',
+                vendorFulfillments: [],
               });
             }
             return 1;
@@ -1971,6 +1970,16 @@ describe('Multi-Vendor Order End-to-End Workflow (1, 2, and 3+ Vendors)', () => 
         orderVendorFulfillment: {
           create: jest.fn().mockImplementation(async ({ data }) => {
             createdFulfillments.push(data);
+            const row = loadedById.get(data.orderId);
+            if (row) {
+              row.vendorFulfillments.push({
+                ...data,
+                vendor:
+                  data.vendorId === 'v-pharmacy'
+                    ? { storeName: 'Alalfy Pharmacy', storeNameAr: 'صيدلية الألفي' }
+                    : { storeName: 'Blaban', storeNameAr: 'بلبن' },
+              });
+            }
             return data;
           }),
         },

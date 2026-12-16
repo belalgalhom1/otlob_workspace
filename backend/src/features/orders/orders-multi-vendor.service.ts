@@ -815,7 +815,6 @@ export class OrdersMultiVendorService {
             await tx.$executeRaw`
               INSERT INTO orders (
                 id, "orderNumber", "clientOrderKey", type, "customerId",
-                "vendorId", "vendorBranchId",
                 "zoneId", status, "paymentMethod", "paymentStatus",
                 "deliveryAddress", "deliveryLocation",
                 subtotal, "deliveryFee", "multiVendorDeliveryDiscountPercent", "multiVendorDeliveryDiscountAmount", "goldSurchargeAmount", "driverBonusFee", "serviceFee", tax,
@@ -823,14 +822,14 @@ export class OrdersMultiVendorService {
                 "specialRequest", "distanceKm", "updatedAt"
               ) VALUES (
                 ${seed.id}, ${seed.orderNumber}, ${splitKey}, 'STANDARD'::"OrderType",
-                ${plan.customerId}, ${gp.singleVendorId}, ${gp.singleVendorBranchId}, ${plan.zoneId},
+                ${plan.customerId}, ${plan.zoneId},
                 'PENDING'::"OrderStatus", ${dto.paymentMethod}::"PaymentMethod",
                 ${gp.grandTotal <= 0 ? 'COMPLETED' : 'PENDING'}::"PaymentStatus",
                 ${dto.deliveryAddress},
                 ST_SetSRID(ST_MakePoint(${plan.deliveryLng}, ${plan.deliveryLat}), 4326),
-                ${gp.subtotal}, ${gp.deliveryFee}, ${gp.multiVendorDeliveryDiscountPercent}, ${gp.multiVendorDeliveryDiscountAmount}, ${Math.round(gp.goldSurchargeAmount ?? 0)}, ${gp.driverBonusFee},
-                ${gp.serviceFee}, ${gp.tax}, ${gp.discount},
-                ${gp.coinsUsed}, ${gp.coinsEarned}, ${gp.grandTotal}, ${gp.upfrontAmount},
+                ${Math.round(gp.subtotal)}, ${Math.round(gp.deliveryFee)}, ${gp.multiVendorDeliveryDiscountPercent}, ${Math.round(gp.multiVendorDeliveryDiscountAmount)}, ${Math.round(gp.goldSurchargeAmount ?? 0)}, ${Math.round(gp.driverBonusFee)},
+                ${Math.round(gp.serviceFee)}, ${Math.round(gp.tax)}, ${Math.round(gp.discount)},
+                ${Math.round(gp.coinsUsed)}, ${Math.round(gp.coinsEarned)}, ${Math.round(gp.grandTotal)}, ${Math.round(gp.upfrontAmount)},
                 ${dto.specialRequest ?? null}, ${gp.distanceKm}, NOW()
               )
               ON CONFLICT ("clientOrderKey") DO NOTHING

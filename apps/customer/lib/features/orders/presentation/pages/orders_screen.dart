@@ -702,8 +702,12 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerPr
       order['multiVendorDeliveryDiscountAmount'] ??
           financialsMap?['multiVendorDeliveryDiscountAmount'],
     );
+    final hasMvDeliveryDiscount =
+        rawDeliveryFee != null &&
+        mvDeliveryDiscountPercent > 0 &&
+        mvDeliveryDiscountAmount > 0;
     final displayedDeliveryFee =
-        mvDeliveryDiscountPercent > 0 && mvDeliveryDiscountAmount > 0
+        hasMvDeliveryDiscount
             ? deliveryFee + mvDeliveryDiscountAmount
             : deliveryFee;
     final mvPctText = mvDeliveryDiscountPercent ==
@@ -722,6 +726,11 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerPr
     // Total is calculated directly by the backend
     final rawTotal = order['total'] ?? order['totalFee'] ?? order['grandTotal'];
     final total = _parseDouble(rawTotal);
+    final totalSavings =
+        (hasMvDeliveryDiscount ? mvDeliveryDiscountAmount : 0.0) +
+        (discount > 0 ? discount : 0.0);
+    final hasAnyDiscount = areFeesFinalized && rawTotal != null && totalSavings > 0;
+    final totalBeforeDiscount = total + totalSavings;
 
     Color statusColor = AppColors.primary;
     Color statusBgColor = AppColors.primary.withValues(alpha: 0.1);
@@ -1247,7 +1256,11 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerPr
                         child: Text(
                           orderType.isRide
                               ? (s.isArabic ? 'أجرة الرحلة' : 'Ride Fare')
-                              : s.deliveryFee,
+                              : (hasMvDeliveryDiscount
+                                  ? (s.isArabic
+                                      ? 'رسوم التوصيل (قبل الخصم)'
+                                      : 'Delivery Fee (Before Discount)')
+                                  : s.deliveryFee),
                           style: TextStyle(
                             fontSize: 12,
                             color: isDark ? Colors.white38 : Colors.grey.shade600,
@@ -1267,9 +1280,16 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerPr
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
+                            decoration: hasMvDeliveryDiscount
+                                ? TextDecoration.lineThrough
+                                : null,
                             color: rawDeliveryFee == null 
                                 ? AppColors.primary 
-                                : (displayedDeliveryFee == 0 ? AppColors.success : (isDark ? Colors.white70 : Colors.black87)),
+                                : (displayedDeliveryFee == 0
+                                    ? AppColors.success
+                                    : (hasMvDeliveryDiscount
+                                        ? (isDark ? Colors.white54 : Colors.grey.shade600)
+                                        : (isDark ? Colors.white70 : Colors.black87))),
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
@@ -1307,6 +1327,36 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerPr
                         ),
                       ],
                     ),
+                    if (hasMvDeliveryDiscount) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              s.isArabic
+                                  ? 'رسوم التوصيل (بعد الخصم)'
+                                  : 'Delivery Fee (After Discount)',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: isDark ? Colors.white70 : Colors.black87,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${deliveryFee.toStringAsFixed(2)} ${s.egp}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: isDark ? Colors.white : Colors.black87,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ],
                 if (serviceFee > 0) ...[
@@ -1399,6 +1449,36 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerPr
 
           const Divider(height: 24),
 
+          if (hasAnyDiscount) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    s.isArabic ? 'الإجمالي قبل الخصم' : 'Total Before Discount',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12.5,
+                      color: isDark ? Colors.white54 : Colors.grey.shade600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '${totalBeforeDiscount.toStringAsFixed(0)} ${s.egp}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13.5,
+                    decoration: TextDecoration.lineThrough,
+                    color: isDark ? Colors.white54 : Colors.grey.shade600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
+
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -1408,7 +1488,11 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerPr
                   children: [
                     Text(
                       areFeesFinalized
-                          ? s.total
+                          ? (hasAnyDiscount
+                              ? (s.isArabic
+                                  ? 'الإجمالي بعد الخصم'
+                                  : 'Total After Discount')
+                              : s.total)
                           : (orderType.isStandard
                               ? (s.isArabic ? 'المجموع المستحق حالياً' : 'Current Subtotal')
                               : (s.isArabic ? 'إجمالي رسوم الإلغاء' : 'Cancellation Total')),

@@ -1278,10 +1278,19 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       '${subtotal.toStringAsFixed(0)} ${s.egp}'),
                   const SizedBox(height: 6),
                   _priceRow(
-                      s.isArabic ? 'رسوم التوصيل' : 'Delivery Fee',
+                      hasEstimate &&
+                              mvDeliveryDiscountPercent > 0 &&
+                              mvDeliveryDiscountAmount > 0
+                          ? (s.isArabic
+                              ? 'رسوم التوصيل (قبل الخصم)'
+                              : 'Delivery Fee (Before Discount)')
+                          : (s.isArabic ? 'رسوم التوصيل' : 'Delivery Fee'),
                       hasEstimate
                           ? '${displayedDeliveryFee.toStringAsFixed(0)} ${s.egp}${(est['deliveryCount'] as num? ?? 1) > 1 ? ' (${est['deliveryCount']} ${s.isArabic ? 'طلبات منفصلة' : 'separate orders'})' : ''}'
-                          : (_isEstimating ? '...' : '--')),
+                          : (_isEstimating ? '...' : '--'),
+                      strikethroughValue: hasEstimate &&
+                          mvDeliveryDiscountPercent > 0 &&
+                          mvDeliveryDiscountAmount > 0),
                   if (hasEstimate && mvDeliveryDiscountPercent > 0) ...[
                     const SizedBox(height: 6),
                     _priceRow(
@@ -1294,6 +1303,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       labelColor: AppColors.success,
                       valueColor: AppColors.success,
                     ),
+                    if (mvDeliveryDiscountAmount > 0) ...[
+                      const SizedBox(height: 6),
+                      _priceRow(
+                        s.isArabic
+                            ? 'رسوم التوصيل (بعد الخصم)'
+                            : 'Delivery Fee (After Discount)',
+                        '${deliveryFee.toStringAsFixed(0)} ${s.egp}',
+                        labelColor: isDark ? Colors.white70 : Colors.black87,
+                      ),
+                    ],
                   ],
                   if (serviceFee > 0) ...[
                     const SizedBox(height: 6),
@@ -1380,6 +1399,19 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     ),
                   
                   const Divider(height: 24),
+                  if (hasEstimate &&
+                      ((mvDeliveryDiscountPercent > 0 &&
+                              mvDeliveryDiscountAmount > 0) ||
+                          (_useCoins && coinDiscount > 0))) ...[
+                    _priceRow(
+                      s.isArabic
+                          ? 'الإجمالي قبل الخصم'
+                          : 'Total Before Discount',
+                      '${(finalTotal + (mvDeliveryDiscountPercent > 0 && mvDeliveryDiscountAmount > 0 ? mvDeliveryDiscountAmount : 0) + (_useCoins && coinDiscount > 0 ? coinDiscount : 0)).toStringAsFixed(0)} ${s.egp}',
+                      strikethroughValue: true,
+                    ),
+                    const SizedBox(height: 6),
+                  ],
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: CrossAxisAlignment.center,
@@ -1389,7 +1421,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              s.isArabic ? 'المجموع الإجمالي' : 'Total',
+                              hasEstimate &&
+                                      ((mvDeliveryDiscountPercent > 0 &&
+                                              mvDeliveryDiscountAmount > 0) ||
+                                          (_useCoins && coinDiscount > 0))
+                                  ? (s.isArabic
+                                      ? 'الإجمالي بعد الخصم'
+                                      : 'Total After Discount')
+                                  : (s.isArabic ? 'المجموع الإجمالي' : 'Total'),
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16,
@@ -1645,6 +1684,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     String val, {
     Color? labelColor,
     Color? valueColor,
+    bool strikethroughValue = false,
   }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -1667,7 +1707,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: valueColor,
+              decoration:
+                  strikethroughValue ? TextDecoration.lineThrough : null,
+              color: valueColor ?? (strikethroughValue ? Colors.grey : null),
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
