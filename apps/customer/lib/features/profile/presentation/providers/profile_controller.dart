@@ -123,21 +123,28 @@ class Profile extends _$Profile {
       avatar: localAvatar,
     );
 
-    // 2. Fetch latest from backend to ensure accuracy
-    await _refreshUserFromBackend(userRepo, tokenService);
-
-    // 3. Fetch addresses
-    try {
-      final addresses = await addressRepo.getAddresses();
-      if (!ref.mounted || ref.read(authControllerProvider) != AuthStatus.authenticated) {
-        return;
-      }
-      if (addresses is List) {
-        state = state.copyWith(addresses: List<Map<String, dynamic>>.from(addresses));
-      }
-    } catch (e) {
-      debugPrint('Failed to fetch addresses: $e');
-    }
+    // 2. Fetch latest profile and saved addresses in parallel so home distances
+    //    and delivery fees resolve immediately from the saved address without
+    //    waiting sequentially on user metadata.
+    await Future.wait([
+      _refreshUserFromBackend(userRepo, tokenService),
+      () async {
+        try {
+          final addresses = await addressRepo.getAddresses();
+          if (!ref.mounted ||
+              ref.read(authControllerProvider) != AuthStatus.authenticated) {
+            return;
+          }
+          if (addresses is List) {
+            state = state.copyWith(
+              addresses: List<Map<String, dynamic>>.from(addresses),
+            );
+          }
+        } catch (e) {
+          debugPrint('Failed to fetch addresses: $e');
+        }
+      }(),
+    ]);
   }
 
   Future<void> _refreshUserFromBackend(

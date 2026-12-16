@@ -33,7 +33,6 @@ import '../../../../core/utils/error_utils.dart';
 
 import 'dart:async';
 import 'dart:math' as math;
-import '../../../../core/services/location_service.dart';
 import '../providers/orders_provider.dart';
 import '../utils/order_geo_utils.dart';
 import '../utils/wallet_payment_helper.dart';
@@ -514,29 +513,6 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen>
   Future<void> _initTracking() async {
     final socket = ref.read(socketServiceProvider);
     final tokenService = ref.read(tokenServiceProvider);
-    final locationSvc = ref.read(locationServiceProvider);
-
-    // GPS must never gate order/socket setup: center the map
-    // opportunistically with a short timeout, falling back to the order's
-    // delivery location below when it fails or is slow.
-    locationSvc
-        .getCurrentLocation()
-        .timeout(const Duration(seconds: 4))
-        .then((pos) {
-      if (!mounted) return;
-      setState(() {
-        _initialMapCenter = LatLng(pos.latitude, pos.longitude);
-      });
-      // We do not move the map here if driverLocation is already set
-      if (_driverLocation == null && _initialMapCenter != null) {
-        try {
-          _mapController.move(_initialMapCenter!, 14.0);
-        } catch (_) {}
-      }
-    }).catchError((e) {
-      debugPrint('Failed to get location: $e');
-      return null;
-    });
 
     final order = await ref
         .read(ordersProvider.notifier)

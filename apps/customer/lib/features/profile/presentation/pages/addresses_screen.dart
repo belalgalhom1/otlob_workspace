@@ -241,6 +241,9 @@ class AddressesScreen extends ConsumerWidget {
                                 setState(() => detecting = true);
                                 _detectCurrentPosition(
                                   setState,
+                                  promptContext: ctx,
+                                  promptEnableIfDisabled: true,
+                                  isArabic: isAr,
                                   onDetected: (lat, lng) {
                                     if (ctx.mounted) {
                                       setState(() {
@@ -355,9 +358,33 @@ class AddressesScreen extends ConsumerWidget {
     void Function(void Function()) setState, {
     required void Function(double lat, double lng) onDetected,
     required void Function() onDone,
+    BuildContext? promptContext,
+    bool promptEnableIfDisabled = false,
+    bool isArabic = true,
   }) async {
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) return false;
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        if (promptEnableIfDisabled &&
+            promptContext != null &&
+            promptContext.mounted) {
+          ScaffoldMessenger.of(promptContext).showSnackBar(
+            SnackBar(
+              content: Text(
+                isArabic
+                    ? 'يرجى تفعيل الموقع (GPS) لتحديد عنوانك الحالي'
+                    : 'Please enable Location (GPS) to detect your current address',
+              ),
+              action: SnackBarAction(
+                label: isArabic ? 'تفعيل' : 'Enable',
+                onPressed: () {
+                  Geolocator.openLocationSettings();
+                },
+              ),
+            ),
+          );
+        }
+        return false;
+      }
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
@@ -401,6 +428,9 @@ class AddressesScreen extends ConsumerWidget {
               if (ctx.mounted) setState(() => detecting = true);
               _detectCurrentPosition(
                 setState,
+                promptContext: ctx,
+                promptEnableIfDisabled: true,
+                isArabic: s.isArabic,
                 onDetected: (lat, lng) {
                   if (ctx.mounted) {
                     setState(() {
@@ -464,6 +494,9 @@ class AddressesScreen extends ConsumerWidget {
                                 setState(() => detecting = true);
                                 _detectCurrentPosition(
                                   setState,
+                                  promptContext: ctx,
+                                  promptEnableIfDisabled: true,
+                                  isArabic: isAr,
                                   onDetected: (lat, lng) {
                                     if (ctx.mounted) {
                                       setState(() {

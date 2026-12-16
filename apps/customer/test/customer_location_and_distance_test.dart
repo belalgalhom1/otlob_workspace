@@ -1,7 +1,9 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:otlob_customer/features/home/presentation/providers/customer_location_provider.dart';
 import 'package:otlob_customer/features/home/presentation/widgets/vendor_card_helpers.dart';
+import 'package:otlob_customer/features/profile/presentation/providers/delivery_address_provider.dart';
 
 Position _pos(double lat, double lng) {
   return Position(
@@ -64,6 +66,43 @@ void main() {
         extractEffectiveAddressLocation({'location': [200.0, 31.03]}),
         isNull,
       );
+    });
+  });
+
+  group('effectiveCustomerLocationProvider', () {
+    test('uses saved delivery address directly without querying device GPS', () async {
+      final container = ProviderContainer(
+        overrides: [
+          activeDeliveryAddressProvider.overrideWithValue({
+            'id': 'addr-1',
+            'address': 'المنصورة',
+            'location': {
+              'type': 'Point',
+              'coordinates': [31.38649, 31.03757],
+            },
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final loc = await container.read(effectiveCustomerLocationProvider.future);
+      expect(loc, isNotNull);
+      expect(loc!.isGps, isFalse);
+      expect(loc.lat, closeTo(31.03757, 1e-6));
+      expect(loc.lng, closeTo(31.38649, 1e-6));
+      expect(loc.addressLabel, 'المنصورة');
+    });
+
+    test('returns null when no saved address exists instead of falling back to device GPS', () async {
+      final container = ProviderContainer(
+        overrides: [
+          activeDeliveryAddressProvider.overrideWithValue(null),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final loc = await container.read(effectiveCustomerLocationProvider.future);
+      expect(loc, isNull);
     });
   });
 

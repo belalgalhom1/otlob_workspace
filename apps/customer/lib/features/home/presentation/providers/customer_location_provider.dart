@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:flutter/foundation.dart';
 import '../../../profile/presentation/providers/delivery_address_provider.dart';
 
 class EffectiveLocation {
@@ -93,45 +92,14 @@ Future<Position?> resolveFreshDevicePosition({
   return null;
 }
 
+/// Resolves the customer's active location exclusively from their selected
+/// saved delivery address.
+///
+/// Device GPS is intentionally NOT queried here so store-card delivery fees
+/// always match checkout pricing and the app never prompts customers to enable
+/// device location services on startup or while browsing. GPS is requested only
+/// when adding or picking an address on the address/map screens.
 final effectiveCustomerLocationProvider = FutureProvider<EffectiveLocation?>((ref) async {
-  // Tier 1: Active saved delivery address in profile
   final activeAddress = ref.watch(activeDeliveryAddressProvider);
-  final addressLocation = extractEffectiveAddressLocation(activeAddress);
-  if (addressLocation != null) {
-    return addressLocation;
-  }
-
-  // Tier 2: Live device GPS (prefer fresh fix; fall back to last-known only on error/timeout)
-  try {
-    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (serviceEnabled) {
-      final permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.whileInUse ||
-          permission == LocationPermission.always) {
-        final pos = await resolveFreshDevicePosition(
-          getCurrentPosition: () => Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(
-              accuracy: LocationAccuracy.medium,
-              timeLimit: Duration(seconds: 5),
-            ),
-          ),
-          getLastKnownPosition: () => Geolocator.getLastKnownPosition(),
-        );
-
-        if (pos != null) {
-          return EffectiveLocation(
-            lat: pos.latitude,
-            lng: pos.longitude,
-            isGps: true,
-            addressLabel: null,
-          );
-        }
-      }
-    }
-  } catch (e) {
-    debugPrint('Device location check failed: $e');
-  }
-
-  // Tier 3: No address & GPS unavailable -> return null (backend falls back to popularity/open stores)
-  return null;
+  return extractEffectiveAddressLocation(activeAddress);
 });

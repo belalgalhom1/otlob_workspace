@@ -113,21 +113,16 @@ class _AppState extends ConsumerState<App> {
           minHeight: 600.0,
           minTextScaleFactor: 0.85,
           maxTextScaleFactor: 1.3,
-          child: LocationRequiredGate(
-            title: context.tr('location_required_title'),
-            message: context.tr('location_required_message'),
-            buttonLabel: context.tr('location_required_button'),
-            child: AppTextInteractionScope(
-              child: Consumer(
-                builder: (context, ref, _) {
-                  final isOnlineAsync = ref.watch(isOnlineStreamProvider);
-                  final isOnline = isOnlineAsync.asData?.value ?? true;
-                  return OfflineStatusBanner(
-                    isOnline: isOnline,
-                    child: child ?? const SizedBox.shrink(),
-                  );
-                },
-              ),
+          child: AppTextInteractionScope(
+            child: Consumer(
+              builder: (context, ref, _) {
+                final isOnlineAsync = ref.watch(isOnlineStreamProvider);
+                final isOnline = isOnlineAsync.asData?.value ?? true;
+                return OfflineStatusBanner(
+                  isOnline: isOnline,
+                  child: child ?? const SizedBox.shrink(),
+                );
+              },
             ),
           ),
         );
