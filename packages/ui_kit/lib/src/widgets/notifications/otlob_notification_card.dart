@@ -5,6 +5,7 @@ import '../../theme/app_spacing.dart';
 class OtlobNotificationActionItem {
   final String label;
   final IconData? icon;
+  final Widget? iconWidget;
   final bool isPrimary;
   final bool isDestructive;
   final bool isLoading;
@@ -13,6 +14,7 @@ class OtlobNotificationActionItem {
   const OtlobNotificationActionItem({
     required this.label,
     this.icon,
+    this.iconWidget,
     this.isPrimary = false,
     this.isDestructive = false,
     this.isLoading = false,
@@ -38,6 +40,7 @@ class OtlobNotificationCard extends StatelessWidget {
   final String? body;
   final String timeLabel;
   final IconData icon;
+  final Widget? iconWidget;
   final Color iconColor;
   final bool isRead;
   final VoidCallback? onTap;
@@ -56,6 +59,7 @@ class OtlobNotificationCard extends StatelessWidget {
     required this.title,
     required this.timeLabel,
     required this.icon,
+    this.iconWidget,
     required this.iconColor,
     required this.isRead,
     this.body,
@@ -124,7 +128,9 @@ class OtlobNotificationCard extends StatelessWidget {
                         color: iconColor.withValues(alpha: 0.3),
                       ),
                     ),
-                    child: Icon(icon, color: iconColor, size: 22),
+                    child: Center(
+                      child: iconWidget ?? Icon(icon, color: iconColor, size: 22),
+                    ),
                   ),
                   if (!isRead)
                     PositionedDirectional(
@@ -461,6 +467,9 @@ class _ButtonContent extends StatelessWidget {
               valueColor: AlwaysStoppedAnimation<Color>(spinnerColor),
             ),
           ),
+          const SizedBox(width: 6),
+        ] else if (action.iconWidget != null) ...[
+          action.iconWidget!,
           const SizedBox(width: 6),
         ] else if (action.icon != null) ...[
           Icon(action.icon, size: 15),

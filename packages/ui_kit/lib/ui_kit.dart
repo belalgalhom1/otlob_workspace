@@ -10,6 +10,7 @@ export 'src/theme/app_spacing.dart';
 export 'src/widgets/primary_button.dart';
 export 'src/widgets/common/app_network_avatar.dart';
 export 'src/widgets/common/app_expandable_text.dart';
+export 'src/widgets/common/otlob_gold_bullion_icon.dart';
 export 'src/widgets/common/offline_status_banner.dart';
 export 'src/widgets/common/order_status_progress_line.dart';
 export 'src/widgets/common/night_sky_background.dart';

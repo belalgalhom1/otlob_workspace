@@ -5,6 +5,7 @@ import 'package:ui_kit/ui_kit.dart';
 import 'package:vendor/core/utils/error_utils.dart';
 
 import '../data/wallet_localization.dart';
+import 'daily_orders_pdf_export_helper.dart';
 import 'vendor_finance_statistics_provider.dart';
 
 class VendorFinanceStatisticsScreen extends ConsumerWidget {
@@ -48,6 +49,13 @@ class VendorFinanceStatisticsScreen extends ConsumerWidget {
         chartTitleEn: 'Revenue Trend',
         tooltipSuffix: cur(),
         filenamePrefix: 'vendor_finance_statistics',
+        onExportOrdersPdf: (ctx, range) =>
+            DailyOrdersPdfExportHelper.exportVendorOrdersPdf(
+          context: ctx,
+          ref: ref,
+          range: range,
+          vendorId: vendorId,
+        ),
         fetch: (period, {from, to}) => ref.refresh(
             vendorFinanceStatsProvider((
               vendorId: vendorId,

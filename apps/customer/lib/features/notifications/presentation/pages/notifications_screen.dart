@@ -789,7 +789,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           actions.add(
             OtlobNotificationActionItem(
               label: isAr ? 'سجل النقاط' : 'Coin History',
-              icon: Icons.stars_rounded,
+              iconWidget: const OtlobGoldBullionIcon(size: 16),
               isPrimary: true,
               onPressed: () => _handleDefaultTap(item, parsed, isAr),
             ),
@@ -809,12 +809,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           );
         }
 
+        final isCoinNotification =
+            parsed.kind == 'coins' || parsed.route == '/coin-history';
+
         return OtlobNotificationCard(
           itemId: item.id,
           title: title,
           body: body,
           timeLabel: timeStr,
           icon: visual.icon,
+          iconWidget:
+              isCoinNotification ? const OtlobGoldBullionIcon(size: 24) : null,
           iconColor: visual.color,
           categoryLabel: visual.label,
           isRead: item.isRead,

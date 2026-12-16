@@ -95,6 +95,136 @@ class DriverShiftOrderExportData {
   });
 }
 
+class DetailedOrderItemExportData {
+  final String name;
+  final String? variantName;
+  final List<String> options;
+  final int quantity;
+  final double unitPrice;
+  final double totalPrice;
+  final bool isRejected;
+  final String? specialRequest;
+  final String? storeName;
+
+  const DetailedOrderItemExportData({
+    required this.name,
+    this.variantName,
+    this.options = const [],
+    required this.quantity,
+    required this.unitPrice,
+    required this.totalPrice,
+    this.isRejected = false,
+    this.specialRequest,
+    this.storeName,
+  });
+}
+
+class DetailedOrderVendorPortionExportData {
+  final String storeName;
+  final String? branchName;
+  final String status;
+  final double subtotal;
+  final double commissionRate;
+  final double commissionAmount;
+  final double netPayout;
+  final bool isContracted;
+
+  const DetailedOrderVendorPortionExportData({
+    required this.storeName,
+    this.branchName,
+    required this.status,
+    required this.subtotal,
+    required this.commissionRate,
+    required this.commissionAmount,
+    required this.netPayout,
+    required this.isContracted,
+  });
+}
+
+class DetailedOrderExportData {
+  final String orderNumber;
+  final String orderTypeLabel;
+  final String statusCode;
+  final String statusLabel;
+  final DateTime? createdAt;
+  final DateTime? deliveredAt;
+  final String customerName;
+  final String? customerPhone;
+  final String? deliveryAddress;
+  final String? pickupAddress;
+  final String? itemDetails;
+  final String? vehicleTypeLabel;
+  final String storeNames;
+  final String? driverNames;
+  final String? driverPhone;
+  final String paymentMethodLabel;
+  final String paymentStatusLabel;
+  final double? distanceKm;
+  final double subtotal;
+  final double deliveryFee;
+  final double deliveryFeeBeforeDiscount;
+  final double multiVendorDiscountPercent;
+  final double multiVendorDiscountAmount;
+  final double serviceFee;
+  final double tax;
+  final double driverBonusFee;
+  final double discount;
+  final int coinsUsed;
+  final double upfrontAmount;
+  final double grandTotal;
+  final double platformCommission;
+  final double netVendorPayout;
+  final double driverEarnings;
+  final double driverManagerCommission;
+  final double platformDeliveryProfit;
+  final String? specialRequest;
+  final String? cancelReason;
+  final List<DetailedOrderVendorPortionExportData> vendorPortions;
+  final List<DetailedOrderItemExportData> items;
+
+  const DetailedOrderExportData({
+    required this.orderNumber,
+    required this.orderTypeLabel,
+    required this.statusCode,
+    required this.statusLabel,
+    this.createdAt,
+    this.deliveredAt,
+    required this.customerName,
+    this.customerPhone,
+    this.deliveryAddress,
+    this.pickupAddress,
+    this.itemDetails,
+    this.vehicleTypeLabel,
+    required this.storeNames,
+    this.driverNames,
+    this.driverPhone,
+    required this.paymentMethodLabel,
+    required this.paymentStatusLabel,
+    this.distanceKm,
+    required this.subtotal,
+    required this.deliveryFee,
+    this.deliveryFeeBeforeDiscount = 0,
+    this.multiVendorDiscountPercent = 0,
+    this.multiVendorDiscountAmount = 0,
+    this.serviceFee = 0,
+    this.tax = 0,
+    this.driverBonusFee = 0,
+    this.discount = 0,
+    this.coinsUsed = 0,
+    this.upfrontAmount = 0,
+    required this.grandTotal,
+    this.platformCommission = 0,
+    this.netVendorPayout = 0,
+    this.driverEarnings = 0,
+    this.driverManagerCommission = 0,
+    this.platformDeliveryProfit = 0,
+    this.specialRequest,
+    this.cancelReason,
+    this.vendorPortions = const [],
+    this.items = const [],
+  });
+}
+
 class DataExportService {
   static String buildCsvContent(
     List<String> headers,
@@ -2404,6 +2534,1262 @@ class DataExportService {
                   6: pw.Alignment.center,
                 },
               ),
+          ];
+        },
+      ),
+    );
+
+    return doc.save();
+  }
+
+  /// Generates and shares a comprehensive, print-ready PDF report containing
+  /// executive KPI totals, an orders overview table with totals, and a full
+  /// per-order detail card (customer, stores/branches, driver, items, payment,
+  /// and full financial receipt) in Arabic (RTL) or English (LTR).
+  static Future<void> exportDetailedOrdersPdfReport({
+    required BuildContext context,
+    required String reportTitle,
+    required String periodLabel,
+    String? entityName,
+    required List<DetailedOrderExportData> orders,
+    required bool isVendorScoped,
+    bool? isRtl,
+    String filenamePrefix = 'daily_orders_report',
+  }) async {
+    final resolvedRtl = _resolveIsRtl(context, isRtl);
+    final shareOrigin = _resolveShareOrigin(context);
+    final bytes = await buildDetailedOrdersPdfBytes(
+      reportTitle: reportTitle,
+      periodLabel: periodLabel,
+      entityName: entityName,
+      orders: orders,
+      isVendorScoped: isVendorScoped,
+      isRtl: resolvedRtl,
+    );
+
+    final safePrefix = filenamePrefix.replaceAll(RegExp(r'[^\w]+'), '_');
+    final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+    await Printing.sharePdf(
+      bytes: bytes,
+      filename: '${safePrefix}_$stamp.pdf',
+      bounds: shareOrigin,
+    );
+  }
+
+  static Future<Uint8List> buildDetailedOrdersPdfBytes({
+    required String reportTitle,
+    required String periodLabel,
+    String? entityName,
+    required List<DetailedOrderExportData> orders,
+    required bool isVendorScoped,
+    bool isRtl = true,
+    pw.Font? baseFont,
+    pw.Font? boldFontOverride,
+    Uint8List? logoBytes,
+  }) async {
+    final doc = pw.Document();
+    final fonts = await _loadPdfFonts(
+      baseFont: baseFont,
+      boldFontOverride: boldFontOverride,
+    );
+    final logoImage = await _loadBrandLogo(logoBytesOverride: logoBytes);
+    final font = fonts.base;
+    final boldFont = fonts.bold;
+    final supportsArabic = font is pw.TtfFont;
+
+    final direction = isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr;
+    final startTextAlign = isRtl ? pw.TextAlign.right : pw.TextAlign.left;
+    final currency = isRtl ? 'ج.م' : 'EGP';
+    final moneyFmt = NumberFormat('#,##0.00', 'en_US');
+    final generatedAt = DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
+    final timeFmt = DateFormat('hh:mm a', 'en_US');
+    final dateTimeFmt = DateFormat('yyyy-MM-dd hh:mm a', 'en_US');
+
+    final brandPrimary = PdfColor.fromInt(0xFF0F172A);
+    final brandAccent = PdfColor.fromInt(0xFFE5A93C);
+    final bgZebra = PdfColor.fromInt(0xFFF8FAFC);
+    final borderColor = PdfColor.fromInt(0xFFE2E8F0);
+    final cardBg = PdfColor.fromInt(0xFFF1F5F9);
+    final softGoldBg = PdfColor.fromInt(0xFFFDF6E7);
+    final successColor = PdfColor.fromInt(0xFF047857);
+    final dangerColor = PdfColor.fromInt(0xFFB91C1C);
+    final warningColor = PdfColor.fromInt(0xFFB45309);
+    final infoColor = PdfColor.fromInt(0xFF1D4ED8);
+
+    String fmtMoney(double v) => '${moneyFmt.format(v)} $currency';
+    String fmtRate(double rate) =>
+        rate == rate.roundToDouble()
+            ? '${rate.round()}%'
+            : '${rate.toStringAsFixed(1)}%';
+
+    // Aggregate totals across orders (excluding cancelled for financial revenue
+    // KPIs where appropriate, while clearly reporting all order statuses).
+    final totalOrders = orders.length;
+    final deliveredCount =
+        orders.where((o) => o.statusCode.toUpperCase() == 'DELIVERED').length;
+    final cancelledCount = orders.where((o) {
+      final st = o.statusCode.toUpperCase();
+      return st == 'CANCELLED' || st == 'REJECTED';
+    }).length;
+    final activeCount = totalOrders - deliveredCount - cancelledCount;
+
+    final nonCancelled = orders.where((o) {
+      final st = o.statusCode.toUpperCase();
+      return st != 'CANCELLED' && st != 'REJECTED';
+    }).toList();
+
+    final sumSubtotal =
+        nonCancelled.fold<double>(0.0, (s, o) => s + o.subtotal);
+    final sumDeliveryFees =
+        nonCancelled.fold<double>(0.0, (s, o) => s + o.deliveryFee);
+    final sumDiscounts = nonCancelled.fold<double>(
+      0.0,
+      (s, o) => s + o.discount + o.multiVendorDiscountAmount,
+    );
+    final sumGrandTotal =
+        nonCancelled.fold<double>(0.0, (s, o) => s + o.grandTotal);
+    final sumCommission =
+        nonCancelled.fold<double>(0.0, (s, o) => s + o.platformCommission);
+    final sumNetVendor =
+        nonCancelled.fold<double>(0.0, (s, o) => s + o.netVendorPayout);
+    final sumDriverEarnings =
+        nonCancelled.fold<double>(0.0, (s, o) => s + o.driverEarnings);
+    final sumManagerShare =
+        nonCancelled.fold<double>(0.0, (s, o) => s + o.driverManagerCommission);
+    final sumDeliveryProfit =
+        nonCancelled.fold<double>(0.0, (s, o) => s + o.platformDeliveryProfit);
+    final sumPlatformTotalRevenue = sumCommission + sumDeliveryProfit;
+
+    PdfColor statusTint(String code) {
+      switch (code.toUpperCase()) {
+        case 'DELIVERED':
+          return successColor;
+        case 'CANCELLED':
+        case 'REJECTED':
+          return dangerColor;
+        case 'PENDING':
+        case 'PENDING_PAYMENT':
+        case 'LOOKING_FOR_DRIVER':
+          return warningColor;
+        default:
+          return infoColor;
+      }
+    }
+
+    // Overview table headers & rows
+    final overviewHeaders = isVendorScoped
+        ? <String>[
+            isRtl ? 'رقم الطلب' : 'Order #',
+            isRtl ? 'الوقت' : 'Time',
+            isRtl ? 'الحالة' : 'Status',
+            isRtl ? 'العميل' : 'Customer',
+            isRtl ? 'السائق' : 'Driver',
+            isRtl ? 'الدفع' : 'Payment',
+            isRtl ? 'المنتجات' : 'Subtotal',
+            isRtl ? 'العمولة' : 'Commission',
+            isRtl ? 'صافي المتجر' : 'Net Payout',
+          ]
+        : <String>[
+            isRtl ? 'رقم الطلب' : 'Order #',
+            isRtl ? 'الوقت' : 'Time',
+            isRtl ? 'النوع' : 'Type',
+            isRtl ? 'الحالة' : 'Status',
+            isRtl ? 'العميل' : 'Customer',
+            isRtl ? 'المتجر' : 'Store(s)',
+            isRtl ? 'السائق' : 'Driver',
+            isRtl ? 'المنتجات' : 'Subtotal',
+            isRtl ? 'التوصيل' : 'Delivery',
+            isRtl ? 'الإجمالي' : 'Total',
+          ];
+
+    final overviewRows = <List<String>>[
+      for (final o in orders)
+        if (isVendorScoped)
+          [
+            o.orderNumber,
+            o.createdAt != null ? timeFmt.format(o.createdAt!.toLocal()) : '-',
+            o.statusLabel,
+            o.customerName,
+            (o.driverNames?.isNotEmpty ?? false) ? o.driverNames! : '-',
+            o.paymentMethodLabel,
+            moneyFmt.format(o.subtotal),
+            moneyFmt.format(o.platformCommission),
+            moneyFmt.format(o.netVendorPayout),
+          ]
+        else
+          [
+            o.orderNumber,
+            o.createdAt != null ? timeFmt.format(o.createdAt!.toLocal()) : '-',
+            o.orderTypeLabel,
+            o.statusLabel,
+            o.customerName,
+            o.storeNames.isNotEmpty ? o.storeNames : '-',
+            (o.driverNames?.isNotEmpty ?? false) ? o.driverNames! : '-',
+            moneyFmt.format(o.subtotal),
+            moneyFmt.format(o.deliveryFee),
+            moneyFmt.format(o.grandTotal),
+          ],
+      if (orders.isNotEmpty)
+        if (isVendorScoped)
+          [
+            isRtl ? 'الإجمالي (غير الملغاة)' : 'Total (Active/Done)',
+            '$totalOrders',
+            '$deliveredCount ${isRtl ? 'مكتمل' : 'done'}',
+            '-',
+            '-',
+            '-',
+            moneyFmt.format(sumSubtotal),
+            moneyFmt.format(sumCommission),
+            moneyFmt.format(sumNetVendor),
+          ]
+        else
+          [
+            isRtl ? 'الإجمالي (غير الملغاة)' : 'Total (Active/Done)',
+            '$totalOrders',
+            '-',
+            '$deliveredCount ${isRtl ? 'مكتمل' : 'done'}',
+            '-',
+            '-',
+            '-',
+            moneyFmt.format(sumSubtotal),
+            moneyFmt.format(sumDeliveryFees),
+            moneyFmt.format(sumGrandTotal),
+          ],
+    ];
+
+    pw.Widget buildReceiptLine(
+      String label,
+      String value, {
+      bool bold = false,
+      PdfColor? valueColor,
+    }) {
+      return pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
+        child: pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text(
+              label,
+              textDirection: direction,
+              style: pw.TextStyle(
+                fontSize: bold ? 8.5 : 7.8,
+                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+                color: bold ? brandPrimary : PdfColors.grey700,
+              ),
+            ),
+            pw.Text(
+              value,
+              textDirection: resolveTextDirection(value, isRtl: isRtl),
+              style: pw.TextStyle(
+                fontSize: bold ? 9 : 7.8,
+                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+                color: valueColor ?? (bold ? brandPrimary : PdfColors.grey900),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    pw.Widget buildOrderDetailCard(
+      pw.Context ctx,
+      DetailedOrderExportData o,
+      int index,
+    ) {
+      final tint = statusTint(o.statusCode);
+      final hasMvDiscount = o.multiVendorDiscountAmount > 0;
+      final totalSavings = o.discount + o.multiVendorDiscountAmount;
+      final hasAnyDiscount = totalSavings > 0;
+      final grossDeliveryFee = o.deliveryFeeBeforeDiscount > 0
+          ? o.deliveryFeeBeforeDiscount
+          : (o.deliveryFee + o.multiVendorDiscountAmount);
+      final totalBeforeDiscount = o.grandTotal + totalSavings;
+
+      return pw.Container(
+        margin: const pw.EdgeInsets.only(bottom: 10),
+        decoration: pw.BoxDecoration(
+          color: PdfColors.white,
+          borderRadius: pw.BorderRadius.circular(8),
+          border: pw.Border.all(color: borderColor, width: 0.8),
+        ),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            // Card Header
+            pw.Container(
+              padding: const pw.EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 7,
+              ),
+              decoration: pw.BoxDecoration(
+                color: bgZebra,
+                borderRadius: const pw.BorderRadius.only(
+                  topLeft: pw.Radius.circular(7),
+                  topRight: pw.Radius.circular(7),
+                ),
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: pw.CrossAxisAlignment.center,
+                children: [
+                  pw.Row(
+                    mainAxisSize: pw.MainAxisSize.min,
+                    children: [
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: pw.BoxDecoration(
+                          color: brandPrimary,
+                          borderRadius: pw.BorderRadius.circular(4),
+                        ),
+                        child: pw.Text(
+                          '#${index + 1}',
+                          textDirection: pw.TextDirection.ltr,
+                          style: pw.TextStyle(
+                            fontSize: 7.5,
+                            fontWeight: pw.FontWeight.bold,
+                            color: brandAccent,
+                          ),
+                        ),
+                      ),
+                      pw.SizedBox(width: 6),
+                      pw.Text(
+                        o.orderNumber,
+                        textDirection: pw.TextDirection.ltr,
+                        style: pw.TextStyle(
+                          fontSize: 10,
+                          fontWeight: pw.FontWeight.bold,
+                          color: brandPrimary,
+                        ),
+                      ),
+                      pw.SizedBox(width: 6),
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: pw.BoxDecoration(
+                          color: cardBg,
+                          borderRadius: pw.BorderRadius.circular(4),
+                        ),
+                        child: pw.Text(
+                          o.orderTypeLabel,
+                          textDirection: direction,
+                          style: pw.TextStyle(
+                            fontSize: 7.5,
+                            fontWeight: pw.FontWeight.bold,
+                            color: PdfColors.grey800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  pw.Row(
+                    mainAxisSize: pw.MainAxisSize.min,
+                    children: [
+                      if (o.createdAt != null)
+                        pw.Text(
+                          dateTimeFmt.format(o.createdAt!.toLocal()),
+                          textDirection: pw.TextDirection.ltr,
+                          style: const pw.TextStyle(
+                            fontSize: 7.5,
+                            color: PdfColors.grey700,
+                          ),
+                        ),
+                      pw.SizedBox(width: 8),
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2.5,
+                        ),
+                        decoration: pw.BoxDecoration(
+                          color: PdfColors.white,
+                          borderRadius: pw.BorderRadius.circular(10),
+                          border: pw.Border.all(color: tint, width: 0.8),
+                        ),
+                        child: pw.Text(
+                          o.statusLabel,
+                          textDirection: direction,
+                          style: pw.TextStyle(
+                            fontSize: 7.5,
+                            fontWeight: pw.FontWeight.bold,
+                            color: tint,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            pw.Container(height: 0.6, color: borderColor),
+
+            // Card Body
+            pw.Padding(
+              padding: const pw.EdgeInsets.all(10),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                children: [
+                  // Parties & Logistics Metadata Row
+                  pw.Row(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Expanded(
+                        child: pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            _buildLabelValueRow(
+                              label: isRtl ? 'العميل' : 'Customer',
+                              value: o.customerPhone != null &&
+                                      o.customerPhone!.isNotEmpty
+                                  ? '${o.customerName} (${o.customerPhone})'
+                                  : o.customerName,
+                              isRtl: isRtl,
+                              labelStyle: pw.TextStyle(
+                                fontSize: 8,
+                                fontWeight: pw.FontWeight.bold,
+                                color: brandPrimary,
+                              ),
+                              valueStyle: const pw.TextStyle(
+                                fontSize: 8,
+                                color: PdfColors.grey800,
+                              ),
+                            ),
+                            if (o.storeNames.isNotEmpty) ...[
+                              pw.SizedBox(height: 2),
+                              _buildLabelValueRow(
+                                label: isRtl ? 'المتجر' : 'Store(s)',
+                                value: o.storeNames,
+                                isRtl: isRtl,
+                                labelStyle: pw.TextStyle(
+                                  fontSize: 8,
+                                  fontWeight: pw.FontWeight.bold,
+                                  color: brandPrimary,
+                                ),
+                                valueStyle: const pw.TextStyle(
+                                  fontSize: 8,
+                                  color: PdfColors.grey800,
+                                ),
+                              ),
+                            ],
+                            if (o.pickupAddress != null &&
+                                o.pickupAddress!.isNotEmpty) ...[
+                              pw.SizedBox(height: 2),
+                              _buildLabelValueRow(
+                                label: isRtl ? 'نقطة الاستلام' : 'Pickup',
+                                value: o.pickupAddress!,
+                                isRtl: isRtl,
+                                labelStyle: pw.TextStyle(
+                                  fontSize: 7.8,
+                                  fontWeight: pw.FontWeight.bold,
+                                  color: PdfColors.grey700,
+                                ),
+                                valueStyle: const pw.TextStyle(
+                                  fontSize: 7.8,
+                                  color: PdfColors.grey800,
+                                ),
+                              ),
+                            ],
+                            if (o.deliveryAddress != null &&
+                                o.deliveryAddress!.isNotEmpty) ...[
+                              pw.SizedBox(height: 2),
+                              _buildLabelValueRow(
+                                label: isRtl ? 'عنوان التوصيل' : 'Delivery Addr',
+                                value: o.deliveryAddress!,
+                                isRtl: isRtl,
+                                labelStyle: pw.TextStyle(
+                                  fontSize: 7.8,
+                                  fontWeight: pw.FontWeight.bold,
+                                  color: PdfColors.grey700,
+                                ),
+                                valueStyle: const pw.TextStyle(
+                                  fontSize: 7.8,
+                                  color: PdfColors.grey800,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      pw.SizedBox(width: 12),
+                      pw.Expanded(
+                        child: pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            _buildLabelValueRow(
+                              label: isRtl ? 'السائق' : 'Driver',
+                              value: (o.driverNames?.isNotEmpty ?? false)
+                                  ? (o.driverPhone != null &&
+                                          o.driverPhone!.isNotEmpty
+                                      ? '${o.driverNames} (${o.driverPhone})'
+                                      : o.driverNames!)
+                                  : (isRtl ? 'غير معين' : 'Unassigned'),
+                              isRtl: isRtl,
+                              labelStyle: pw.TextStyle(
+                                fontSize: 8,
+                                fontWeight: pw.FontWeight.bold,
+                                color: brandPrimary,
+                              ),
+                              valueStyle: const pw.TextStyle(
+                                fontSize: 8,
+                                color: PdfColors.grey800,
+                              ),
+                            ),
+                            pw.SizedBox(height: 2),
+                            _buildLabelValueRow(
+                              label: isRtl ? 'طريقة الدفع' : 'Payment',
+                              value:
+                                  '${o.paymentMethodLabel} (${o.paymentStatusLabel})',
+                              isRtl: isRtl,
+                              labelStyle: pw.TextStyle(
+                                fontSize: 8,
+                                fontWeight: pw.FontWeight.bold,
+                                color: brandPrimary,
+                              ),
+                              valueStyle: const pw.TextStyle(
+                                fontSize: 8,
+                                color: PdfColors.grey800,
+                              ),
+                            ),
+                            if (o.distanceKm != null && o.distanceKm! > 0) ...[
+                              pw.SizedBox(height: 2),
+                              _buildLabelValueRow(
+                                label: isRtl ? 'المسافة' : 'Distance',
+                                value:
+                                    '${o.distanceKm!.toStringAsFixed(1)} ${isRtl ? 'كم' : 'km'}',
+                                isRtl: isRtl,
+                                labelStyle: pw.TextStyle(
+                                  fontSize: 7.8,
+                                  fontWeight: pw.FontWeight.bold,
+                                  color: PdfColors.grey700,
+                                ),
+                                valueStyle: const pw.TextStyle(
+                                  fontSize: 7.8,
+                                  color: PdfColors.grey800,
+                                ),
+                              ),
+                            ],
+                            if (o.deliveredAt != null) ...[
+                              pw.SizedBox(height: 2),
+                              _buildLabelValueRow(
+                                label: isRtl ? 'وقت التسليم' : 'Delivered At',
+                                value: dateTimeFmt
+                                    .format(o.deliveredAt!.toLocal()),
+                                isRtl: isRtl,
+                                labelStyle: pw.TextStyle(
+                                  fontSize: 7.8,
+                                  fontWeight: pw.FontWeight.bold,
+                                  color: PdfColors.grey700,
+                                ),
+                                valueStyle: const pw.TextStyle(
+                                  fontSize: 7.8,
+                                  color: PdfColors.grey800,
+                                ),
+                              ),
+                            ],
+                            if (o.vehicleTypeLabel != null &&
+                                o.vehicleTypeLabel!.isNotEmpty) ...[
+                              pw.SizedBox(height: 2),
+                              _buildLabelValueRow(
+                                label: isRtl ? 'المركبة' : 'Vehicle',
+                                value: o.vehicleTypeLabel!,
+                                isRtl: isRtl,
+                                labelStyle: pw.TextStyle(
+                                  fontSize: 7.8,
+                                  fontWeight: pw.FontWeight.bold,
+                                  color: PdfColors.grey700,
+                                ),
+                                valueStyle: const pw.TextStyle(
+                                  fontSize: 7.8,
+                                  color: PdfColors.grey800,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  // Multi-vendor portions breakdown (for Admin multi-vendor orders)
+                  if (!isVendorScoped && o.vendorPortions.length > 1) ...[
+                    pw.SizedBox(height: 6),
+                    _buildDirectionalTable(
+                      context: ctx,
+                      isRtl: isRtl,
+                      brandPrimary: PdfColor.fromInt(0xFF334155),
+                      borderColor: borderColor,
+                      bgZebra: bgZebra,
+                      headerFontSize: 7.5,
+                      cellFontSize: 7.4,
+                      headerHeight: 19,
+                      cellHeight: 17,
+                      cellPadding: const pw.EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 3,
+                      ),
+                      headers: [
+                        isRtl ? 'المتجر / الفرع' : 'Store / Branch',
+                        isRtl ? 'الحالة' : 'Status',
+                        isRtl ? 'المبيعات' : 'Subtotal',
+                        isRtl ? 'العمولة' : 'Commission',
+                        isRtl ? 'صافي المتجر' : 'Net Store',
+                      ],
+                      rows: [
+                        for (final p in o.vendorPortions)
+                          [
+                            p.branchName != null && p.branchName!.isNotEmpty
+                                ? '${p.storeName} (${p.branchName})'
+                                : p.storeName,
+                            p.status,
+                            fmtMoney(p.subtotal),
+                            p.isContracted
+                                ? '${fmtMoney(p.commissionAmount)} (${fmtRate(p.commissionRate)})'
+                                : (isRtl ? 'غير متعاقد (0)' : 'Non-contracted (0)'),
+                            fmtMoney(p.netPayout),
+                          ],
+                      ],
+                    ),
+                  ],
+
+                  // Order Items Table (Standard orders)
+                  if (o.items.isNotEmpty) ...[
+                    pw.SizedBox(height: 6),
+                    _buildDirectionalTable(
+                      context: ctx,
+                      isRtl: isRtl,
+                      brandPrimary: PdfColor.fromInt(0xFF1E293B),
+                      borderColor: borderColor,
+                      bgZebra: bgZebra,
+                      headerFontSize: 7.5,
+                      cellFontSize: 7.5,
+                      headerHeight: 19,
+                      cellHeight: 17,
+                      cellPadding: const pw.EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 3,
+                      ),
+                      columnWidths: const {
+                        0: pw.FlexColumnWidth(3.4),
+                        1: pw.FlexColumnWidth(0.7),
+                        2: pw.FlexColumnWidth(1.2),
+                        3: pw.FlexColumnWidth(1.3),
+                      },
+                      cellAlignments: {
+                        0: isRtl
+                            ? pw.Alignment.centerRight
+                            : pw.Alignment.centerLeft,
+                        1: pw.Alignment.center,
+                        2: pw.Alignment.center,
+                        3: pw.Alignment.center,
+                      },
+                      headers: [
+                        isRtl ? 'المنتج / التفاصيل' : 'Item / Details',
+                        isRtl ? 'الكمية' : 'Qty',
+                        isRtl ? 'سعر الوحدة' : 'Unit Price',
+                        isRtl ? 'الإجمالي' : 'Line Total',
+                      ],
+                      rows: [
+                        for (final item in o.items)
+                          [
+                            () {
+                              final parts = <String>[item.name];
+                              if (item.variantName != null &&
+                                  item.variantName!.isNotEmpty) {
+                                parts.add('(${item.variantName})');
+                              }
+                              if (item.options.isNotEmpty) {
+                                parts.add('[${item.options.join(', ')}]');
+                              }
+                              if (!isVendorScoped &&
+                                  o.vendorPortions.length > 1 &&
+                                  item.storeName != null &&
+                                  item.storeName!.isNotEmpty) {
+                                parts.add('- ${item.storeName}');
+                              }
+                              if (item.isRejected) {
+                                parts.add(isRtl ? '(مرفوض)' : '(Rejected)');
+                              }
+                              if (item.specialRequest != null &&
+                                  item.specialRequest!.isNotEmpty) {
+                                parts.add(
+                                  '${isRtl ? 'ملاحظة' : 'Note'}: ${item.specialRequest}',
+                                );
+                              }
+                              return parts.join(' ');
+                            }(),
+                            '${item.quantity}',
+                            fmtMoney(item.unitPrice),
+                            fmtMoney(item.totalPrice),
+                          ],
+                      ],
+                    ),
+                  ] else if (o.itemDetails != null &&
+                      o.itemDetails!.isNotEmpty) ...[
+                    pw.SizedBox(height: 6),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.all(6),
+                      decoration: pw.BoxDecoration(
+                        color: bgZebra,
+                        borderRadius: pw.BorderRadius.circular(5),
+                        border: pw.Border.all(color: borderColor, width: 0.5),
+                      ),
+                      child: _buildLabelValueRow(
+                        label: isRtl ? 'تفاصيل الطلب' : 'Order Details',
+                        value: o.itemDetails!,
+                        isRtl: isRtl,
+                        labelStyle: pw.TextStyle(
+                          fontSize: 7.8,
+                          fontWeight: pw.FontWeight.bold,
+                          color: brandPrimary,
+                        ),
+                        valueStyle: const pw.TextStyle(
+                          fontSize: 7.8,
+                          color: PdfColors.grey800,
+                        ),
+                      ),
+                    ),
+                  ],
+
+                  // Financial Breakdown Box
+                  pw.SizedBox(height: 7),
+                  pw.Container(
+                    padding: const pw.EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 6,
+                    ),
+                    decoration: pw.BoxDecoration(
+                      color: softGoldBg,
+                      borderRadius: pw.BorderRadius.circular(6),
+                      border: pw.Border.all(
+                        color: PdfColor.fromInt(0xFFEED39A),
+                        width: 0.6,
+                      ),
+                    ),
+                    child: pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        // Left/Start column: Customer Receipt / Order Totals
+                        pw.Expanded(
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                            children: [
+                              if (o.subtotal > 0)
+                                buildReceiptLine(
+                                  isRtl ? 'المجموع الفرعي' : 'Items Subtotal',
+                                  fmtMoney(o.subtotal),
+                                ),
+                              if (!isVendorScoped) ...[
+                                if (hasMvDiscount) ...[
+                                  buildReceiptLine(
+                                    isRtl
+                                        ? 'التوصيل (قبل الخصم)'
+                                        : 'Delivery (Before Discount)',
+                                    fmtMoney(grossDeliveryFee),
+                                  ),
+                                  buildReceiptLine(
+                                    o.multiVendorDiscountPercent > 0
+                                        ? (isRtl
+                                            ? 'خصم المتاجر المتعددة (${fmtRate(o.multiVendorDiscountPercent)})'
+                                            : 'Multi-Vendor Discount (${fmtRate(o.multiVendorDiscountPercent)})')
+                                        : (isRtl
+                                            ? 'خصم المتاجر المتعددة'
+                                            : 'Multi-Vendor Discount'),
+                                    '-${fmtMoney(o.multiVendorDiscountAmount)}',
+                                    valueColor: successColor,
+                                  ),
+                                  buildReceiptLine(
+                                    isRtl
+                                        ? 'التوصيل (بعد الخصم)'
+                                        : 'Delivery (After Discount)',
+                                    fmtMoney(o.deliveryFee),
+                                    bold: true,
+                                  ),
+                                ] else if (o.deliveryFee > 0)
+                                  buildReceiptLine(
+                                    isRtl ? 'رسوم التوصيل' : 'Delivery Fee',
+                                    fmtMoney(o.deliveryFee),
+                                  ),
+                                if (o.serviceFee > 0)
+                                  buildReceiptLine(
+                                    isRtl ? 'رسوم الخدمة' : 'Service Fee',
+                                    fmtMoney(o.serviceFee),
+                                  ),
+                                if (o.tax > 0)
+                                  buildReceiptLine(
+                                    isRtl ? 'الضريبة' : 'Tax',
+                                    fmtMoney(o.tax),
+                                  ),
+                                if (o.driverBonusFee > 0)
+                                  buildReceiptLine(
+                                    isRtl ? 'حافز السائق' : 'Driver Bonus',
+                                    fmtMoney(o.driverBonusFee),
+                                  ),
+                                if (o.discount > 0)
+                                  buildReceiptLine(
+                                    o.coinsUsed > 0
+                                        ? (isRtl
+                                            ? 'خصم العملات (${o.coinsUsed})'
+                                            : 'Coin Discount (${o.coinsUsed})')
+                                        : (isRtl ? 'الخصم' : 'Discount'),
+                                    '-${fmtMoney(o.discount)}',
+                                    valueColor: successColor,
+                                  ),
+                                if (o.upfrontAmount > 0)
+                                  buildReceiptLine(
+                                    isRtl ? 'المبلغ المقدم' : 'Upfront Paid',
+                                    fmtMoney(o.upfrontAmount),
+                                  ),
+                                if (hasAnyDiscount)
+                                  buildReceiptLine(
+                                    isRtl
+                                        ? 'الإجمالي قبل الخصم'
+                                        : 'Total Before Discount',
+                                    fmtMoney(totalBeforeDiscount),
+                                  ),
+                                buildReceiptLine(
+                                  hasAnyDiscount
+                                      ? (isRtl
+                                          ? 'الإجمالي بعد الخصم'
+                                          : 'Total After Discount')
+                                      : (isRtl
+                                          ? 'الإجمالي الكلي'
+                                          : 'Grand Total'),
+                                  fmtMoney(o.grandTotal),
+                                  bold: true,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        pw.SizedBox(width: 14),
+                        // Right/End column: Settlement Breakdown
+                        pw.Expanded(
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                            children: [
+                              if (isVendorScoped) ...[
+                                buildReceiptLine(
+                                  isRtl ? 'إجمالي المتجر' : 'Store Subtotal',
+                                  fmtMoney(o.subtotal),
+                                ),
+                                buildReceiptLine(
+                                  isRtl ? 'عمولة المنصة' : 'Platform Commission',
+                                  '-${fmtMoney(o.platformCommission)}',
+                                  valueColor: dangerColor,
+                                ),
+                                buildReceiptLine(
+                                  isRtl
+                                      ? 'صافي مستحقات المتجر'
+                                      : 'Net Store Payout',
+                                  fmtMoney(o.netVendorPayout),
+                                  bold: true,
+                                  valueColor: successColor,
+                                ),
+                              ] else ...[
+                                buildReceiptLine(
+                                  isRtl ? 'عمولة المتاجر' : 'Vendor Commission',
+                                  fmtMoney(o.platformCommission),
+                                  valueColor: infoColor,
+                                ),
+                                buildReceiptLine(
+                                  isRtl
+                                      ? 'صافي مستحقات المتجر'
+                                      : 'Net Store Payout',
+                                  fmtMoney(o.netVendorPayout),
+                                ),
+                                buildReceiptLine(
+                                  isRtl ? 'أرباح السائق' : 'Driver Earnings',
+                                  fmtMoney(o.driverEarnings),
+                                  valueColor: successColor,
+                                ),
+                                if (o.driverManagerCommission > 0)
+                                  buildReceiptLine(
+                                    isRtl
+                                        ? 'نسبة مسؤول السائقين'
+                                        : 'Manager Share',
+                                    fmtMoney(o.driverManagerCommission),
+                                  ),
+                                buildReceiptLine(
+                                  isRtl
+                                      ? 'ربح المنصة من التوصيل'
+                                      : 'Platform Delivery Profit',
+                                  fmtMoney(o.platformDeliveryProfit),
+                                  bold: true,
+                                  valueColor: brandPrimary,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Special Request & Cancel Reason
+                  if ((o.specialRequest?.isNotEmpty ?? false) ||
+                      (o.cancelReason?.isNotEmpty ?? false)) ...[
+                    pw.SizedBox(height: 5),
+                    if (o.specialRequest != null &&
+                        o.specialRequest!.isNotEmpty)
+                      _buildLabelValueRow(
+                        label: isRtl ? 'ملاحظات العميل' : 'Special Request',
+                        value: o.specialRequest!,
+                        isRtl: isRtl,
+                        labelStyle: pw.TextStyle(
+                          fontSize: 7.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColors.grey700,
+                        ),
+                        valueStyle: const pw.TextStyle(
+                          fontSize: 7.5,
+                          color: PdfColors.grey800,
+                        ),
+                      ),
+                    if (o.cancelReason != null &&
+                        o.cancelReason!.isNotEmpty) ...[
+                      pw.SizedBox(height: 2),
+                      _buildLabelValueRow(
+                        label: isRtl ? 'سبب الإلغاء' : 'Cancel Reason',
+                        value: o.cancelReason!,
+                        isRtl: isRtl,
+                        labelStyle: pw.TextStyle(
+                          fontSize: 7.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: dangerColor,
+                        ),
+                        valueStyle: pw.TextStyle(
+                          fontSize: 7.5,
+                          color: dangerColor,
+                        ),
+                      ),
+                    ],
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    doc.addPage(
+      pw.MultiPage(
+        pageTheme: pw.PageTheme(
+          pageFormat: PdfPageFormat.a4,
+          theme: pw.ThemeData.withFont(base: font, bold: boldFont),
+          textDirection: direction,
+          margin: const pw.EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+        ),
+        footer: (pw.Context ctx) => _buildPageFooter(
+          ctx: ctx,
+          caption: isRtl
+              ? 'منصة اطلب - تقرير تفاصيل الطلبات ($periodLabel)'
+              : 'Otlob Platform - Detailed Orders Report ($periodLabel)',
+          isRtl: isRtl,
+          borderColor: borderColor,
+        ),
+        build: (pw.Context ctx) {
+          return [
+            // 1. Branded Executive Header
+            pw.Container(
+              decoration: pw.BoxDecoration(
+                color: brandPrimary,
+                borderRadius: pw.BorderRadius.circular(8),
+              ),
+              padding: const pw.EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 12,
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Expanded(
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          reportTitle,
+                          textAlign: startTextAlign,
+                          textDirection: direction,
+                          style: pw.TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: pw.FontWeight.bold,
+                            color: PdfColors.white,
+                          ),
+                        ),
+                        pw.SizedBox(height: 3),
+                        pw.Text(
+                          entityName != null && entityName.isNotEmpty
+                              ? '$entityName  |  $periodLabel'
+                              : periodLabel,
+                          textAlign: startTextAlign,
+                          textDirection: resolveTextDirection(
+                            entityName ?? periodLabel,
+                            isRtl: isRtl,
+                          ),
+                          style: pw.TextStyle(
+                            fontSize: 9.5,
+                            color: brandAccent,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  pw.SizedBox(width: 12),
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+                    children: [
+                      _buildBrandMark(
+                        brandAccent: brandAccent,
+                        supportsArabic: supportsArabic,
+                        logoImage: logoImage,
+                      ),
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        generatedAt,
+                        textDirection: pw.TextDirection.ltr,
+                        style: const pw.TextStyle(
+                          fontSize: 8,
+                          color: PdfColors.grey300,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 10),
+
+            // 2. Executive KPI Summary Grid
+            pw.Row(
+              children: [
+                _buildKpiCard(
+                  title: isRtl ? 'إجمالي الطلبات' : 'Total Orders',
+                  value: '$totalOrders',
+                  accentColor: brandPrimary,
+                  bgColor: cardBg,
+                  borderColor: borderColor,
+                  isRtl: isRtl,
+                ),
+                pw.SizedBox(width: 6),
+                _buildKpiCard(
+                  title: isRtl ? 'مكتملة' : 'Delivered',
+                  value: '$deliveredCount',
+                  accentColor: successColor,
+                  bgColor: cardBg,
+                  borderColor: borderColor,
+                  isRtl: isRtl,
+                ),
+                pw.SizedBox(width: 6),
+                _buildKpiCard(
+                  title: isRtl ? 'قيد التنفيذ' : 'Active',
+                  value: '$activeCount',
+                  accentColor: infoColor,
+                  bgColor: cardBg,
+                  borderColor: borderColor,
+                  isRtl: isRtl,
+                ),
+                pw.SizedBox(width: 6),
+                _buildKpiCard(
+                  title: isRtl ? 'ملغاة / مرفوضة' : 'Cancelled',
+                  value: '$cancelledCount',
+                  accentColor: dangerColor,
+                  bgColor: cardBg,
+                  borderColor: borderColor,
+                  isRtl: isRtl,
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 6),
+            if (isVendorScoped)
+              pw.Row(
+                children: [
+                  _buildKpiCard(
+                    title: isRtl ? 'إجمالي المبيعات' : 'Total Sales',
+                    value: fmtMoney(sumSubtotal),
+                    accentColor: brandPrimary,
+                    bgColor: softGoldBg,
+                    borderColor: borderColor,
+                    isRtl: isRtl,
+                  ),
+                  pw.SizedBox(width: 6),
+                  _buildKpiCard(
+                    title: isRtl ? 'عمولة المنصة' : 'Commission',
+                    value: fmtMoney(sumCommission),
+                    accentColor: dangerColor,
+                    bgColor: cardBg,
+                    borderColor: borderColor,
+                    isRtl: isRtl,
+                  ),
+                  pw.SizedBox(width: 6),
+                  _buildKpiCard(
+                    title: isRtl ? 'صافي مستحقات المتجر' : 'Net Store Payout',
+                    value: fmtMoney(sumNetVendor),
+                    accentColor: successColor,
+                    bgColor: cardBg,
+                    borderColor: borderColor,
+                    isRtl: isRtl,
+                  ),
+                ],
+              )
+            else ...[
+              pw.Row(
+                children: [
+                  _buildKpiCard(
+                    title: isRtl ? 'إجمالي المبيعات' : 'Grand Total',
+                    value: fmtMoney(sumGrandTotal),
+                    accentColor: brandPrimary,
+                    bgColor: softGoldBg,
+                    borderColor: borderColor,
+                    isRtl: isRtl,
+                  ),
+                  pw.SizedBox(width: 6),
+                  _buildKpiCard(
+                    title: isRtl ? 'إجمالي التوصيل' : 'Delivery Fees',
+                    value: fmtMoney(sumDeliveryFees),
+                    accentColor: infoColor,
+                    bgColor: cardBg,
+                    borderColor: borderColor,
+                    isRtl: isRtl,
+                  ),
+                  pw.SizedBox(width: 6),
+                  _buildKpiCard(
+                    title: isRtl ? 'إجمالي الخصومات' : 'Total Discounts',
+                    value: fmtMoney(sumDiscounts),
+                    accentColor: warningColor,
+                    bgColor: cardBg,
+                    borderColor: borderColor,
+                    isRtl: isRtl,
+                  ),
+                  pw.SizedBox(width: 6),
+                  _buildKpiCard(
+                    title: isRtl ? 'أرباح المنصة' : 'Platform Revenue',
+                    value: fmtMoney(sumPlatformTotalRevenue),
+                    accentColor: successColor,
+                    bgColor: softGoldBg,
+                    borderColor: borderColor,
+                    isRtl: isRtl,
+                  ),
+                ],
+              ),
+              pw.SizedBox(height: 6),
+              pw.Row(
+                children: [
+                  _buildKpiCard(
+                    title: isRtl ? 'ربح المنصة من التوصيل' : 'Delivery Profit',
+                    value: fmtMoney(sumDeliveryProfit),
+                    accentColor: brandPrimary,
+                    bgColor: cardBg,
+                    borderColor: borderColor,
+                    isRtl: isRtl,
+                  ),
+                  pw.SizedBox(width: 6),
+                  _buildKpiCard(
+                    title: isRtl ? 'عمولات المتاجر' : 'Vendor Commissions',
+                    value: fmtMoney(sumCommission),
+                    accentColor: infoColor,
+                    bgColor: cardBg,
+                    borderColor: borderColor,
+                    isRtl: isRtl,
+                  ),
+                  pw.SizedBox(width: 6),
+                  _buildKpiCard(
+                    title: isRtl ? 'أرباح السائقين' : 'Drivers Earnings',
+                    value: fmtMoney(sumDriverEarnings),
+                    accentColor: successColor,
+                    bgColor: cardBg,
+                    borderColor: borderColor,
+                    isRtl: isRtl,
+                  ),
+                  pw.SizedBox(width: 6),
+                  _buildKpiCard(
+                    title: isRtl ? 'نسبة مسؤولي السائقين' : 'Managers Share',
+                    value: fmtMoney(sumManagerShare),
+                    accentColor: warningColor,
+                    bgColor: cardBg,
+                    borderColor: borderColor,
+                    isRtl: isRtl,
+                  ),
+                ],
+              ),
+            ],
+            pw.SizedBox(height: 12),
+
+            // 3. Empty State or Overview Table + Per-Order Detailed Breakdown
+            if (orders.isEmpty)
+              pw.Container(
+                padding: const pw.EdgeInsets.all(24),
+                alignment: pw.Alignment.center,
+                decoration: pw.BoxDecoration(
+                  color: bgZebra,
+                  borderRadius: pw.BorderRadius.circular(8),
+                  border: pw.Border.all(color: borderColor),
+                ),
+                child: pw.Text(
+                  isRtl
+                      ? 'لا توجد طلبات مسجلة في هذه الفترة'
+                      : 'No orders recorded for this period',
+                  textDirection: direction,
+                  style: pw.TextStyle(
+                    fontSize: 11,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.grey600,
+                  ),
+                ),
+              )
+            else ...[
+              pw.Text(
+                isRtl ? 'ملخص جدول الطلبات' : 'Orders Overview Table',
+                textAlign: startTextAlign,
+                textDirection: direction,
+                style: pw.TextStyle(
+                  fontSize: 11,
+                  fontWeight: pw.FontWeight.bold,
+                  color: brandPrimary,
+                ),
+              ),
+              pw.SizedBox(height: 5),
+              _buildDirectionalTable(
+                context: ctx,
+                headers: overviewHeaders,
+                rows: overviewRows,
+                isRtl: isRtl,
+                brandPrimary: brandPrimary,
+                borderColor: borderColor,
+                bgZebra: bgZebra,
+                headerFontSize: 7.5,
+                cellFontSize: 7.2,
+                headerHeight: 22,
+                cellHeight: 19,
+                cellPadding: const pw.EdgeInsets.symmetric(
+                  horizontal: 3.5,
+                  vertical: 3.5,
+                ),
+                highlightLastRowAsTotal: true,
+                totalRowBg: softGoldBg,
+              ),
+              pw.SizedBox(height: 14),
+              pw.Text(
+                isRtl
+                    ? 'تفاصيل كل طلب ($totalOrders)'
+                    : 'Detailed Breakdown Per Order ($totalOrders)',
+                textAlign: startTextAlign,
+                textDirection: direction,
+                style: pw.TextStyle(
+                  fontSize: 11,
+                  fontWeight: pw.FontWeight.bold,
+                  color: brandPrimary,
+                ),
+              ),
+              pw.SizedBox(height: 6),
+              for (var i = 0; i < orders.length; i++)
+                buildOrderDetailCard(ctx, orders[i], i),
+            ],
           ];
         },
       ),

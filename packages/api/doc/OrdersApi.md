@@ -177,7 +177,7 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **ordersControllerAdminFindAll**
-> ApiControllerRoot200Response ordersControllerAdminFindAll(status, vendorId, driverId, customerId, page, limit)
+> ApiControllerRoot200Response ordersControllerAdminFindAll(status, vendorId, driverId, customerId, from, to, page, limit)
 
 [Admin] List all orders with filters
 
@@ -190,11 +190,13 @@ final String status = status_example; // String |
 final String vendorId = 550e8400-e29b-41d4-a716-446655440000; // String | 
 final String driverId = 550e8400-e29b-41d4-a716-446655440000; // String | 
 final String customerId = 550e8400-e29b-41d4-a716-446655440000; // String | 
+final String from = 2026-12-16T00:00:00.000Z; // String | Inclusive ISO-8601 start date/time filter on order createdAt
+final String to = 2026-12-16T23:59:59.999Z; // String | Inclusive ISO-8601 end date/time filter on order createdAt
 final num page = 1; // num | 
 final num limit = 20; // num | 
 
 try {
-    final response = api.ordersControllerAdminFindAll(status, vendorId, driverId, customerId, page, limit);
+    final response = api.ordersControllerAdminFindAll(status, vendorId, driverId, customerId, from, to, page, limit);
     print(response);
 } on DioException catch (e) {
     print('Exception when calling OrdersApi->ordersControllerAdminFindAll: $e\n');
@@ -209,6 +211,8 @@ Name | Type | Description  | Notes
  **vendorId** | **String**|  | [optional] 
  **driverId** | **String**|  | [optional] 
  **customerId** | **String**|  | [optional] 
+ **from** | **String**| Inclusive ISO-8601 start date/time filter on order createdAt | [optional] 
+ **to** | **String**| Inclusive ISO-8601 end date/time filter on order createdAt | [optional] 
  **page** | **num**|  | [optional] [default to 1]
  **limit** | **num**|  | [optional] [default to 20]
 
@@ -869,7 +873,7 @@ This endpoint does not need any parameter.
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **ordersControllerGetMyOrdersAsCustomer**
-> ApiControllerRoot200Response ordersControllerGetMyOrdersAsCustomer(status, vendorId, driverId, customerId, page, limit)
+> ApiControllerRoot200Response ordersControllerGetMyOrdersAsCustomer(status, vendorId, driverId, customerId, from, to, page, limit)
 
 Get my order history (customer)
 
@@ -882,11 +886,13 @@ final String status = status_example; // String |
 final String vendorId = 550e8400-e29b-41d4-a716-446655440000; // String | 
 final String driverId = 550e8400-e29b-41d4-a716-446655440000; // String | 
 final String customerId = 550e8400-e29b-41d4-a716-446655440000; // String | 
+final String from = 2026-12-16T00:00:00.000Z; // String | Inclusive ISO-8601 start date/time filter on order createdAt
+final String to = 2026-12-16T23:59:59.999Z; // String | Inclusive ISO-8601 end date/time filter on order createdAt
 final num page = 1; // num | 
 final num limit = 20; // num | 
 
 try {
-    final response = api.ordersControllerGetMyOrdersAsCustomer(status, vendorId, driverId, customerId, page, limit);
+    final response = api.ordersControllerGetMyOrdersAsCustomer(status, vendorId, driverId, customerId, from, to, page, limit);
     print(response);
 } on DioException catch (e) {
     print('Exception when calling OrdersApi->ordersControllerGetMyOrdersAsCustomer: $e\n');
@@ -901,6 +907,8 @@ Name | Type | Description  | Notes
  **vendorId** | **String**|  | [optional] 
  **driverId** | **String**|  | [optional] 
  **customerId** | **String**|  | [optional] 
+ **from** | **String**| Inclusive ISO-8601 start date/time filter on order createdAt | [optional] 
+ **to** | **String**| Inclusive ISO-8601 end date/time filter on order createdAt | [optional] 
  **page** | **num**|  | [optional] [default to 1]
  **limit** | **num**|  | [optional] [default to 20]
 
@@ -920,7 +928,7 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **ordersControllerGetMyOrdersAsDriver**
-> ApiControllerRoot200Response ordersControllerGetMyOrdersAsDriver(status, vendorId, driverId, customerId, page, limit)
+> ApiControllerRoot200Response ordersControllerGetMyOrdersAsDriver(status, vendorId, driverId, customerId, from, to, page, limit)
 
 Get my orders as driver
 
@@ -933,11 +941,13 @@ final String status = status_example; // String |
 final String vendorId = 550e8400-e29b-41d4-a716-446655440000; // String | 
 final String driverId = 550e8400-e29b-41d4-a716-446655440000; // String | 
 final String customerId = 550e8400-e29b-41d4-a716-446655440000; // String | 
+final String from = 2026-12-16T00:00:00.000Z; // String | Inclusive ISO-8601 start date/time filter on order createdAt
+final String to = 2026-12-16T23:59:59.999Z; // String | Inclusive ISO-8601 end date/time filter on order createdAt
 final num page = 1; // num | 
 final num limit = 20; // num | 
 
 try {
-    final response = api.ordersControllerGetMyOrdersAsDriver(status, vendorId, driverId, customerId, page, limit);
+    final response = api.ordersControllerGetMyOrdersAsDriver(status, vendorId, driverId, customerId, from, to, page, limit);
     print(response);
 } on DioException catch (e) {
     print('Exception when calling OrdersApi->ordersControllerGetMyOrdersAsDriver: $e\n');
@@ -952,6 +962,8 @@ Name | Type | Description  | Notes
  **vendorId** | **String**|  | [optional] 
  **driverId** | **String**|  | [optional] 
  **customerId** | **String**|  | [optional] 
+ **from** | **String**| Inclusive ISO-8601 start date/time filter on order createdAt | [optional] 
+ **to** | **String**| Inclusive ISO-8601 end date/time filter on order createdAt | [optional] 
  **page** | **num**|  | [optional] [default to 1]
  **limit** | **num**|  | [optional] [default to 20]
 
@@ -1137,7 +1149,7 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **ordersControllerGetVendorOrders**
-> ApiControllerRoot200Response ordersControllerGetVendorOrders(vendorId, status, vendorId2, driverId, customerId, page, limit)
+> ApiControllerRoot200Response ordersControllerGetVendorOrders(vendorId, status, vendorId2, driverId, customerId, from, to, page, limit)
 
 Get orders for a vendor (vendor member or admin)
 
@@ -1151,11 +1163,13 @@ final String status = status_example; // String |
 final String vendorId2 = 550e8400-e29b-41d4-a716-446655440000; // String | 
 final String driverId = 550e8400-e29b-41d4-a716-446655440000; // String | 
 final String customerId = 550e8400-e29b-41d4-a716-446655440000; // String | 
+final String from = 2026-12-16T00:00:00.000Z; // String | Inclusive ISO-8601 start date/time filter on order createdAt
+final String to = 2026-12-16T23:59:59.999Z; // String | Inclusive ISO-8601 end date/time filter on order createdAt
 final num page = 1; // num | 
 final num limit = 20; // num | 
 
 try {
-    final response = api.ordersControllerGetVendorOrders(vendorId, status, vendorId2, driverId, customerId, page, limit);
+    final response = api.ordersControllerGetVendorOrders(vendorId, status, vendorId2, driverId, customerId, from, to, page, limit);
     print(response);
 } on DioException catch (e) {
     print('Exception when calling OrdersApi->ordersControllerGetVendorOrders: $e\n');
@@ -1171,6 +1185,8 @@ Name | Type | Description  | Notes
  **vendorId2** | **String**|  | [optional] 
  **driverId** | **String**|  | [optional] 
  **customerId** | **String**|  | [optional] 
+ **from** | **String**| Inclusive ISO-8601 start date/time filter on order createdAt | [optional] 
+ **to** | **String**| Inclusive ISO-8601 end date/time filter on order createdAt | [optional] 
  **page** | **num**|  | [optional] [default to 1]
  **limit** | **num**|  | [optional] [default to 20]
 

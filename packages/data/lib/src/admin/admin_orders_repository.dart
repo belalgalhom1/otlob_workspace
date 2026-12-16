@@ -31,9 +31,68 @@ class AdminOrdersRepository {
     return ResponseParser.parse(response);
   }
 
-  Future<dynamic> ordersFindAll({String? vendorId, String? driverId, String? status, num? limit = 20, num? page = 1}) async {
-    final response = await _api.ordersControllerAdminFindAll(vendorId: vendorId, driverId: driverId, status: status, limit: limit, page: page);
+  Future<dynamic> ordersFindAll({
+    String? vendorId,
+    String? driverId,
+    String? status,
+    DateTime? from,
+    DateTime? to,
+    num? limit = 20,
+    num? page = 1,
+  }) async {
+    final response = await _api.ordersControllerAdminFindAll(
+      vendorId: vendorId,
+      driverId: driverId,
+      status: status,
+      from: from?.toUtc().toIso8601String(),
+      to: to?.toUtc().toIso8601String(),
+      limit: limit,
+      page: page,
+    );
     return ResponseParser.parse(response);
+  }
+
+  /// Fetches every page of orders within the inclusive `[from, to]` date-time
+  /// window (up to [maxPages] * 50 orders) for comprehensive PDF/report exports.
+  Future<List<Map<String, dynamic>>> fetchAllOrdersInRange({
+    required DateTime from,
+    required DateTime to,
+    String? vendorId,
+    String? driverId,
+    String? status,
+    int maxPages = 40,
+  }) async {
+    final all = <Map<String, dynamic>>[];
+    for (var page = 1; page <= maxPages; page++) {
+      final raw = await ordersFindAll(
+        vendorId: vendorId,
+        driverId: driverId,
+        status: status,
+        from: from,
+        to: to,
+        limit: 50,
+        page: page,
+      );
+      final List<dynamic> batch;
+      int totalPages = 1;
+      if (raw is Map) {
+        batch = raw['orders'] is List ? raw['orders'] as List<dynamic> : const [];
+        final parsedTotalPages =
+            int.tryParse((raw['totalPages'] ?? 1).toString()) ?? 1;
+        totalPages = parsedTotalPages < 1 ? 1 : parsedTotalPages;
+      } else if (raw is List) {
+        batch = raw;
+      } else {
+        batch = const [];
+      }
+      for (final item in batch) {
+        if (item is Map) {
+          all.add(Map<String, dynamic>.from(item));
+        }
+      }
+      if (page >= totalPages || batch.isEmpty) break;
+    }
+    return all;
   }
 
   Future<dynamic> ordersUpdate({required String orderId, required UpdateOrderStatusDto updateOrderStatusDto}) async {

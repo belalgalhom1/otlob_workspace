@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:ui_kit/ui_kit.dart' show OtlobGoldBullionIcon;
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/error_utils.dart';
 import '../providers/coin_history_provider.dart';
@@ -68,7 +69,11 @@ class CoinHistoryScreen extends ConsumerWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.stars_rounded, color: Colors.grey.withValues(alpha: 0.3), size: 100),
+                      OtlobGoldBullionIcon(
+                        size: 84,
+                        monochromeColor: Colors.grey.withValues(alpha: 0.35),
+                        showSparkle: false,
+                      ),
                       const SizedBox(height: 16),
                       Text(
                         isAr ? 'لا توجد معاملات بعد' : 'No transactions yet',
@@ -130,12 +135,16 @@ class CoinHistoryScreen extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.3),
+              color: const Color(0xFF1F1606).withValues(alpha: 0.24),
               shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.35),
+                width: 1.5,
+              ),
             ),
-            child: const Icon(Icons.stars_rounded, color: Colors.white, size: 48),
+            child: const OtlobGoldBullionIcon(size: 48),
           ),
           const SizedBox(height: 16),
           Text(

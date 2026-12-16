@@ -11,6 +11,7 @@ import {
   ArrayMaxSize,
   IsNumber,
   IsInt,
+  IsISO8601,
   Min,
   Max,
   MaxLength,
@@ -362,6 +363,22 @@ export class QueryOrdersDto {
   @IsUUID()
   @IsOptional()
   customerId?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-12-16T00:00:00.000Z',
+    description: 'Inclusive ISO-8601 start date/time filter on order createdAt',
+  })
+  @IsISO8601()
+  @IsOptional()
+  from?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-12-16T23:59:59.999Z',
+    description: 'Inclusive ISO-8601 end date/time filter on order createdAt',
+  })
+  @IsISO8601()
+  @IsOptional()
+  to?: string;
 
   @ApiProperty({ example: 1, required: false, default: 1 })
   @IsOptional()

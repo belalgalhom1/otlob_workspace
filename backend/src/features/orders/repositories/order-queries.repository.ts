@@ -23,6 +23,8 @@ export interface OrderFilters {
   customerId?: string;
   driverId?: string;
   driverIds?: string[];
+  from?: string;
+  to?: string;
   page?: number;
   limit?: number;
 }
@@ -439,9 +441,30 @@ export class OrderQueriesRepository {
     const hasVendorScopes =
       Array.isArray(filters.vendorScopes) && filters.vendorScopes.length > 0;
 
+    const parseOrderDateBound = (
+      raw: string | undefined,
+      isEnd: boolean,
+    ): Date | undefined => {
+      const trimmed = raw?.trim();
+      if (!trimmed) return undefined;
+      const iso = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+        ? `${trimmed}T${isEnd ? '23:59:59.999' : '00:00:00.000'}Z`
+        : trimmed;
+      const parsed = new Date(iso);
+      return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+    };
+    const fromDate = parseOrderDateBound(filters.from, false);
+    const toDate = parseOrderDateBound(filters.to, true);
+
     const buildWhere = (status?: OrderStatus): Prisma.OrderWhereInput => {
       const w: Prisma.OrderWhereInput = { deletedAt: null };
       if (filters.customerId) w.customerId = filters.customerId;
+      if (fromDate || toDate) {
+        w.createdAt = {
+          ...(fromDate ? { gte: fromDate } : {}),
+          ...(toDate ? { lte: toDate } : {}),
+        };
+      }
 
       const localAnd: Prisma.OrderWhereInput[] = [];
       const localDriverStatusFilter =

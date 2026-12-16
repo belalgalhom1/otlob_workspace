@@ -5,6 +5,7 @@ import 'package:ui_kit/ui_kit.dart';
 import 'package:vendor/core/utils/error_utils.dart';
 
 import '../data/wallet_localization.dart';
+import 'daily_orders_pdf_export_helper.dart';
 import 'platform_statistics_provider.dart';
 
 class PlatformStatisticsScreen extends ConsumerWidget {
@@ -28,6 +29,12 @@ class PlatformStatisticsScreen extends ConsumerWidget {
         chartTitleEn: 'Admin Revenue Trend',
         tooltipSuffix: cur(),
         filenamePrefix: 'platform_statistics',
+        onExportOrdersPdf: (ctx, range) =>
+            DailyOrdersPdfExportHelper.exportPlatformOrdersPdf(
+          context: ctx,
+          ref: ref,
+          range: range,
+        ),
         fetch: (period, {from, to}) => ref.refresh(
             platformStatisticsProvider((
               period: period,

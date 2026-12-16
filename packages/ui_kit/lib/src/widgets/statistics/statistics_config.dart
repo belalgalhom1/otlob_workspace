@@ -57,6 +57,8 @@ class StatisticsConfig {
   final String? entityName;
   final List<StatisticExportSection>? exportSections;
   final Color? backgroundColor;
+  final Future<void> Function(BuildContext context, DateTimeRange activeRange)?
+      onExportOrdersPdf;
 
   const StatisticsConfig({
     required this.titleAr,
@@ -73,6 +75,7 @@ class StatisticsConfig {
     this.entityName,
     this.exportSections,
     this.backgroundColor,
+    this.onExportOrdersPdf,
   });
 }
 

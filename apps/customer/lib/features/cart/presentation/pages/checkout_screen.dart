@@ -4,7 +4,12 @@ import 'package:go_router/go_router.dart';
 import 'package:lottie/lottie.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui_kit/ui_kit.dart'
-    show AppDialog, AppDialogHeader, AppDialogStyles, AppNetworkAvatar;
+    show
+        AppDialog,
+        AppDialogHeader,
+        AppDialogStyles,
+        AppNetworkAvatar,
+        OtlobGoldBullionIcon;
 import '../../../../core/utils/image_utils.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -1336,8 +1341,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                         Expanded(
                           child: Row(
                             children: [
-                              const Icon(Icons.stars_rounded, color: Color(0xFFFFB300), size: 18),
-                              const SizedBox(width: 4),
+                              const OtlobGoldBullionIcon(size: 20),
+                              const SizedBox(width: 6),
                               Flexible(
                                 child: Text(
                                   s.isArabic ? 'استخدام ${coinState.currentBalance} عملة' : 'Use ${coinState.currentBalance} Coins',
@@ -1492,7 +1497,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        const Icon(Icons.stars_rounded, color: Color(0xFFFFB300), size: 16),
+                        const OtlobGoldBullionIcon(size: 18),
                         const SizedBox(width: 6),
                         Text(
                           s.isArabic

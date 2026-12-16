@@ -328,6 +328,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         _buildNavTile(
                           context: context,
                           icon: Icons.stars_rounded,
+                          leadingIcon: const OtlobGoldBullionIcon(size: 22),
                           title: s.isArabic ? 'عملاتي' : 'My Coins',
                           trailing: Consumer(
                             builder: (context, ref, _) {
@@ -341,8 +342,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(Icons.stars_rounded, color: Color(0xFFFFB300), size: 14),
-                                    const SizedBox(width: 4),
+                                    const OtlobGoldBullionIcon(size: 16),
+                                    const SizedBox(width: 5),
                                     Text(
                                       '${coinState.currentBalance}',
                                       style: const TextStyle(
@@ -727,6 +728,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     Key? key,
     required BuildContext context,
     required IconData icon,
+    Widget? leadingIcon,
     Color? iconColor,
     required String title,
     required VoidCallback onTap,
@@ -742,7 +744,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           color: effectiveIconColor.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Icon(icon, color: effectiveIconColor, size: 22),
+        child: leadingIcon ?? Icon(icon, color: effectiveIconColor, size: 22),
       ),
       title: Text(
         title,

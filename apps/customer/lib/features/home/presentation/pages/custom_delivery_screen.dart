@@ -13,7 +13,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:ui_kit/ui_kit.dart'
-    show AppMapStyle, AppMapTileLayer, NavigationRoutePolylines;
+    show
+        AppMapStyle,
+        AppMapTileLayer,
+        NavigationRoutePolylines,
+        OtlobGoldBullionIcon;
 
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/providers/platform_settings_provider.dart';
@@ -2285,12 +2289,8 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
-                      Icons.stars_rounded,
-                      size: 15,
-                      color: SpecialDeliveryTokens.gold,
-                    ),
-                    const SizedBox(width: 4),
+                    const OtlobGoldBullionIcon(size: 17),
+                    const SizedBox(width: 5),
                     Text(
                       isAr
                           ? 'استخدام ${coinState.currentBalance} عملة'

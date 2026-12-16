@@ -406,6 +406,7 @@ export class OrdersController {
     Permission.MANAGE_ORDERS,
     Permission.MANAGE_VENDORS,
     Permission.MANAGE_DRIVERS,
+    Permission.VIEW_STATISTICS,
     { mode: 'any' },
   )
   @ApiOperation({ summary: '[Admin] List all orders with filters' })

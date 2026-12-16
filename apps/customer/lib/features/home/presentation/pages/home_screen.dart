@@ -9,7 +9,11 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:otlob_customer/core/utils/error_utils.dart';
 import 'package:ui_kit/ui_kit.dart'
-    show ExternalActionLauncher, NightSkyBackground, TypewriterAnimatedHint;
+    show
+        ExternalActionLauncher,
+        NightSkyBackground,
+        OtlobGoldBullionIcon,
+        TypewriterAnimatedHint;
 
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/providers/platform_settings_provider.dart';
@@ -864,21 +868,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             height: 1.1,
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        Container(
-                          width: 16,
-                          height: 16,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: HomeDesignTokens.gold,
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
-                            Icons.star_rounded,
-                            size: 11.5,
-                            color: HomeDesignTokens.darkOnGold,
-                          ),
-                        ),
+                        const SizedBox(width: 5),
+                        const OtlobGoldBullionIcon(size: 19),
                       ],
                     ),
                   ),

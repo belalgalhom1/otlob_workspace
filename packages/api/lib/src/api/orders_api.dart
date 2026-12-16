@@ -338,6 +338,8 @@ class OrdersApi {
   /// * [vendorId] 
   /// * [driverId] 
   /// * [customerId] 
+  /// * [from] - Inclusive ISO-8601 start date/time filter on order createdAt
+  /// * [to] - Inclusive ISO-8601 end date/time filter on order createdAt
   /// * [page] 
   /// * [limit] 
   /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
@@ -354,6 +356,8 @@ class OrdersApi {
     String? vendorId,
     String? driverId,
     String? customerId,
+    String? from,
+    String? to,
     num? page = 1,
     num? limit = 20,
     CancelToken? cancelToken,
@@ -387,6 +391,8 @@ class OrdersApi {
       if (vendorId != null) r'vendorId': encodeQueryParameter(_serializers, vendorId, const FullType(String)),
       if (driverId != null) r'driverId': encodeQueryParameter(_serializers, driverId, const FullType(String)),
       if (customerId != null) r'customerId': encodeQueryParameter(_serializers, customerId, const FullType(String)),
+      if (from != null) r'from': encodeQueryParameter(_serializers, from, const FullType(String)),
+      if (to != null) r'to': encodeQueryParameter(_serializers, to, const FullType(String)),
       if (page != null) r'page': encodeQueryParameter(_serializers, page, const FullType(num)),
       if (limit != null) r'limit': encodeQueryParameter(_serializers, limit, const FullType(num)),
     };
@@ -1967,6 +1973,8 @@ class OrdersApi {
   /// * [vendorId] 
   /// * [driverId] 
   /// * [customerId] 
+  /// * [from] - Inclusive ISO-8601 start date/time filter on order createdAt
+  /// * [to] - Inclusive ISO-8601 end date/time filter on order createdAt
   /// * [page] 
   /// * [limit] 
   /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
@@ -1983,6 +1991,8 @@ class OrdersApi {
     String? vendorId,
     String? driverId,
     String? customerId,
+    String? from,
+    String? to,
     num? page = 1,
     num? limit = 20,
     CancelToken? cancelToken,
@@ -2016,6 +2026,8 @@ class OrdersApi {
       if (vendorId != null) r'vendorId': encodeQueryParameter(_serializers, vendorId, const FullType(String)),
       if (driverId != null) r'driverId': encodeQueryParameter(_serializers, driverId, const FullType(String)),
       if (customerId != null) r'customerId': encodeQueryParameter(_serializers, customerId, const FullType(String)),
+      if (from != null) r'from': encodeQueryParameter(_serializers, from, const FullType(String)),
+      if (to != null) r'to': encodeQueryParameter(_serializers, to, const FullType(String)),
       if (page != null) r'page': encodeQueryParameter(_serializers, page, const FullType(num)),
       if (limit != null) r'limit': encodeQueryParameter(_serializers, limit, const FullType(num)),
     };
@@ -2068,6 +2080,8 @@ class OrdersApi {
   /// * [vendorId] 
   /// * [driverId] 
   /// * [customerId] 
+  /// * [from] - Inclusive ISO-8601 start date/time filter on order createdAt
+  /// * [to] - Inclusive ISO-8601 end date/time filter on order createdAt
   /// * [page] 
   /// * [limit] 
   /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
@@ -2084,6 +2098,8 @@ class OrdersApi {
     String? vendorId,
     String? driverId,
     String? customerId,
+    String? from,
+    String? to,
     num? page = 1,
     num? limit = 20,
     CancelToken? cancelToken,
@@ -2117,6 +2133,8 @@ class OrdersApi {
       if (vendorId != null) r'vendorId': encodeQueryParameter(_serializers, vendorId, const FullType(String)),
       if (driverId != null) r'driverId': encodeQueryParameter(_serializers, driverId, const FullType(String)),
       if (customerId != null) r'customerId': encodeQueryParameter(_serializers, customerId, const FullType(String)),
+      if (from != null) r'from': encodeQueryParameter(_serializers, from, const FullType(String)),
+      if (to != null) r'to': encodeQueryParameter(_serializers, to, const FullType(String)),
       if (page != null) r'page': encodeQueryParameter(_serializers, page, const FullType(num)),
       if (limit != null) r'limit': encodeQueryParameter(_serializers, limit, const FullType(num)),
     };
@@ -2506,6 +2524,8 @@ class OrdersApi {
   /// * [vendorId2] 
   /// * [driverId] 
   /// * [customerId] 
+  /// * [from] - Inclusive ISO-8601 start date/time filter on order createdAt
+  /// * [to] - Inclusive ISO-8601 end date/time filter on order createdAt
   /// * [page] 
   /// * [limit] 
   /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
@@ -2523,6 +2543,8 @@ class OrdersApi {
     String? vendorId2,
     String? driverId,
     String? customerId,
+    String? from,
+    String? to,
     num? page = 1,
     num? limit = 20,
     CancelToken? cancelToken,
@@ -2556,6 +2578,8 @@ class OrdersApi {
       if (vendorId2 != null) r'vendorId': encodeQueryParameter(_serializers, vendorId2, const FullType(String)),
       if (driverId != null) r'driverId': encodeQueryParameter(_serializers, driverId, const FullType(String)),
       if (customerId != null) r'customerId': encodeQueryParameter(_serializers, customerId, const FullType(String)),
+      if (from != null) r'from': encodeQueryParameter(_serializers, from, const FullType(String)),
+      if (to != null) r'to': encodeQueryParameter(_serializers, to, const FullType(String)),
       if (page != null) r'page': encodeQueryParameter(_serializers, page, const FullType(num)),
       if (limit != null) r'limit': encodeQueryParameter(_serializers, limit, const FullType(num)),
     };

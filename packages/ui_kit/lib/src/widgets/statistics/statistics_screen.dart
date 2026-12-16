@@ -56,12 +56,52 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   String _period = 'DAILY';
   DateTimeRange? _customRange;
   late Future<List<dynamic>> _future;
+  bool _isExportingOrdersPdf = false;
 
   bool get _isArabic =>
       Localizations.localeOf(context).languageCode == 'ar';
 
   DateTimeRange get _activeRange =>
       _customRange ?? StatisticsDateUtils.rangeForPresetPeriod(_period);
+
+  bool get _isTodayOnly {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final start = DateTime(
+      _activeRange.start.year,
+      _activeRange.start.month,
+      _activeRange.start.day,
+    );
+    final end = DateTime(
+      _activeRange.end.year,
+      _activeRange.end.month,
+      _activeRange.end.day,
+    );
+    return start == today && end == today;
+  }
+
+  Future<void> _exportOrdersPdf() async {
+    final handler = widget.config.onExportOrdersPdf;
+    if (handler == null || _isExportingOrdersPdf) return;
+    setState(() => _isExportingOrdersPdf = true);
+    try {
+      await handler(context, _activeRange);
+    } catch (e) {
+      if (!mounted) return;
+      final msg = widget.errorFormatter != null
+          ? widget.errorFormatter!(context, e)
+          : (_isArabic
+              ? 'تعذر تصدير تقرير الطلبات. يرجى المحاولة مرة أخرى.'
+              : 'Failed to export orders report. Please try again.');
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(msg), backgroundColor: AppColors.error),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isExportingOrdersPdf = false);
+      }
+    }
+  }
 
   String get _effectiveFetchPeriod =>
       StatisticsDateUtils.periodForRange(_activeRange);
@@ -293,6 +333,44 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                       ],
                     ),
                   ),
+                  if (config.onExportOrdersPdf != null)
+                    ElevatedButton.icon(
+                      onPressed:
+                          _isExportingOrdersPdf ? null : _exportOrdersPdf,
+                      icon: _isExportingOrdersPdf
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.onPrimary,
+                              ),
+                            )
+                          : const Icon(LucideIcons.fileText, size: 15),
+                      label: Text(
+                        _isTodayOnly
+                            ? (_isArabic
+                                ? 'طلبات اليوم PDF'
+                                : "Today's Orders PDF")
+                            : (_isArabic
+                                ? 'طلبات الفترة PDF'
+                                : 'Period Orders PDF'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.onPrimary,
+                        elevation: 0,
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
