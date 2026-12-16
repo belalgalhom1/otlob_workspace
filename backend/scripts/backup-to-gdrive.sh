@@ -19,8 +19,9 @@ ENV_FILE="${ENV_FILE:-$APP_DIR/.env}"
 RCLONE_REMOTE="${RCLONE_REMOTE:-gdrive}"
 RCLONE_BASE_PATH="${RCLONE_BASE_PATH:-otlob-backups}"
 
-# Retention window in days for uploaded ZIP backups on Google Drive
-RETENTION_DAYS="${RETENTION_DAYS:-14}"
+# Number of latest ZIP backups to keep on Google Drive (1 = keep only the newest
+# backup, automatically deleting the previous one AFTER the new upload succeeds)
+KEEP_BACKUPS="${KEEP_BACKUPS:-1}"
 
 # Set to "true" to also include heavy/regenerable folders in the ZIP
 INCLUDE_NODE_MODULES="${INCLUDE_NODE_MODULES:-false}"
@@ -184,10 +185,22 @@ rclone copyto \
 
 log "Upload completed successfully."
 
-# ─── 4. Prune Old ZIP Backups Beyond Retention Window ─────────────────────────
-if [[ "$RETENTION_DAYS" -gt 0 ]]; then
-  log "Pruning Google Drive backups older than ${RETENTION_DAYS} days..."
-  rclone delete "$DEST_ROOT" --include "otlob_backup_*.zip" --min-age "${RETENTION_DAYS}d" || true
+# ─── 4. Verify New Upload & Delete Previous Backups ───────────────────────────
+if [[ "$KEEP_BACKUPS" -gt 0 ]]; then
+  log "Verifying uploaded backup before cleaning older backups..."
+  if rclone lsf "$DEST_ROOT" --include "$ZIP_FILENAME" | grep -Fxq "$ZIP_FILENAME"; then
+    # Filenames contain sortable YYYY-MM-DD_HH-MM-SS timestamps; keep the newest N
+    OLD_BACKUPS="$(rclone lsf "$DEST_ROOT" --include "otlob_backup_*.zip" | sort -r | tail -n +"$((KEEP_BACKUPS + 1))")"
+    if [[ -n "$OLD_BACKUPS" ]]; then
+      while IFS= read -r old_file; do
+        [[ -z "$old_file" ]] && continue
+        log "Deleting old backup from Google Drive: $old_file"
+        rclone deletefile "${DEST_ROOT}/${old_file}" --drive-use-trash=false || true
+      done <<< "$OLD_BACKUPS"
+    fi
+  else
+    log "WARN: Could not verify ${ZIP_FILENAME} on Drive — keeping existing backups untouched."
+  fi
 fi
 
 log "=== Full backup finished successfully (${ZIP_FILENAME}, ${ZIP_SIZE}) ==="
