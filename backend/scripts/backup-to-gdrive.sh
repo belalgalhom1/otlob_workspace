@@ -59,6 +59,14 @@ fi
 [[ -d "$APP_DIR" ]] || die "Project directory not found at $APP_DIR"
 [[ -f "$ENV_FILE" ]] || die ".env file not found at $ENV_FILE"
 
+# Staging directory (always cleaned up on exit)
+TIMESTAMP="$(date '+%Y-%m-%d_%H-%M-%S')"
+TMP_DIR="$(mktemp -d -t otlob-backup-XXXXXX)"
+cleanup() {
+  rm -rf "$TMP_DIR"
+}
+trap cleanup EXIT
+
 # Extract DATABASE_URL safely without executing .env as shell code
 RAW_DB_URL="$(grep -E '^[[:space:]]*DATABASE_URL=' "$ENV_FILE" | tail -n 1 | sed -E 's/^[[:space:]]*DATABASE_URL=//')"
 RAW_DB_URL="${RAW_DB_URL%\"}"
@@ -69,16 +77,47 @@ RAW_DB_URL="${RAW_DB_URL%$'\r'}"
 
 [[ -n "$RAW_DB_URL" ]] || die "DATABASE_URL is empty or missing in $ENV_FILE"
 
-# Strip Prisma-only `?schema=...` query param so pg_dump accepts the URI cleanly
-CLEAN_DB_URL="$(printf '%s' "$RAW_DB_URL" | sed -E 's/([?&])schema=[^&]*&?/\1/g; s/[?&]$//')"
+# Strip Prisma-only `?schema=...` and safely parse credentials even if the
+# password contains `@`, `#`, `:`, or other special characters.
+require_cmd node
 
-# Staging directory (always cleaned up on exit)
-TIMESTAMP="$(date '+%Y-%m-%d_%H-%M-%S')"
-TMP_DIR="$(mktemp -d -t otlob-backup-XXXXXX)"
-cleanup() {
-  rm -rf "$TMP_DIR"
-}
-trap cleanup EXIT
+DB_PARTS_FILE="${TMP_DIR}/db.env"
+node -e '
+const fs = require("fs");
+const raw = process.argv[1] || "";
+const noScheme = raw.replace(/^postgres(?:ql)?:\/\//i, "");
+const lastAt = noScheme.lastIndexOf("@");
+const auth = lastAt >= 0 ? noScheme.slice(0, lastAt) : "";
+const rest = lastAt >= 0 ? noScheme.slice(lastAt + 1) : noScheme;
+const colonIdx = auth.indexOf(":");
+const rawUser = colonIdx >= 0 ? auth.slice(0, colonIdx) : auth;
+const rawPass = colonIdx >= 0 ? auth.slice(colonIdx + 1) : "";
+const safeDecode = (v) => { try { return decodeURIComponent(v); } catch { return v; } };
+const slashIdx = rest.indexOf("/");
+const hostPort = slashIdx >= 0 ? rest.slice(0, slashIdx) : rest;
+const dbAndQuery = slashIdx >= 0 ? rest.slice(slashIdx + 1) : "";
+const dbName = dbAndQuery.split("?")[0];
+const hpColon = hostPort.lastIndexOf(":");
+const host = hpColon >= 0 ? hostPort.slice(0, hpColon) : hostPort;
+const port = hpColon >= 0 ? hostPort.slice(hpColon + 1) : "5432";
+const sq = String.fromCharCode(39);
+const shQuote = (v) => sq + String(v).split(sq).join(sq + "\\" + sq + sq) + sq;
+const out = [
+  "PGHOST=" + shQuote(host || "localhost"),
+  "PGPORT=" + shQuote(port || "5432"),
+  "PGUSER=" + shQuote(safeDecode(rawUser)),
+  "PGPASSWORD=" + shQuote(safeDecode(rawPass)),
+  "PGDATABASE=" + shQuote(safeDecode(dbName)),
+].join("\n") + "\n";
+fs.writeFileSync(process.argv[2], out, { mode: 0o600 });
+' "$RAW_DB_URL" "$DB_PARTS_FILE"
+
+# shellcheck disable=SC1090
+source "$DB_PARTS_FILE"
+export PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE
+rm -f "$DB_PARTS_FILE"
+
+[[ -n "${PGDATABASE:-}" ]] || die "Could not parse database name from DATABASE_URL"
 
 DEST_ROOT="${RCLONE_REMOTE}:${RCLONE_BASE_PATH}"
 ZIP_FILENAME="otlob_backup_${TIMESTAMP}.zip"
@@ -97,8 +136,7 @@ pg_dump \
   --compress=6 \
   --no-owner \
   --no-privileges \
-  --file="$DB_DUMP_PATH" \
-  "$CLEAN_DB_URL"
+  --file="$DB_DUMP_PATH"
 
 [[ -s "$DB_DUMP_PATH" ]] || die "Database dump file is empty!"
 DB_SIZE="$(du -h "$DB_DUMP_PATH" | awk '{print $1}')"
