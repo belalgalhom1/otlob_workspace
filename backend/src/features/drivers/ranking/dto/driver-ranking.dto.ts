@@ -251,7 +251,7 @@ export class DriverRankingScheduleStatusDto {
   @ApiProperty({ example: 'WEEKLY' })
   frequency!: string;
 
-  @ApiProperty({ example: 'MONDAY' })
+  @ApiProperty({ example: 'FRIDAY' })
   evaluationDay!: string;
 
   @ApiProperty({ example: 'Africa/Cairo' })

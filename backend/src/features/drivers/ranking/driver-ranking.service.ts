@@ -22,6 +22,8 @@ import { EVENTS } from '../../../common/events/event-names';
 import type { JwtAccessPayload } from '../../../common/interfaces/jwt-payload.interface';
 import {
   appTimeZone,
+  DRIVER_RANKING_EVALUATION_DAY,
+  DRIVER_RANKING_EVALUATION_WEEKDAY,
   formatEvalTimeHhMm,
   getCairoWeekBounds,
   getNextScheduledEvaluationUtc,
@@ -91,7 +93,7 @@ export class DriverRankingService {
       enabled: autoEvalEnabled,
       evalTime,
       frequency: 'WEEKLY',
-      evaluationDay: 'MONDAY',
+      evaluationDay: DRIVER_RANKING_EVALUATION_DAY,
       timezone: tz,
       goldThreshold: Number(settings.driverRankingGoldThreshold ?? 95),
       silverThreshold: Number(settings.driverRankingSilverThreshold ?? 85),
@@ -242,9 +244,9 @@ export class DriverRankingService {
         return;
       }
 
-      // Automatic evaluations execute strictly on Mondays in `tz` so mid-week
-      // initial deploys or mid-week schedule edits affect future Mondays only.
-      if (tzParts(now, tz).weekday !== 1) {
+      // Automatic evaluations execute strictly on Fridays in `tz` so mid-week
+      // initial deploys or mid-week schedule edits affect future Fridays only.
+      if (tzParts(now, tz).weekday !== DRIVER_RANKING_EVALUATION_WEEKDAY) {
         return;
       }
 

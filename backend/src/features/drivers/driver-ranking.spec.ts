@@ -277,38 +277,39 @@ describe('Weekly Driver Ranking System', () => {
     });
   });
 
-  describe('Cairo Monday-start week boundaries & DST handling', () => {
-    it('computes previous completed Monday-Sunday ISO week strictly in Africa/Cairo', () => {
-      // Monday Nov 9, 2026 00:05 Cairo (UTC+2) => Sunday Nov 8 22:05 UTC
-      const mondayCairo = new Date('2026-11-08T22:05:00.000Z');
-      const prev = getPreviousCompletedCairoWeek(mondayCairo, 'Africa/Cairo');
-      expect(prev.monday.year).toBe(2026);
-      expect(prev.monday.month).toBe(11);
-      expect(prev.monday.day).toBe(2);
-      expect(prev.sunday.year).toBe(2026);
-      expect(prev.sunday.month).toBe(11);
-      expect(prev.sunday.day).toBe(8);
-      expect(prev.periodKey).toBe('2026-W45');
-      expect(prev.periodStart.toISOString()).toBe('2026-11-01T22:00:00.000Z');
-      expect(prev.periodEnd.toISOString()).toBe('2026-11-08T21:59:59.999Z');
+  describe('Cairo Friday-start week boundaries & DST handling', () => {
+    it('computes previous completed Friday-Thursday week strictly in Africa/Cairo', () => {
+      // Friday Nov 13, 2026 00:05 Cairo (UTC+2) => Thursday Nov 12 22:05 UTC
+      const fridayCairo = new Date('2026-11-12T22:05:00.000Z');
+      const prev = getPreviousCompletedCairoWeek(fridayCairo, 'Africa/Cairo');
+      expect(prev.weekStart.year).toBe(2026);
+      expect(prev.weekStart.month).toBe(11);
+      expect(prev.weekStart.day).toBe(6);
+      expect(prev.weekEnd.year).toBe(2026);
+      expect(prev.weekEnd.month).toBe(11);
+      expect(prev.weekEnd.day).toBe(12);
+      expect(prev.periodKey).toBe('2026-11-06');
+      expect(prev.periodStart.toISOString()).toBe('2026-11-05T22:00:00.000Z');
+      expect(prev.periodEnd.toISOString()).toBe('2026-11-12T21:59:59.999Z');
     });
 
-    it('handles year-boundary ISO weeks (Dec 29 -> Jan 4) and Egypt DST transitions cleanly', () => {
+    it('handles year-boundary ISO weeks and Egypt DST transitions cleanly', () => {
       expect(
         isoWeekKeyFromMonday({ year: 2025, month: 12, day: 29 }),
       ).toBe('2026-W01');
 
       // Egypt spring-forward DST happens last Friday of April (April 24, 2026: UTC+2 -> UTC+3)
-      // Week Mon Apr 20 -> Sun Apr 26 spans DST jump; week length is 167 hours cleanly.
-      const insideDstWeek = new Date('2026-04-22T12:00:00.000Z');
+      // Week Fri Apr 24 -> Thu Apr 30 starts on DST day in Africa/Cairo cleanly.
+      const insideDstWeek = new Date('2026-04-26T12:00:00.000Z');
       const bounds = getCairoWeekBounds(insideDstWeek, 'Africa/Cairo');
-      expect(bounds.periodKey).toBe('2026-W17');
-      expect(bounds.periodStart.toISOString()).toBe('2026-04-19T22:00:00.000Z');
-      expect(bounds.periodEnd.toISOString()).toBe('2026-04-26T20:59:59.999Z');
+      expect(bounds.periodKey).toBe('2026-04-24');
+      expect(bounds.weekStart).toMatchObject({ year: 2026, month: 4, day: 24, weekday: 5 });
+      expect(bounds.weekEnd).toMatchObject({ year: 2026, month: 4, day: 30, weekday: 4 });
+      expect(bounds.periodEnd.toISOString()).toBe('2026-04-30T20:59:59.999Z');
 
-      // Once W45 is completed, next scheduled evaluation jumps to Monday Nov 16 00:05 Cairo
+      // Once previous week is completed, next scheduled evaluation jumps to Friday Nov 20 00:05 Cairo
       const next = getNextScheduledEvaluationUtc(
-        new Date('2026-11-09T10:00:00.000Z'),
+        new Date('2026-11-13T10:00:00.000Z'),
         '00:05',
         true,
         'Africa/Cairo',
@@ -317,59 +318,59 @@ describe('Weekly Driver Ranking System', () => {
       expect(nextParts).toMatchObject({
         year: 2026,
         month: 11,
-        day: 16,
-        weekday: 1,
+        day: 20,
+        weekday: 5,
       });
     });
 
-    it('never returns a past timestamp on Tue-Sun and honors Monday timing + autoEvalEnabled', () => {
-      // Friday Nov 13, 2026 12:00 Cairo, even when previous week run doesn't exist -> next Monday Nov 16 00:05
-      const fridayNow = new Date('2026-11-13T10:00:00.000Z');
-      const fromFriday = getNextScheduledEvaluationUtc(
-        fridayNow,
+    it('never returns a past timestamp on Sat-Thu and honors Friday timing + autoEvalEnabled', () => {
+      // Monday Nov 16, 2026 12:00 Cairo, even when previous week run doesn't exist -> next Friday Nov 20 00:05
+      const mondayNow = new Date('2026-11-16T10:00:00.000Z');
+      const fromMonday = getNextScheduledEvaluationUtc(
+        mondayNow,
         '00:05',
         false,
         'Africa/Cairo',
         true,
       );
-      expect(fromFriday.getTime()).toBeGreaterThan(fridayNow.getTime());
-      expect(tzParts(fromFriday, 'Africa/Cairo')).toMatchObject({
+      expect(fromMonday.getTime()).toBeGreaterThan(mondayNow.getTime());
+      expect(tzParts(fromMonday, 'Africa/Cairo')).toMatchObject({
         year: 2026,
         month: 11,
-        day: 16,
-        weekday: 1,
+        day: 20,
+        weekday: 5,
       });
 
-      // Monday Nov 9, 2026 00:02 Cairo (before 00:05) -> today Nov 9 00:05
-      const mondayBefore = new Date('2026-11-08T22:02:00.000Z');
-      const fromMondayBefore = getNextScheduledEvaluationUtc(
-        mondayBefore,
+      // Friday Nov 13, 2026 00:02 Cairo (before 00:05) -> today Nov 13 00:05
+      const fridayBefore = new Date('2026-11-12T22:02:00.000Z');
+      const fromFridayBefore = getNextScheduledEvaluationUtc(
+        fridayBefore,
         '00:05',
         false,
         'Africa/Cairo',
         false,
       );
-      expect(tzParts(fromMondayBefore, 'Africa/Cairo')).toMatchObject({
+      expect(tzParts(fromFridayBefore, 'Africa/Cairo')).toMatchObject({
         year: 2026,
         month: 11,
-        day: 9,
-        weekday: 1,
+        day: 13,
+        weekday: 5,
       });
 
-      // Monday Nov 9, 2026 10:00 Cairo (after 00:05) with autoEvalEnabled=false -> next Monday Nov 16
-      const mondayAfterDisabled = new Date('2026-11-09T08:00:00.000Z');
-      const fromMondayDisabled = getNextScheduledEvaluationUtc(
-        mondayAfterDisabled,
+      // Friday Nov 13, 2026 10:00 Cairo (after 00:05) with autoEvalEnabled=false -> next Friday Nov 20
+      const fridayAfterDisabled = new Date('2026-11-13T08:00:00.000Z');
+      const fromFridayDisabled = getNextScheduledEvaluationUtc(
+        fridayAfterDisabled,
         '00:05',
         false,
         'Africa/Cairo',
         false,
       );
-      expect(tzParts(fromMondayDisabled, 'Africa/Cairo')).toMatchObject({
+      expect(tzParts(fromFridayDisabled, 'Africa/Cairo')).toMatchObject({
         year: 2026,
         month: 11,
-        day: 16,
-        weekday: 1,
+        day: 20,
+        weekday: 5,
       });
     });
   });
@@ -1020,23 +1021,23 @@ describe('Weekly Driver Ranking System', () => {
       }
     });
 
-    it('checkAndRunScheduledEvaluation triggers only on Monday after evalTime and recovers stale RUNNING runs', async () => {
+    it('checkAndRunScheduledEvaluation triggers only on Friday after evalTime and recovers stale RUNNING runs', async () => {
       jest.useFakeTimers();
       try {
         const h = makeRankingServiceHarness();
 
-        // Wednesday -> never auto-runs previous week mid-week
-        jest.setSystemTime(new Date('2026-11-11T10:00:00.000Z'));
+        // Monday -> never auto-runs previous week mid-week
+        jest.setSystemTime(new Date('2026-11-16T10:00:00.000Z'));
         await h.service.checkAndRunScheduledEvaluation();
         expect(h.runs).toHaveLength(0);
 
-        // Monday before evalTime (00:05 Cairo = Sun 22:05 UTC; at 22:02 UTC it's 00:02 Cairo) -> skipped
-        jest.setSystemTime(new Date('2026-11-15T22:02:00.000Z'));
+        // Friday before evalTime (00:05 Cairo = Thu 22:05 UTC; at 22:02 UTC it's 00:02 Cairo) -> skipped
+        jest.setSystemTime(new Date('2026-11-19T22:02:00.000Z'));
         await h.service.checkAndRunScheduledEvaluation();
         expect(h.runs).toHaveLength(0);
 
-        // Monday at/after evalTime (22:06 UTC = Mon 00:06 Cairo) -> executes previous completed week
-        jest.setSystemTime(new Date('2026-11-15T22:06:00.000Z'));
+        // Friday at/after evalTime (22:06 UTC = Fri 00:06 Cairo) -> executes previous completed week
+        jest.setSystemTime(new Date('2026-11-19T22:06:00.000Z'));
         await h.service.checkAndRunScheduledEvaluation();
         expect(h.runs).toHaveLength(1);
         expect(h.runs[0].status).toBe(DriverRankingRunStatus.COMPLETED);

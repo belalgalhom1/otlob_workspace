@@ -1097,7 +1097,7 @@ export class UpdatePlatformSettingsDto {
     example: true,
     required: false,
     description:
-      'Enable/disable the weekly Monday automatic driver ranking evaluation',
+      'Enable/disable the weekly Friday automatic driver ranking evaluation',
   })
   @IsBoolean()
   @IsOptional()
@@ -1107,7 +1107,7 @@ export class UpdatePlatformSettingsDto {
     example: '00:05',
     required: false,
     description:
-      'Monday evaluation wall-clock time (HH:mm in configured project timezone)',
+      'Friday evaluation wall-clock time (HH:mm in configured project timezone)',
   })
   @IsString()
   @IsOptional()

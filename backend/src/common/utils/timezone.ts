@@ -176,10 +176,13 @@ export function parseDateEnd(value: string, tz = appTimeZone()): Date {
   return tzDayEnd(ymd.year, ymd.month, ymd.day, tz);
 }
 
+export const DRIVER_RANKING_EVALUATION_WEEKDAY = 5; // Friday (0=Sun..5=Fri..6=Sat)
+export const DRIVER_RANKING_EVALUATION_DAY = 'FRIDAY';
+
 export interface CairoWeekBounds {
   periodKey: string;
-  monday: TzYmd;
-  sunday: TzYmd;
+  weekStart: TzYmd;
+  weekEnd: TzYmd;
   periodStart: Date;
   periodEnd: Date;
 }
@@ -229,50 +232,57 @@ export function isoWeekKeyFromMonday(
   return `${isoYear}-W${pad(weekNo)}`;
 }
 
+/** Period key (`YYYY-MM-DD`) anchored to the week's Friday start date in `tz`. */
+export function fridayWeekKey(
+  friday: Pick<TzYmd, 'year' | 'month' | 'day'>,
+): string {
+  return `${friday.year}-${pad(friday.month)}-${pad(friday.day)}`;
+}
+
 /**
- * Returns the Monday 00:00:00.000 -> Sunday 23:59:59.999 week bounds and
- * ISO-8601 periodKey in `tz` for the calendar week containing `instant`.
+ * Returns the Friday 00:00:00.000 -> Thursday 23:59:59.999 week bounds and
+ * periodKey in `tz` for the evaluation week containing `instant`.
  */
 export function getCairoWeekBounds(
   instant: Date,
   tz = appTimeZone(),
 ): CairoWeekBounds {
   const p = tzParts(instant, tz);
-  const diffToMonday = p.weekday === 0 ? -6 : 1 - p.weekday;
-  const monday = addCalendarDays(p, diffToMonday);
-  const sunday = addCalendarDays(monday, 6);
+  const diffToFriday = -((p.weekday - DRIVER_RANKING_EVALUATION_WEEKDAY + 7) % 7);
+  const weekStart = addCalendarDays(p, diffToFriday);
+  const weekEnd = addCalendarDays(weekStart, 6);
   return {
-    periodKey: isoWeekKeyFromMonday(monday),
-    monday,
-    sunday,
-    periodStart: tzDayStart(monday.year, monday.month, monday.day, tz),
-    periodEnd: tzDayEnd(sunday.year, sunday.month, sunday.day, tz),
+    periodKey: fridayWeekKey(weekStart),
+    weekStart,
+    weekEnd,
+    periodStart: tzDayStart(weekStart.year, weekStart.month, weekStart.day, tz),
+    periodEnd: tzDayEnd(weekEnd.year, weekEnd.month, weekEnd.day, tz),
   };
 }
 
 /**
- * Returns the previous completed Monday->Sunday calendar week relative to `now`
- * in `tz`. Never returns the active in-progress week.
+ * Returns the previous completed Friday->Thursday evaluation week relative to
+ * `now` in `tz`. Never returns the active in-progress week.
  */
 export function getPreviousCompletedCairoWeek(
   now: Date,
   tz = appTimeZone(),
 ): CairoWeekBounds {
   const currentWeek = getCairoWeekBounds(now, tz);
-  const monday = addCalendarDays(currentWeek.monday, -7);
-  const sunday = addCalendarDays(monday, 6);
+  const weekStart = addCalendarDays(currentWeek.weekStart, -7);
+  const weekEnd = addCalendarDays(weekStart, 6);
   return {
-    periodKey: isoWeekKeyFromMonday(monday),
-    monday,
-    sunday,
-    periodStart: tzDayStart(monday.year, monday.month, monday.day, tz),
-    periodEnd: tzDayEnd(sunday.year, sunday.month, sunday.day, tz),
+    periodKey: fridayWeekKey(weekStart),
+    weekStart,
+    weekEnd,
+    periodStart: tzDayStart(weekStart.year, weekStart.month, weekStart.day, tz),
+    periodEnd: tzDayEnd(weekEnd.year, weekEnd.month, weekEnd.day, tz),
   };
 }
 
 /**
  * Scheduled evaluation instant for `getPreviousCompletedCairoWeek(now)`:
- * Monday of the current week at `hhMm` in `tz`.
+ * Friday of the current week at `hhMm` in `tz`.
  */
 export function getScheduledEvaluationUtcForCompletedWeek(
   now: Date,
@@ -282,9 +292,9 @@ export function getScheduledEvaluationUtcForCompletedWeek(
   const currentWeek = getCairoWeekBounds(now, tz);
   const { hour, minute } = parseEvalTimeHhMm(hhMm);
   return wallToUtc(
-    currentWeek.monday.year,
-    currentWeek.monday.month,
-    currentWeek.monday.day,
+    currentWeek.weekStart.year,
+    currentWeek.weekStart.month,
+    currentWeek.weekStart.day,
     hour,
     minute,
     tz,
@@ -293,10 +303,10 @@ export function getScheduledEvaluationUtcForCompletedWeek(
 
 /**
  * Computes the next scheduled weekly evaluation timestamp in UTC.
- * Only schedules on Mondays (either today if today is Monday in `tz` and the
+ * Only schedules on Fridays (either today if today is Friday in `tz` and the
  * previous completed week has not been evaluated yet and either evalTime is still
- * ahead or auto-eval is enabled, otherwise next Monday). Never returns a past
- * timestamp on Tuesday-Sunday.
+ * ahead or auto-eval is enabled, otherwise next Friday). Never returns a past
+ * timestamp on Saturday-Thursday.
  */
 export function getNextScheduledEvaluationUtc(
   now: Date,
@@ -307,29 +317,29 @@ export function getNextScheduledEvaluationUtc(
 ): Date {
   const currentWeek = getCairoWeekBounds(now, tz);
   const { hour, minute } = parseEvalTimeHhMm(hhMm);
-  const thisMondayAt = wallToUtc(
-    currentWeek.monday.year,
-    currentWeek.monday.month,
-    currentWeek.monday.day,
+  const thisFridayAt = wallToUtc(
+    currentWeek.weekStart.year,
+    currentWeek.weekStart.month,
+    currentWeek.weekStart.day,
     hour,
     minute,
     tz,
   );
   const nowParts = tzParts(now, tz);
-  const isMonday = nowParts.weekday === 1;
+  const isFriday = nowParts.weekday === DRIVER_RANKING_EVALUATION_WEEKDAY;
   if (
     !previousWeekAlreadyEvaluated &&
-    isMonday &&
-    (now.getTime() < thisMondayAt.getTime() || autoEvalEnabled)
+    isFriday &&
+    (now.getTime() < thisFridayAt.getTime() || autoEvalEnabled)
   ) {
-    return thisMondayAt;
+    return thisFridayAt;
   }
 
-  const nextMonday = addCalendarDays(currentWeek.monday, 7);
+  const nextFriday = addCalendarDays(currentWeek.weekStart, 7);
   return wallToUtc(
-    nextMonday.year,
-    nextMonday.month,
-    nextMonday.day,
+    nextFriday.year,
+    nextFriday.month,
+    nextFriday.day,
     hour,
     minute,
     tz,

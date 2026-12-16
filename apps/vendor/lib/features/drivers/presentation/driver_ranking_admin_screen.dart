@@ -300,6 +300,7 @@ class _DriverRankingAdminScreenState
       builder: (_) => _ScheduleSettingsDialog(
         initialEnabled: schedule.enabled,
         initialEvalTime: schedule.evalTime,
+        evaluationDay: schedule.evaluationDay,
         initialGoldThreshold: schedule.goldThreshold.toInt(),
         initialSilverThreshold: schedule.silverThreshold.toInt(),
         initialShiftGraceMinutes: schedule.shiftGraceMinutes.toInt(),
@@ -505,8 +506,8 @@ class _DriverRankingAdminScreenState
                             const SizedBox(height: 4),
                             Text(
                               isAr
-                                  ? 'كل يوم إثنين الساعة ${schedule.evalTime} (${schedule.timezone}) • القادم: ${DateFormat('EEE d MMM • h:mm a', 'ar').format(schedule.nextEvaluationAt.toLocal())} • الذهبية: ≥ ${schedule.goldThreshold.toInt()}% • الفضية: ≥ ${schedule.silverThreshold.toInt()}%'
-                                  : 'Every Monday at ${schedule.evalTime} (${schedule.timezone}) • Next: ${DateFormat('EEE d MMM • h:mm a', 'en').format(schedule.nextEvaluationAt.toLocal())} • Gold: ≥ ${schedule.goldThreshold.toInt()}% • Silver: ≥ ${schedule.silverThreshold.toInt()}%',
+                                  ? 'كل يوم ${_localizedEvaluationDay(schedule.evaluationDay, true)} الساعة ${schedule.evalTime} (${schedule.timezone}) • القادم: ${DateFormat('EEE d MMM • h:mm a', 'ar').format(schedule.nextEvaluationAt.toLocal())} • الذهبية: ≥ ${schedule.goldThreshold.toInt()}% • الفضية: ≥ ${schedule.silverThreshold.toInt()}%'
+                                  : 'Every ${_localizedEvaluationDay(schedule.evaluationDay, false)} at ${schedule.evalTime} (${schedule.timezone}) • Next: ${DateFormat('EEE d MMM • h:mm a', 'en').format(schedule.nextEvaluationAt.toLocal())} • Gold: ≥ ${schedule.goldThreshold.toInt()}% • Silver: ≥ ${schedule.silverThreshold.toInt()}%',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Theme.of(
@@ -1831,6 +1832,7 @@ class _KpiSummaryChip extends StatelessWidget {
 class _ScheduleSettingsDialog extends ConsumerStatefulWidget {
   final bool initialEnabled;
   final String initialEvalTime;
+  final String evaluationDay;
   final int? initialGoldThreshold;
   final int? initialSilverThreshold;
   final int? initialShiftGraceMinutes;
@@ -1838,6 +1840,7 @@ class _ScheduleSettingsDialog extends ConsumerStatefulWidget {
   const _ScheduleSettingsDialog({
     required this.initialEnabled,
     required this.initialEvalTime,
+    this.evaluationDay = 'FRIDAY',
     this.initialGoldThreshold,
     this.initialSilverThreshold,
     this.initialShiftGraceMinutes,
@@ -1988,14 +1991,14 @@ class _ScheduleSettingsDialogState
             contentPadding: EdgeInsets.zero,
             title: Text(
               isAr
-                  ? 'التقييم التلقائي يوم الإثنين'
-                  : 'Automatic Monday Evaluation',
+                  ? 'التقييم التلقائي يوم ${_localizedEvaluationDay(widget.evaluationDay, true)}'
+                  : 'Automatic ${_localizedEvaluationDay(widget.evaluationDay, false)} Evaluation',
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
             subtitle: Text(
               isAr
-                  ? 'تحديث شارات السائقين تلقائياً كل يوم إثنين للأسبوع المنتهي'
-                  : 'Automatically evaluate and update driver badges every Monday',
+                  ? 'تحديث شارات السائقين تلقائياً كل يوم ${_localizedEvaluationDay(widget.evaluationDay, true)} للأسبوع المنتهي'
+                  : 'Automatically evaluate and update driver badges every ${_localizedEvaluationDay(widget.evaluationDay, false)}',
               style: const TextStyle(fontSize: 12),
             ),
             value: _enabled,
@@ -2490,5 +2493,25 @@ class _ReviewIncidentDialogState extends ConsumerState<_ReviewIncidentDialog> {
         onConfirm: _submit,
       ),
     );
+  }
+}
+
+String _localizedEvaluationDay(String? day, bool isAr) {
+  switch ((day ?? 'FRIDAY').trim().toUpperCase()) {
+    case 'SATURDAY':
+      return isAr ? 'السبت' : 'Saturday';
+    case 'SUNDAY':
+      return isAr ? 'الأحد' : 'Sunday';
+    case 'MONDAY':
+      return isAr ? 'الإثنين' : 'Monday';
+    case 'TUESDAY':
+      return isAr ? 'الثلاثاء' : 'Tuesday';
+    case 'WEDNESDAY':
+      return isAr ? 'الأربعاء' : 'Wednesday';
+    case 'THURSDAY':
+      return isAr ? 'الخميس' : 'Thursday';
+    case 'FRIDAY':
+    default:
+      return isAr ? 'الجمعة' : 'Friday';
   }
 }
