@@ -1,8 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { DeliveryGroupStatus, OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { PlatformSettingsService } from '../../platform-settings/platform-settings.service';
+import { RoutingService } from '../../location/routing.service';
 import { haversineKm } from '../../../common/geo/geo.utils';
+import { ceilMoneyWholeEgp } from '../../../common/orders/money.helper';
 import {
   recordOrderStatusEventIdempotent,
   systemActorSnapshot,
@@ -13,17 +15,188 @@ export interface GroupVendorRemovalResult {
   freedDriverIds: string[];
 }
 
+interface OrderLocationSnapshot {
+  lng: number;
+  lat: number;
+  zoneId: string | null;
+  multiVendorDeliveryDiscountPercent: number | null;
+}
+
 /**
  * Computes delivery-group fee adjustments, order totals, proportional discount
- * & tax adjustments, coin refunds, and prepaid refund obligations when a vendor
- * rejects or times out on an order portion.
+ * & tax adjustments, multi-vendor delivery discount recalculation, coin refunds,
+ * and prepaid refund obligations when a vendor rejects or times out on an order portion.
  */
 @Injectable()
 export class OrderRejectionRecomputor {
   constructor(
     private readonly prisma: PrismaService,
     private readonly platformSettings: PlatformSettingsService,
+    @Optional() private readonly routingService?: RoutingService,
   ) {}
+
+  private round2(value: number): number {
+    return Math.round(value * 100) / 100;
+  }
+
+  private async loadOrderLocationSnapshot(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ): Promise<OrderLocationSnapshot | null> {
+    if (typeof tx.$queryRaw !== 'function') return null;
+    const rows = await tx.$queryRaw<
+      Array<{
+        lng: number | null;
+        lat: number | null;
+        zoneId: string | null;
+        multiVendorDeliveryDiscountPercent?: number | null;
+      }>
+    >`
+      SELECT "zoneId", "multiVendorDeliveryDiscountPercent",
+             ST_X("deliveryLocation"::geometry) AS lng,
+             ST_Y("deliveryLocation"::geometry) AS lat
+      FROM orders WHERE id = ${orderId} AND "deliveryLocation" IS NOT NULL LIMIT 1
+    `;
+    const row = rows?.[0];
+    if (!row || row.lng == null || row.lat == null) return null;
+    const rawPct = row.multiVendorDeliveryDiscountPercent;
+    return {
+      lng: Number(row.lng),
+      lat: Number(row.lat),
+      zoneId: row.zoneId ?? null,
+      multiVendorDeliveryDiscountPercent:
+        rawPct != null && Number.isFinite(Number(rawPct))
+          ? Number(rawPct)
+          : null,
+    };
+  }
+
+  private async resolveFulfillmentStopRoadDistances(
+    tx: Prisma.TransactionClient,
+    fulfillments: Array<{
+      vendorBranchId?: string | null;
+      vendorId?: string | null;
+    }>,
+    dest: { lng: number; lat: number },
+  ): Promise<number[] | null> {
+    if (fulfillments.length === 0 || typeof tx.$queryRaw !== 'function') {
+      return null;
+    }
+
+    const branchIds: string[] = [];
+    const missingVendorIds: string[] = [];
+    for (const f of fulfillments) {
+      if (f.vendorBranchId) {
+        branchIds.push(f.vendorBranchId);
+      } else if (f.vendorId) {
+        missingVendorIds.push(f.vendorId);
+      }
+    }
+
+    const branchLocs: Array<{ lng: number | null; lat: number | null }> = [];
+    if (branchIds.length > 0) {
+      const rows = await tx.$queryRaw<
+        Array<{ lng: number | null; lat: number | null }>
+      >`
+        SELECT ST_X(location::geometry) AS lng, ST_Y(location::geometry) AS lat
+        FROM vendor_branches WHERE id IN (${Prisma.join(branchIds)}) AND location IS NOT NULL
+      `;
+      branchLocs.push(...rows);
+    }
+    if (missingVendorIds.length > 0) {
+      const rows = await tx.$queryRaw<
+        Array<{ lng: number | null; lat: number | null }>
+      >`
+        SELECT DISTINCT ON ("vendorId") ST_X(location::geometry) AS lng, ST_Y(location::geometry) AS lat
+        FROM vendor_branches WHERE "vendorId" IN (${Prisma.join(missingVendorIds)}) AND location IS NOT NULL
+      `;
+      branchLocs.push(...rows);
+    }
+
+    const validBranches = branchLocs
+      .filter(
+        (b): b is { lng: number; lat: number } =>
+          b.lng != null && b.lat != null,
+      )
+      .map((b) => ({ lng: Number(b.lng), lat: Number(b.lat) }));
+
+    if (
+      validBranches.length === 0 ||
+      validBranches.length !== fulfillments.length
+    ) {
+      return null;
+    }
+
+    // Use OSRM road driving distances (matching checkout & store cards), with
+    // per-stop Haversine fallback when routing is unavailable or fails.
+    if (
+      this.routingService &&
+      typeof this.routingService.computeRoadDistancesToDestination === 'function'
+    ) {
+      try {
+        const roadResults =
+          await this.routingService.computeRoadDistancesToDestination(
+            validBranches,
+            dest,
+          );
+        return roadResults.map((r, idx) =>
+          Number.isFinite(r.distanceKm) && r.distanceKm >= 0
+            ? r.distanceKm
+            : haversineKm(validBranches[idx], dest),
+        );
+      } catch {
+        // Fall through to haversine below.
+      }
+    }
+
+    return validBranches.map((stop) => haversineKm(stop, dest));
+  }
+
+  private async computeGroupBreakdown(
+    stopDists: number[],
+    zoneBaseDeliveryFeeOverride: number | null,
+    settings: any,
+  ): Promise<{
+    rawFee: number;
+    finalFee: number;
+    discountPercent: number;
+    discountAmount: number;
+  }> {
+    if (
+      typeof this.platformSettings.calculateGroupDeliveryFeeBreakdown ===
+      'function'
+    ) {
+      return this.platformSettings.calculateGroupDeliveryFeeBreakdown(
+        stopDists,
+        zoneBaseDeliveryFeeOverride,
+        settings,
+        false,
+      );
+    }
+
+    const finalFee = await this.platformSettings.calculateGroupDeliveryFee(
+      stopDists,
+      zoneBaseDeliveryFeeOverride,
+      settings,
+    );
+    const pct =
+      stopDists.length > 1
+        ? Math.max(
+            0,
+            Math.min(100, Number(settings?.multiVendorDeliveryDiscountPercent ?? 0)),
+          )
+        : 0;
+    const rawFee =
+      pct > 0 && pct < 100
+        ? Math.max(finalFee, Math.round(finalFee / (1 - pct / 100)))
+        : finalFee;
+    return {
+      rawFee,
+      finalFee,
+      discountPercent: pct,
+      discountAmount: Math.max(0, rawFee - finalFee),
+    };
+  }
 
   /**
    * Keep the delivery group coherent after a vendor portion leaves it:
@@ -171,8 +344,9 @@ export class OrderRejectionRecomputor {
     );
     const currentBaseFee = Math.max(0, group.deliveryFee - preservedGold);
 
-    // Recompute the delivery fee for the remaining vendor portions in this group.
+    // Recompute the delivery fee (and road distance) for the remaining vendor portions in this group.
     let newFee: number;
+    let newDistanceKm: number | null = null;
     try {
       const remainingItems = await tx.orderDeliveryGroupItem.findMany({
         where: { deliveryGroupId },
@@ -206,81 +380,44 @@ export class OrderRejectionRecomputor {
         select: { vendorBranchId: true, vendorId: true },
       });
 
-      const branchIds: string[] = [];
-      const missingVendorIds: string[] = [];
-      for (const f of fulfillments) {
-        if (f.vendorBranchId) {
-          branchIds.push(f.vendorBranchId);
-        } else if (f.vendorId) {
-          missingVendorIds.push(f.vendorId);
-        }
-      }
-
-      const orderLocs = await tx.$queryRaw<
-        Array<{ lng: number | null; lat: number | null; zoneId: string | null }>
-      >`
-        SELECT "zoneId", ST_X("deliveryLocation"::geometry) AS lng, ST_Y("deliveryLocation"::geometry) AS lat
-        FROM orders WHERE id = ${orderId} AND "deliveryLocation" IS NOT NULL LIMIT 1
-      `;
-
-      const branchLocs: Array<{ lng: number | null; lat: number | null }> = [];
-      if (branchIds.length > 0) {
-        const rows = await tx.$queryRaw<
-          Array<{ lng: number | null; lat: number | null }>
-        >`
-          SELECT ST_X(location::geometry) AS lng, ST_Y(location::geometry) AS lat
-          FROM vendor_branches WHERE id IN (${Prisma.join(branchIds)}) AND location IS NOT NULL
-        `;
-        branchLocs.push(...rows);
-      }
-      if (missingVendorIds.length > 0) {
-        const rows = await tx.$queryRaw<
-          Array<{ lng: number | null; lat: number | null }>
-        >`
-          SELECT DISTINCT ON ("vendorId") ST_X(location::geometry) AS lng, ST_Y(location::geometry) AS lat
-          FROM vendor_branches WHERE "vendorId" IN (${Prisma.join(missingVendorIds)}) AND location IS NOT NULL
-        `;
-        branchLocs.push(...rows);
-      }
-
+      const orderLoc = await this.loadOrderLocationSnapshot(tx, orderId);
       const settings = await this.platformSettings.getSettings();
       const minFee = Number(settings.minDeliveryFee ?? 15);
 
-      const validBranches = branchLocs.filter(
-        (b): b is { lng: number; lat: number } =>
-          b.lng != null && b.lat != null,
-      );
+      const stopDists = orderLoc
+        ? await this.resolveFulfillmentStopRoadDistances(tx, fulfillments, {
+            lng: orderLoc.lng,
+            lat: orderLoc.lat,
+          })
+        : null;
 
-      if (
-        orderLocs.length > 0 &&
-        orderLocs[0].lng != null &&
-        orderLocs[0].lat != null &&
-        validBranches.length > 0 &&
-        validBranches.length === fulfillments.length
-      ) {
-        const dest = {
-          lng: Number(orderLocs[0].lng),
-          lat: Number(orderLocs[0].lat),
-        };
-        const stopDists = validBranches.map((stop) =>
-          haversineKm({ lng: Number(stop.lng), lat: Number(stop.lat) }, dest),
-        );
+      if (orderLoc && stopDists && stopDists.length > 0) {
+        newDistanceKm = this.round2(Math.max(...stopDists));
 
         let zoneBaseDeliveryFeeOverride: number | null = null;
-        if (orderLocs[0].zoneId) {
+        if (orderLoc.zoneId) {
           const zone = await tx.zone.findUnique({
-            where: { id: orderLocs[0].zoneId },
+            where: { id: orderLoc.zoneId },
             select: { baseDeliveryFeeOverride: true },
           });
           zoneBaseDeliveryFeeOverride = zone?.baseDeliveryFeeOverride ?? null;
         }
 
-        const baseNewFee = await this.platformSettings.calculateGroupDeliveryFee(
+        const effectiveSettings =
+          orderLoc.multiVendorDeliveryDiscountPercent != null
+            ? {
+                ...settings,
+                multiVendorDeliveryDiscountPercent:
+                  orderLoc.multiVendorDeliveryDiscountPercent,
+              }
+            : settings;
+
+        const breakdown = await this.computeGroupBreakdown(
           stopDists,
           zoneBaseDeliveryFeeOverride,
-          settings,
+          effectiveSettings,
         );
-        newFee = baseNewFee + preservedGold;
+        newFee = breakdown.finalFee + preservedGold;
       } else {
         // Fallback when coordinates are missing or incomplete: scale base fee proportionally to remaining stops
         newFee =
@@ -300,17 +437,214 @@ export class OrderRejectionRecomputor {
         ) + preservedGold;
     }
 
-    if (newFee === group.deliveryFee) {
+    const updateData: Record<string, any> = {};
+    if (newFee !== group.deliveryFee) {
+      updateData.deliveryFee = newFee;
+    }
+    if (newDistanceKm != null) {
+      updateData.distanceKm = newDistanceKm;
+    }
+    if (Object.keys(updateData).length === 0) {
       return { deliveryFeeDelta: 0, freedDriverIds: [] };
     }
 
     await tx.orderDeliveryGroup.update({
       where: { id: deliveryGroupId },
-      data: { deliveryFee: newFee },
+      data: updateData,
     });
     return {
       deliveryFeeDelta: newFee - group.deliveryFee,
       freedDriverIds: [],
+    };
+  }
+
+  /**
+   * Recompute order-level multi-vendor delivery discount (`percent` & `amount`)
+   * and `distanceKm` from the surviving active (non-CANCELLED) delivery groups
+   * and their remaining vendor stops.
+   *
+   * Returns `null` only when `tx.orderDeliveryGroup.findMany` is unavailable
+   * (e.g. minimal unit-test mocks that don't model delivery groups).
+   */
+  private async recomputeActiveGroupsDiscountAndDistance(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    order: {
+      zoneId?: string | null;
+      multiVendorDeliveryDiscountPercent?: number | null;
+    },
+    settings: any,
+  ): Promise<{
+    multiVendorDeliveryDiscountPercent: number;
+    multiVendorDeliveryDiscountAmount: number;
+    distanceKm?: number;
+  } | null> {
+    if (typeof tx.orderDeliveryGroup?.findMany !== 'function') {
+      return null;
+    }
+
+    const activeGroups = await tx.orderDeliveryGroup.findMany({
+      where: {
+        orderId,
+        status: { not: DeliveryGroupStatus.CANCELLED },
+      },
+      select: {
+        id: true,
+        deliveryFee: true,
+        goldSurchargeAmount: true,
+        distanceKm: true,
+        items: {
+          select: {
+            fulfillment: {
+              select: {
+                id: true,
+                status: true,
+                vendorId: true,
+                vendorBranchId: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!Array.isArray(activeGroups) || activeGroups.length === 0) {
+      return {
+        multiVendorDeliveryDiscountPercent: 0,
+        multiVendorDeliveryDiscountAmount: 0,
+      };
+    }
+
+    let maxDistanceKm = 0;
+    const multiStopGroups: Array<{
+      deliveryFee: number;
+      goldSurchargeAmount: number;
+      liveFulfillments: Array<{
+        vendorBranchId?: string | null;
+        vendorId?: string | null;
+      }>;
+    }> = [];
+
+    for (const g of activeGroups as Array<any>) {
+      const groupDist = Number(g.distanceKm ?? 0);
+      if (Number.isFinite(groupDist) && groupDist > maxDistanceKm) {
+        maxDistanceKm = groupDist;
+      }
+
+      const items = Array.isArray(g.items) ? g.items : [];
+      const liveFulfillments = items
+        .map((it: any) => it?.fulfillment)
+        .filter(
+          (f: any) =>
+            f && f.status !== 'REJECTED' && f.status !== 'CANCELLED',
+        );
+
+      if (liveFulfillments.length >= 2) {
+        multiStopGroups.push({
+          deliveryFee: Number(g.deliveryFee ?? 0),
+          goldSurchargeAmount: Number(g.goldSurchargeAmount ?? 0),
+          liveFulfillments,
+        });
+      }
+    }
+
+    // No surviving delivery combines 2+ stores → multi-vendor bundle discount no longer applies.
+    if (multiStopGroups.length === 0) {
+      return {
+        multiVendorDeliveryDiscountPercent: 0,
+        multiVendorDeliveryDiscountAmount: 0,
+        ...(maxDistanceKm > 0 ? { distanceKm: this.round2(maxDistanceKm) } : {}),
+      };
+    }
+
+    const rawOrderMvPct = order.multiVendorDeliveryDiscountPercent;
+    const effectiveSettings =
+      rawOrderMvPct != null && Number.isFinite(Number(rawOrderMvPct))
+        ? {
+            ...settings,
+            multiVendorDeliveryDiscountPercent: Number(rawOrderMvPct),
+          }
+        : settings;
+
+    let orderLoc: OrderLocationSnapshot | null = null;
+    let zoneBaseDeliveryFeeOverride: number | null = null;
+    try {
+      orderLoc = await this.loadOrderLocationSnapshot(tx, orderId);
+      const effectiveZoneId = orderLoc?.zoneId ?? order.zoneId ?? null;
+      if (effectiveZoneId && typeof tx.zone?.findUnique === 'function') {
+        const zone = await tx.zone.findUnique({
+          where: { id: effectiveZoneId },
+          select: { baseDeliveryFeeOverride: true },
+        });
+        zoneBaseDeliveryFeeOverride = zone?.baseDeliveryFeeOverride ?? null;
+      }
+    } catch {
+      orderLoc = null;
+    }
+
+    let totalDiscountAmount = 0;
+    let appliedDiscountPercent = 0;
+
+    for (const mg of multiStopGroups) {
+      let computed = false;
+      if (orderLoc) {
+        try {
+          const stopDists = await this.resolveFulfillmentStopRoadDistances(
+            tx,
+            mg.liveFulfillments,
+            { lng: orderLoc.lng, lat: orderLoc.lat },
+          );
+          if (stopDists && stopDists.length >= 2) {
+            const farthest = Math.max(...stopDists);
+            if (farthest > maxDistanceKm) {
+              maxDistanceKm = farthest;
+            }
+            const breakdown = await this.computeGroupBreakdown(
+              stopDists,
+              zoneBaseDeliveryFeeOverride,
+              effectiveSettings,
+            );
+            totalDiscountAmount += Math.max(0, breakdown.discountAmount);
+            if (breakdown.discountPercent > appliedDiscountPercent) {
+              appliedDiscountPercent = breakdown.discountPercent;
+            }
+            computed = true;
+          }
+        } catch {
+          computed = false;
+        }
+      }
+
+      if (!computed) {
+        const pct = Math.max(
+          0,
+          Math.min(
+            100,
+            Number(effectiveSettings?.multiVendorDeliveryDiscountPercent ?? 0),
+          ),
+        );
+        if (pct > 0 && pct < 100) {
+          const groupBaseFee = Math.max(
+            0,
+            mg.deliveryFee - Math.max(0, Math.round(mg.goldSurchargeAmount)),
+          );
+          const inferredRaw = Math.max(
+            groupBaseFee,
+            Math.round(groupBaseFee / (1 - pct / 100)),
+          );
+          totalDiscountAmount += Math.max(0, inferredRaw - groupBaseFee);
+          if (pct > appliedDiscountPercent) {
+            appliedDiscountPercent = pct;
+          }
+        }
+      }
+    }
+
+    return {
+      multiVendorDeliveryDiscountPercent:
+        totalDiscountAmount > 0 ? appliedDiscountPercent : 0,
+      multiVendorDeliveryDiscountAmount: totalDiscountAmount,
+      ...(maxDistanceKm > 0 ? { distanceKm: this.round2(maxDistanceKm) } : {}),
     };
   }
 
@@ -329,11 +663,13 @@ export class OrderRejectionRecomputor {
     deliveryFeeDelta = 0,
     serviceFeeDelta = 0,
     fulfillmentId?: string,
+    groupAffected = false,
   ): Promise<void> {
     if (
       rejectedAmount <= 0 &&
       deliveryFeeDelta === 0 &&
-      serviceFeeDelta === 0
+      serviceFeeDelta === 0 &&
+      !groupAffected
     ) {
       return;
     }
@@ -346,16 +682,22 @@ export class OrderRejectionRecomputor {
       // Serialize every money mutation for this order (cancel, rejection,
       // payment settlement). Without this a rejection racing a cancellation
       // could each read the pre-change totals and refund the same money twice.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('order-money:' || ${orderId}::text))`;
+      if (typeof tx.$executeRaw === 'function') {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('order-money:' || ${orderId}::text))`;
+      }
 
       const order = await tx.order.findUnique({
         where: { id: orderId },
         select: {
           status: true,
+          zoneId: true,
+          distanceKm: true,
           subtotal: true,
           serviceFee: true,
           tax: true,
           deliveryFee: true,
+          multiVendorDeliveryDiscountPercent: true,
+          multiVendorDeliveryDiscountAmount: true,
           driverBonusFee: true,
           discount: true,
           coinsUsed: true,
@@ -389,7 +731,7 @@ export class OrderRejectionRecomputor {
       const impliedTaxRate = taxableBase > 0 ? order.tax / taxableBase : 0;
       const newTax = Math.max(
         0,
-        Math.round((newSubtotal + newServiceFee) * impliedTaxRate),
+        ceilMoneyWholeEgp((newSubtotal + newServiceFee) * impliedTaxRate),
       );
 
       const oldPreDiscount =
@@ -428,6 +770,15 @@ export class OrderRejectionRecomputor {
           ? Math.floor(newGrandTotal / amountSpentPerCoin)
           : 0;
 
+      // Recompute multi-vendor delivery discount & order distance from surviving
+      // active delivery groups so the discount always matches remaining stores.
+      const mvRecalc = await this.recomputeActiveGroupsDiscountAndDistance(
+        tx,
+        orderId,
+        order,
+        settings,
+      );
+
       const updated = await tx.order.updateMany({
         where: {
           id: orderId,
@@ -442,6 +793,17 @@ export class OrderRejectionRecomputor {
           coinsEarned: newCoinsEarned,
           grandTotal: newGrandTotal,
           upfrontAmount: newUpfront,
+          ...(mvRecalc
+            ? {
+                multiVendorDeliveryDiscountPercent:
+                  mvRecalc.multiVendorDeliveryDiscountPercent,
+                multiVendorDeliveryDiscountAmount:
+                  mvRecalc.multiVendorDeliveryDiscountAmount,
+                ...(mvRecalc.distanceKm != null
+                  ? { distanceKm: mvRecalc.distanceKm }
+                  : {}),
+              }
+            : {}),
           revision: { increment: 1 },
         },
       });
@@ -490,16 +852,18 @@ export class OrderRejectionRecomputor {
 
       // Record the money movement on the order timeline so finance can audit it.
       const parts: string[] = [];
-      if (rejectedAmount > 0) parts.push(`${rejectedAmount} EGP of food`);
-      if (deliveryFeeDelta !== 0)
-        parts.push(`${Math.abs(deliveryFeeDelta)} EGP of delivery fee`);
+      if (rejectedAmount > 0) parts.push(`removed ${rejectedAmount} EGP of food`);
+      if (deliveryFeeDelta < 0)
+        parts.push(`removed ${Math.abs(deliveryFeeDelta)} EGP of delivery fee`);
+      else if (deliveryFeeDelta > 0)
+        parts.push(`adjusted delivery fee by +${deliveryFeeDelta} EGP`);
       if (parts.length > 0) {
         await recordOrderStatusEventIdempotent(tx, {
           orderId,
           fulfillmentId: fulfillmentId ?? null,
           eventKey: fulfillmentId ? `portion_rejected:${fulfillmentId}` : null,
           status: order.status,
-          note: `Vendor portion rejected — removed ${parts.join(' and ')} from the order`,
+          note: `Vendor portion rejected — ${parts.join(' and ')} on the order`,
           createdBy: 'system',
           actor: systemActorSnapshot(),
         });

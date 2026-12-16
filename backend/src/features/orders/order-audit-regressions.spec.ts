@@ -25,6 +25,7 @@ import { DriverAssistMatchingService } from '../drivers/driver-assist-matching.s
 import { CancelOrderDto } from './dto/order.dto';
 import { OrderAuthorizationHelper } from './helpers/order-authorization.helper';
 import { OrderRejectionRecomputor } from './helpers/order-rejection-recomputor';
+import { DeliveryFeeCalculator } from '../platform-settings/delivery-fee.calculator';
 import { OrdersProcessor } from './orders.processor';
 import { OrderVendorDecisionService } from './order-vendor-decision.service';
 import { OrdersStateService } from './orders-state.service';
@@ -1204,7 +1205,7 @@ describe('Audit 8c1c1fa Backend Regressions', () => {
         );
         expect(txPrisma.orderDeliveryGroup.update).toHaveBeenCalledWith({
           where: { id: 'grp-rem-1' },
-          data: { deliveryFee: 25 },
+          data: { deliveryFee: 25, distanceKm: expect.any(Number) },
         });
         expect(res).toEqual({
           deliveryFeeDelta: -11, // 25 - 36
@@ -1250,6 +1251,402 @@ describe('Audit 8c1c1fa Backend Regressions', () => {
           deliveryFeeDelta: -20, // 20 - 40
           freedDriverIds: [],
         });
+      });
+
+      it('recalculates road-distance delivery fee and multi-vendor discount when 1 of 3 stores rejects (2 stores remain)', async () => {
+        // Real DeliveryFeeCalculator: base 10 + 5/km, min 15, 15% multi-vendor discount.
+        // Original 3 stores:
+        //   Store A: 8.0 km road -> 10 + 40 = 50
+        //   Store B: 8.0 km road -> 10 + 40 = 50
+        //   Store C: 10.0 km road -> 10 + 50 = 60
+        //   Original raw = 160, 15% discount = 24, net deliveryFee = 136, distanceKm = 10.0
+        // Store C rejects -> remaining 2 stores (A & B):
+        //   Road distances from RoutingService: [8.0, 8.0] -> raw = 50 + 50 = 100
+        //   15% discount: finalFee = ceil(100 * 0.85) = 85, discountAmount = 100 - 85 = 15 (NOT stale 24!)
+        const calculator = new DeliveryFeeCalculator();
+        const liveSettings: any = {
+          baseDeliveryFee: 10,
+          pricePerKm: 5,
+          minOrderKm: 0,
+          minDistanceFixedPrice: 15,
+          minDeliveryFee: 15,
+          maxDeliveryFee: 0,
+          multiVendorDeliveryDiscountPercent: 15,
+          goldTierBonusPerOrder: 0,
+          coinValue: 1,
+          amountSpentPerCoin: 10,
+          driverBonusPaidByCustomer: false,
+        };
+
+        const settingsSvc: any = {
+          getSettings: jest.fn().mockResolvedValue(liveSettings),
+          calculateGroupDeliveryFeeBreakdown: jest.fn(
+            (dists: number[], zoneOverride: number | null, s: any, includeGold: boolean) =>
+              Promise.resolve(
+                calculator.calculateGroupDeliveryFeeBreakdown(
+                  s ?? liveSettings,
+                  dists,
+                  zoneOverride,
+                  { includeGoldSurcharge: includeGold },
+                ),
+              ),
+          ),
+        };
+        const routingSvc: any = {
+          computeRoadDistancesToDestination: jest.fn().mockResolvedValue([
+            { distanceKm: 8.0, durationSeconds: 900, source: 'osrm' },
+            { distanceKm: 8.0, durationSeconds: 920, source: 'osrm' },
+          ]),
+        };
+
+        let groupDeliveryFee = 136;
+        let groupDistanceKm = 10.0;
+        const orderUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+        const txPrisma: any = {
+          $executeRaw: jest.fn().mockResolvedValue(1),
+          $transaction: jest.fn((cb: any) => cb(txPrisma)),
+          $queryRaw: jest
+            .fn()
+            .mockImplementation((strings: TemplateStringsArray) => {
+              const text = strings.join(' ');
+              if (text.includes('FROM orders')) {
+                return Promise.resolve([
+                  {
+                    lng: 31.412,
+                    lat: 30.9995,
+                    zoneId: 'zone-1',
+                    multiVendorDeliveryDiscountPercent: 15,
+                  },
+                ]);
+              }
+              if (text.includes('FROM vendor_branches')) {
+                return Promise.resolve([
+                  { lng: 31.38, lat: 31.04 },
+                  { lng: 31.381, lat: 31.041 },
+                ]);
+              }
+              return Promise.resolve([]);
+            }),
+          zone: {
+            findUnique: jest.fn().mockResolvedValue({ baseDeliveryFeeOverride: null }),
+          },
+          orderDeliveryGroup: {
+            findUnique: jest.fn().mockImplementation(() =>
+              Promise.resolve({
+                id: 'grp-mv-3',
+                deliveryFee: groupDeliveryFee,
+                goldSurchargeAmount: 0,
+                isPaymentCollector: true,
+                sequence: 1,
+                primaryDriverId: null,
+                assistDriverId: null,
+              }),
+            ),
+            update: jest.fn().mockImplementation(({ data }: any) => {
+              if (data.deliveryFee != null) groupDeliveryFee = data.deliveryFee;
+              if (data.distanceKm != null) groupDistanceKm = data.distanceKm;
+              return Promise.resolve({});
+            }),
+            findMany: jest.fn().mockImplementation(() =>
+              Promise.resolve([
+                {
+                  id: 'grp-mv-3',
+                  deliveryFee: groupDeliveryFee,
+                  goldSurchargeAmount: 0,
+                  distanceKm: groupDistanceKm,
+                  items: [
+                    {
+                      fulfillment: {
+                        id: 'ff-a',
+                        status: 'ACCEPTED',
+                        vendorId: 'v-a',
+                        vendorBranchId: 'br-a',
+                      },
+                    },
+                    {
+                      fulfillment: {
+                        id: 'ff-b',
+                        status: 'ACCEPTED',
+                        vendorId: 'v-b',
+                        vendorBranchId: 'br-b',
+                      },
+                    },
+                  ],
+                },
+              ]),
+            ),
+          },
+          orderDeliveryGroupItem: {
+            count: jest.fn().mockResolvedValue(2),
+            findMany: jest.fn().mockResolvedValue([
+              { deliveryGroupId: 'grp-mv-3', fulfillmentId: 'ff-a', sequence: 1 },
+              { deliveryGroupId: 'grp-mv-3', fulfillmentId: 'ff-b', sequence: 2 },
+            ]),
+            update: jest.fn().mockResolvedValue({}),
+          },
+          orderVendorFulfillment: {
+            findMany: jest.fn().mockResolvedValue([
+              { vendorBranchId: 'br-a', vendorId: 'v-a' },
+              { vendorBranchId: 'br-b', vendorId: 'v-b' },
+            ]),
+          },
+          order: {
+            findUnique: jest.fn().mockResolvedValue({
+              status: OrderStatus.PENDING,
+              zoneId: 'zone-1',
+              distanceKm: 10.0,
+              subtotal: 600,
+              serviceFee: 40,
+              tax: 0,
+              deliveryFee: 136,
+              multiVendorDeliveryDiscountPercent: 15,
+              multiVendorDeliveryDiscountAmount: 24,
+              driverBonusFee: 0,
+              discount: 0,
+              coinsUsed: 0,
+              coinsEarned: 77,
+              grandTotal: 776,
+              upfrontAmount: 0,
+              paymentMethod: PaymentMethod.CASH_ON_DELIVERY,
+              paymentStatus: 'PENDING',
+              customerId: 'cust-1',
+              orderNumber: 'OTL-MV-3',
+            }),
+            updateMany: orderUpdateMany,
+          },
+          customerCoinTransaction: {
+            aggregate: jest.fn().mockResolvedValue({ _sum: { amount: 0 } }),
+          },
+          orderStatusEvent: {
+            findUnique: jest.fn().mockResolvedValue(null),
+            create: jest.fn().mockResolvedValue({}),
+          },
+        };
+
+        const recomputor = new OrderRejectionRecomputor(
+          txPrisma,
+          settingsSvc,
+          routingSvc,
+        );
+
+        const groupRes = await recomputor.syncDeliveryGroupAfterVendorRemoved(
+          txPrisma,
+          'grp-mv-3',
+          'ord-mv-3',
+          OrderStatus.PENDING,
+        );
+
+        // Road-distance fee for remaining 2 stops (8km + 8km = 50 + 50 = 100 raw, -15% = 85 net)
+        expect(routingSvc.computeRoadDistancesToDestination).toHaveBeenCalled();
+        expect(groupDeliveryFee).toBe(85);
+        expect(groupDistanceKm).toBe(8.0);
+        expect(groupRes.deliveryFeeDelta).toBe(-51); // 85 - 136
+
+        await recomputor.recomputeTotalsAfterRejection(
+          'ord-mv-3',
+          120, // rejected store C subtotal
+          groupRes.deliveryFeeDelta,
+          0,
+          'ff-c',
+        );
+
+        expect(orderUpdateMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              subtotal: 480,
+              deliveryFee: 85,
+              multiVendorDeliveryDiscountPercent: 15,
+              multiVendorDeliveryDiscountAmount: 15, // 100 raw - 85 net (NOT stale 24!)
+              distanceKm: 8.0,
+              grandTotal: 605, // 480 + 85 + 40
+            }),
+          }),
+        );
+      });
+
+      it('clears multi-vendor discount to 0 and recalculates single-store road-distance fee when 1 of 2 stores rejects', async () => {
+        const calculator = new DeliveryFeeCalculator();
+        const liveSettings: any = {
+          baseDeliveryFee: 10,
+          pricePerKm: 5,
+          minOrderKm: 0,
+          minDistanceFixedPrice: 15,
+          minDeliveryFee: 15,
+          maxDeliveryFee: 0,
+          multiVendorDeliveryDiscountPercent: 15,
+          goldTierBonusPerOrder: 0,
+          coinValue: 1,
+          amountSpentPerCoin: 10,
+          driverBonusPaidByCustomer: false,
+        };
+
+        const settingsSvc: any = {
+          getSettings: jest.fn().mockResolvedValue(liveSettings),
+          calculateGroupDeliveryFeeBreakdown: jest.fn(
+            (dists: number[], zoneOverride: number | null, s: any, includeGold: boolean) =>
+              Promise.resolve(
+                calculator.calculateGroupDeliveryFeeBreakdown(
+                  s ?? liveSettings,
+                  dists,
+                  zoneOverride,
+                  { includeGoldSurcharge: includeGold },
+                ),
+              ),
+          ),
+        };
+        const routingSvc: any = {
+          computeRoadDistancesToDestination: jest.fn().mockResolvedValue([
+            { distanceKm: 6.2, durationSeconds: 700, source: 'osrm' },
+          ]),
+        };
+
+        // Remaining single store: 6.2 km -> 10 + 31 = 41 EGP (0% discount)
+        let groupDeliveryFee = 85;
+        let groupDistanceKm = 8.0;
+        const orderUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+        const txPrisma: any = {
+          $executeRaw: jest.fn().mockResolvedValue(1),
+          $transaction: jest.fn((cb: any) => cb(txPrisma)),
+          $queryRaw: jest
+            .fn()
+            .mockImplementation((strings: TemplateStringsArray) => {
+              const text = strings.join(' ');
+              if (text.includes('FROM orders')) {
+                return Promise.resolve([
+                  {
+                    lng: 31.412,
+                    lat: 30.9995,
+                    zoneId: 'zone-1',
+                    multiVendorDeliveryDiscountPercent: 15,
+                  },
+                ]);
+              }
+              if (text.includes('FROM vendor_branches')) {
+                return Promise.resolve([{ lng: 31.38, lat: 31.04 }]);
+              }
+              return Promise.resolve([]);
+            }),
+          zone: {
+            findUnique: jest.fn().mockResolvedValue({ baseDeliveryFeeOverride: null }),
+          },
+          orderDeliveryGroup: {
+            findUnique: jest.fn().mockResolvedValue({
+              id: 'grp-mv-2',
+              deliveryFee: groupDeliveryFee,
+              goldSurchargeAmount: 0,
+              isPaymentCollector: true,
+              sequence: 1,
+              primaryDriverId: null,
+              assistDriverId: null,
+            }),
+            update: jest.fn().mockImplementation(({ data }: any) => {
+              if (data.deliveryFee != null) groupDeliveryFee = data.deliveryFee;
+              if (data.distanceKm != null) groupDistanceKm = data.distanceKm;
+              return Promise.resolve({});
+            }),
+            findMany: jest.fn().mockImplementation(() =>
+              Promise.resolve([
+                {
+                  id: 'grp-mv-2',
+                  deliveryFee: groupDeliveryFee,
+                  goldSurchargeAmount: 0,
+                  distanceKm: groupDistanceKm,
+                  items: [
+                    {
+                      fulfillment: {
+                        id: 'ff-a',
+                        status: 'ACCEPTED',
+                        vendorId: 'v-a',
+                        vendorBranchId: 'br-a',
+                      },
+                    },
+                  ],
+                },
+              ]),
+            ),
+          },
+          orderDeliveryGroupItem: {
+            count: jest.fn().mockResolvedValue(1),
+            findMany: jest.fn().mockResolvedValue([
+              { deliveryGroupId: 'grp-mv-2', fulfillmentId: 'ff-a', sequence: 1 },
+            ]),
+            update: jest.fn().mockResolvedValue({}),
+          },
+          orderVendorFulfillment: {
+            findMany: jest.fn().mockResolvedValue([
+              { vendorBranchId: 'br-a', vendorId: 'v-a' },
+            ]),
+          },
+          order: {
+            findUnique: jest.fn().mockResolvedValue({
+              status: OrderStatus.PENDING,
+              zoneId: 'zone-1',
+              distanceKm: 8.0,
+              subtotal: 480,
+              serviceFee: 0,
+              tax: 0,
+              deliveryFee: 85,
+              multiVendorDeliveryDiscountPercent: 15,
+              multiVendorDeliveryDiscountAmount: 15,
+              driverBonusFee: 0,
+              discount: 0,
+              coinsUsed: 0,
+              coinsEarned: 56,
+              grandTotal: 565,
+              upfrontAmount: 0,
+              paymentMethod: PaymentMethod.CASH_ON_DELIVERY,
+              paymentStatus: 'PENDING',
+              customerId: 'cust-1',
+              orderNumber: 'OTL-MV-2',
+            }),
+            updateMany: orderUpdateMany,
+          },
+          customerCoinTransaction: {
+            aggregate: jest.fn().mockResolvedValue({ _sum: { amount: 0 } }),
+          },
+          orderStatusEvent: {
+            findUnique: jest.fn().mockResolvedValue(null),
+            create: jest.fn().mockResolvedValue({}),
+          },
+        };
+
+        const recomputor = new OrderRejectionRecomputor(
+          txPrisma,
+          settingsSvc,
+          routingSvc,
+        );
+
+        const groupRes = await recomputor.syncDeliveryGroupAfterVendorRemoved(
+          txPrisma,
+          'grp-mv-2',
+          'ord-mv-2',
+          OrderStatus.PENDING,
+        );
+
+        expect(groupDeliveryFee).toBe(41);
+        expect(groupDistanceKm).toBe(6.2);
+        expect(groupRes.deliveryFeeDelta).toBe(-44); // 41 - 85
+
+        await recomputor.recomputeTotalsAfterRejection(
+          'ord-mv-2',
+          80,
+          groupRes.deliveryFeeDelta,
+          0,
+          'ff-b',
+        );
+
+        expect(orderUpdateMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              subtotal: 400,
+              deliveryFee: 41,
+              multiVendorDeliveryDiscountPercent: 0,
+              multiVendorDeliveryDiscountAmount: 0,
+              distanceKm: 6.2,
+              grandTotal: 441,
+            }),
+          }),
+        );
       });
     });
   });

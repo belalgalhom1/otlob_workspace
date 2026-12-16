@@ -284,6 +284,7 @@ Serializers _$serializers =
           ..add(SocialLoginDto.serializer)
           ..add(SocialLoginDtoAppEnum.serializer)
           ..add(SocialLoginDtoProviderEnum.serializer)
+          ..add(SplitOrderSummaryDto.serializer)
           ..add(StartBreakDto.serializer)
           ..add(StartBreakDtoReasonEnum.serializer)
           ..add(SupportTicket.serializer)
@@ -534,6 +535,12 @@ Serializers _$serializers =
               const FullType(OrderDeliveryGroup),
             ]),
             () => ListBuilder<OrderDeliveryGroup>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [
+              const FullType(SplitOrderSummaryDto),
+            ]),
+            () => ListBuilder<SplitOrderSummaryDto>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltList, const [

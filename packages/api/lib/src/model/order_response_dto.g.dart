@@ -137,6 +137,12 @@ class _$OrderResponseDto extends OrderResponseDto {
   final JsonObject? fulfillmentSummary;
   @override
   final OrderCancelledByDto? cancelledBy;
+  @override
+  final bool? isSplit;
+  @override
+  final num? splitOrderCount;
+  @override
+  final BuiltList<SplitOrderSummaryDto>? splitOrders;
 
   factory _$OrderResponseDto([
     void Function(OrderResponseDtoBuilder)? updates,
@@ -208,6 +214,9 @@ class _$OrderResponseDto extends OrderResponseDto {
     this.deliveryGroups,
     this.fulfillmentSummary,
     this.cancelledBy,
+    this.isSplit,
+    this.splitOrderCount,
+    this.splitOrders,
   }) : super._();
   @override
   OrderResponseDto rebuild(void Function(OrderResponseDtoBuilder) updates) =>
@@ -289,7 +298,10 @@ class _$OrderResponseDto extends OrderResponseDto {
         vendorFulfillments == other.vendorFulfillments &&
         deliveryGroups == other.deliveryGroups &&
         fulfillmentSummary == other.fulfillmentSummary &&
-        cancelledBy == other.cancelledBy;
+        cancelledBy == other.cancelledBy &&
+        isSplit == other.isSplit &&
+        splitOrderCount == other.splitOrderCount &&
+        splitOrders == other.splitOrders;
   }
 
   @override
@@ -360,6 +372,9 @@ class _$OrderResponseDto extends OrderResponseDto {
     _$hash = $jc(_$hash, deliveryGroups.hashCode);
     _$hash = $jc(_$hash, fulfillmentSummary.hashCode);
     _$hash = $jc(_$hash, cancelledBy.hashCode);
+    _$hash = $jc(_$hash, isSplit.hashCode);
+    _$hash = $jc(_$hash, splitOrderCount.hashCode);
+    _$hash = $jc(_$hash, splitOrders.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
@@ -443,7 +458,10 @@ class _$OrderResponseDto extends OrderResponseDto {
           ..add('vendorFulfillments', vendorFulfillments)
           ..add('deliveryGroups', deliveryGroups)
           ..add('fulfillmentSummary', fulfillmentSummary)
-          ..add('cancelledBy', cancelledBy))
+          ..add('cancelledBy', cancelledBy)
+          ..add('isSplit', isSplit)
+          ..add('splitOrderCount', splitOrderCount)
+          ..add('splitOrders', splitOrders))
         .toString();
   }
 }
@@ -770,6 +788,21 @@ class OrderResponseDtoBuilder
   set cancelledBy(OrderCancelledByDtoBuilder? cancelledBy) =>
       _$this._cancelledBy = cancelledBy;
 
+  bool? _isSplit;
+  bool? get isSplit => _$this._isSplit;
+  set isSplit(bool? isSplit) => _$this._isSplit = isSplit;
+
+  num? _splitOrderCount;
+  num? get splitOrderCount => _$this._splitOrderCount;
+  set splitOrderCount(num? splitOrderCount) =>
+      _$this._splitOrderCount = splitOrderCount;
+
+  ListBuilder<SplitOrderSummaryDto>? _splitOrders;
+  ListBuilder<SplitOrderSummaryDto> get splitOrders =>
+      _$this._splitOrders ??= ListBuilder<SplitOrderSummaryDto>();
+  set splitOrders(ListBuilder<SplitOrderSummaryDto>? splitOrders) =>
+      _$this._splitOrders = splitOrders;
+
   OrderResponseDtoBuilder() {
     OrderResponseDto._defaults(this);
   }
@@ -843,6 +876,9 @@ class OrderResponseDtoBuilder
       _deliveryGroups = $v.deliveryGroups?.toBuilder();
       _fulfillmentSummary = $v.fulfillmentSummary;
       _cancelledBy = $v.cancelledBy?.toBuilder();
+      _isSplit = $v.isSplit;
+      _splitOrderCount = $v.splitOrderCount;
+      _splitOrders = $v.splitOrders?.toBuilder();
       _$v = null;
     }
     return this;
@@ -1039,6 +1075,9 @@ class OrderResponseDtoBuilder
             deliveryGroups: _deliveryGroups?.build(),
             fulfillmentSummary: fulfillmentSummary,
             cancelledBy: _cancelledBy?.build(),
+            isSplit: isSplit,
+            splitOrderCount: splitOrderCount,
+            splitOrders: _splitOrders?.build(),
           );
     } catch (_) {
       late String _$failedField;
@@ -1074,6 +1113,9 @@ class OrderResponseDtoBuilder
 
         _$failedField = 'cancelledBy';
         _cancelledBy?.build();
+
+        _$failedField = 'splitOrders';
+        _splitOrders?.build();
       } catch (e) {
         throw BuiltValueNestedFieldError(
           r'OrderResponseDto',

@@ -166,16 +166,23 @@ export class OrdersMultiVendorService {
       vendorCount: uniqueVendorCount,
       branchCount: plan.portions.length,
       deliveryCount: plan.grouping.groups.length,
-      groups: plan.grouping.groups.map((g) => ({
-        sequence: g.sequence,
-        vendorIds: g.stops.map((s) => s.vendorId),
-        vendorBranchIds: g.stops
+        groups: plan.groupPlans.map((gp) => ({
+        sequence: gp.group.sequence,
+        vendorIds: gp.vendorIds,
+        vendorNames: gp.vendorNames,
+        vendorNamesAr: gp.vendorNamesAr,
+        vendorBranchIds: gp.group.stops
           .map((s) => s.vendorBranchId)
           .filter((id): id is string => Boolean(id)),
-        deliveryFee: this.feeFor(plan, g.sequence - 1),
-        distanceKm: this.round2(g.farthestToCustomerKm),
-        extraVendors: g.extraVendorCount,
-        splitReason: g.splitReason,
+        subtotal: gp.subtotal,
+        deliveryFee: gp.deliveryFee,
+        serviceFee: gp.serviceFee,
+        tax: gp.tax,
+        discount: gp.discount,
+        grandTotal: gp.grandTotal,
+        distanceKm: gp.distanceKm,
+        extraVendors: gp.group.extraVendorCount,
+        splitReason: gp.group.splitReason,
       })),
     };
   }
@@ -241,6 +248,27 @@ export class OrdersMultiVendorService {
         this.logger.log(
           `Multi-vendor order checkout idempotent replay: ${existing.orderNumber ?? existing.id} by user ${actor.sub}`,
         );
+        if (
+          typeof this.ordersRepository
+            .findSplitSiblingsByClientOrderKeyForUser === 'function'
+        ) {
+          const siblings =
+            await this.ordersRepository.findSplitSiblingsByClientOrderKeyForUser(
+              clientOrderKey,
+              actor.sub,
+            );
+          if (siblings.length > 0) {
+            const allOrders = [existing, ...siblings].filter(Boolean);
+            return {
+              ...existing,
+              isSplit: true,
+              splitOrderCount: allOrders.length,
+              splitOrders: allOrders.map((o) =>
+                this.buildSplitOrderSummary(o),
+              ),
+            };
+          }
+        }
         return existing;
       }
     }
@@ -253,6 +281,20 @@ export class OrdersMultiVendorService {
     const activeOrderPolicy = await this.activePolicy.validateActiveOrderLimit(
       plan.customerId,
     );
+
+    // When grouping cannot combine all stores into a single delivery trip due to
+    // distance, create one independent Order per delivery group atomically so
+    // the customer can track each order & driver separately.
+    if (plan.groupPlans.length > 1) {
+      return this.executePlaceSplitOrders(
+        actor,
+        vendorIds,
+        dto,
+        plan,
+        activeOrderPolicy,
+        clientOrderKey,
+      );
+    }
 
     const orderId = randomUUID();
     const orderNumber = await this.ordersRepository.generateOrderNumber();
@@ -620,6 +662,516 @@ export class OrdersMultiVendorService {
     return this.ordersRepository.findById(created.id);
   }
 
+  /**
+   * Atomically create one independent Order per delivery group when distance
+   * prevents combining stores into a single trip.
+   */
+  private async executePlaceSplitOrders(
+    actor: JwtAccessPayload,
+    vendorIds: string[],
+    dto: PlaceMultiVendorOrderDto,
+    plan: Awaited<ReturnType<OrdersMultiVendorService['buildPlan']>>,
+    activeOrderPolicy: { maxActive: number; requirePriorDelivery: boolean },
+    clientOrderKey: string | null,
+  ) {
+    const groupVendorUserIdsList = await Promise.all(
+      plan.groupPlans.map(async (gp) =>
+        Array.from(
+          new Set(
+            (
+              await Promise.all(
+                gp.portions.map((portion) =>
+                  this.ordersRepository.getVendorUserIds(
+                    portion.vendorId,
+                    portion.vendorBranchId,
+                  ),
+                ),
+              )
+            ).flat(),
+          ),
+        ),
+      ),
+    );
+
+    const initialOrderSeeds = await Promise.all(
+      plan.groupPlans.map(async () => ({
+        id: randomUUID(),
+        orderNumber: await this.ordersRepository.generateOrderNumber(),
+      })),
+    );
+
+    const placeActorSnapshots = await Promise.all(
+      plan.groupPlans.map((gp) =>
+        resolveOrderActorSnapshot(this.prisma, actor.sub, {
+          vendorId: gp.singleVendorId,
+        }),
+      ),
+    );
+
+    const created = await runOrderTxWithRetry(async (attempt) => {
+      const seeds =
+        attempt === 1
+          ? initialOrderSeeds
+          : await Promise.all(
+              plan.groupPlans.map(async () => ({
+                id: randomUUID(),
+                orderNumber: await this.ordersRepository.generateOrderNumber(),
+              })),
+            );
+
+      return this.prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('order-place:' || ${plan.customerId}::text))`;
+
+          if (clientOrderKey) {
+            const existing = await tx.order.findUnique({
+              where: { clientOrderKey },
+              select: { id: true, orderNumber: true, customerId: true },
+            });
+            if (existing) {
+              if (existing.customerId !== plan.customerId) {
+                throw new ForbiddenException(OrderErrors.NOT_AUTHORIZED_VIEW);
+              }
+              const siblingRows =
+                typeof tx.order.findMany === 'function'
+                  ? await tx.order.findMany({
+                      where: {
+                        clientOrderKey: {
+                          startsWith: `${clientOrderKey}:split:`,
+                        },
+                        customerId: plan.customerId,
+                      },
+                      orderBy: { createdAt: 'asc' },
+                      select: { id: true, orderNumber: true },
+                    })
+                  : [];
+              return {
+                entries: [
+                  { id: existing.id, orderNumber: existing.orderNumber },
+                  ...siblingRows,
+                ],
+                created: false,
+              };
+            }
+          }
+
+          const liveActiveCount = await tx.order.count({
+            where: {
+              customerId: plan.customerId,
+              status: {
+                notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED],
+              },
+            },
+          });
+          if (
+            liveActiveCount > 0 &&
+            liveActiveCount >= activeOrderPolicy.maxActive
+          ) {
+            throw new BadRequestException(
+              OrderErrors.MAX_ACTIVE_ORDERS_REACHED,
+            );
+          }
+          if (activeOrderPolicy.requirePriorDelivery && liveActiveCount > 0) {
+            const hasCompletedOrder = await tx.order.findFirst({
+              where: {
+                customerId: plan.customerId,
+                status: OrderStatus.DELIVERED,
+              },
+              select: { id: true },
+            });
+            if (!hasCompletedOrder) {
+              throw new BadRequestException(
+                OrderErrors.MAX_ACTIVE_ORDERS_REACHED,
+              );
+            }
+          }
+
+          const uniquePortionVendorIds = Array.from(
+            new Set(plan.portions.map((p) => p.vendorId)),
+          );
+          const txVendors = await Promise.all(
+            uniquePortionVendorIds.map((vId) =>
+              tx.vendor.findUnique({
+                where: { id: vId },
+                select: { status: true, deletedAt: true },
+              }),
+            ),
+          );
+          for (const vendor of txVendors) {
+            if (!vendor || vendor.deletedAt || vendor.status !== 'OPEN') {
+              throw new BadRequestException(OrderErrors.VENDOR_NOT_ACCEPTING);
+            }
+          }
+
+          const insertSplitOrderRow = async (gi: number) => {
+            const gp = plan.groupPlans[gi];
+            const seed = seeds[gi];
+            const splitKey = clientOrderKey
+              ? gi === 0
+                ? clientOrderKey
+                : `${clientOrderKey}:split:${gi + 1}`
+              : null;
+
+            await tx.$executeRaw`
+              INSERT INTO orders (
+                id, "orderNumber", "clientOrderKey", type, "customerId",
+                "vendorId", "vendorBranchId",
+                "zoneId", status, "paymentMethod", "paymentStatus",
+                "deliveryAddress", "deliveryLocation",
+                subtotal, "deliveryFee", "multiVendorDeliveryDiscountPercent", "multiVendorDeliveryDiscountAmount", "goldSurchargeAmount", "driverBonusFee", "serviceFee", tax,
+                discount, "coinsUsed", "coinsEarned", "grandTotal", "upfrontAmount",
+                "specialRequest", "distanceKm", "updatedAt"
+              ) VALUES (
+                ${seed.id}, ${seed.orderNumber}, ${splitKey}, 'STANDARD'::"OrderType",
+                ${plan.customerId}, ${gp.singleVendorId}, ${gp.singleVendorBranchId}, ${plan.zoneId},
+                'PENDING'::"OrderStatus", ${dto.paymentMethod}::"PaymentMethod",
+                ${gp.grandTotal <= 0 ? 'COMPLETED' : 'PENDING'}::"PaymentStatus",
+                ${dto.deliveryAddress},
+                ST_SetSRID(ST_MakePoint(${plan.deliveryLng}, ${plan.deliveryLat}), 4326),
+                ${gp.subtotal}, ${gp.deliveryFee}, ${gp.multiVendorDeliveryDiscountPercent}, ${gp.multiVendorDeliveryDiscountAmount}, ${Math.round(gp.goldSurchargeAmount ?? 0)}, ${gp.driverBonusFee},
+                ${gp.serviceFee}, ${gp.tax}, ${gp.discount},
+                ${gp.coinsUsed}, ${gp.coinsEarned}, ${gp.grandTotal}, ${gp.upfrontAmount},
+                ${dto.specialRequest ?? null}, ${gp.distanceKm}, NOW()
+              )
+              ON CONFLICT ("clientOrderKey") DO NOTHING
+            `;
+          };
+
+          // Insert the primary split order FIRST and verify clientOrderKey ownership
+          // BEFORE mutating stock or customer coins, so an idempotent ON CONFLICT
+          // replay can never commit side-effect decrements.
+          await insertSplitOrderRow(0);
+          if (clientOrderKey) {
+            const inserted = await tx.order.findUnique({
+              where: { clientOrderKey },
+              select: { id: true, orderNumber: true, customerId: true },
+            });
+            if (!inserted || inserted.id !== seeds[0].id) {
+              if (inserted && inserted.customerId !== plan.customerId) {
+                throw new ForbiddenException(OrderErrors.NOT_AUTHORIZED_VIEW);
+              }
+              const siblingRows =
+                typeof tx.order.findMany === 'function'
+                  ? await tx.order.findMany({
+                      where: {
+                        clientOrderKey: {
+                          startsWith: `${clientOrderKey}:split:`,
+                        },
+                        customerId: plan.customerId,
+                      },
+                      orderBy: { createdAt: 'asc' },
+                      select: { id: true, orderNumber: true },
+                    })
+                  : [];
+              return {
+                entries: [
+                  {
+                    id: inserted?.id ?? seeds[0].id,
+                    orderNumber: inserted?.orderNumber ?? seeds[0].orderNumber,
+                  },
+                  ...siblingRows,
+                ],
+                created: false,
+              };
+            }
+          }
+
+          // Acquire sorted stock row locks ONCE across all split orders to
+          // prevent deadlocks and ensure atomic all-or-nothing stock reservation.
+          const allPlannedItems = plan.portions.flatMap((p) => p.items);
+          await this.stock.decrementForItems(tx, allPlannedItems);
+
+          let runningCoinBalance = 0;
+          if (plan.coinsUsed > 0) {
+            const coinResult = await tx.customer.updateMany({
+              where: {
+                id: plan.customerId,
+                coinBalance: { gte: plan.coinsUsed },
+              },
+              data: { coinBalance: { decrement: plan.coinsUsed } },
+            });
+            if (coinResult.count === 0) {
+              throw new BadRequestException(
+                CustomerErrors.INSUFFICIENT_COIN_BALANCE,
+              );
+            }
+            const updatedCustomer = await tx.customer.findUnique({
+              where: { id: plan.customerId },
+              select: { coinBalance: true },
+            });
+            runningCoinBalance =
+              Number(updatedCustomer?.coinBalance ?? 0) + plan.coinsUsed;
+          }
+
+          const stopKey = (vendorId: string, branchId?: string | null) =>
+            `${vendorId}:${branchId ?? 'default'}`;
+
+          const createdEntries: Array<{
+            id: string;
+            orderNumber: string;
+            groupIndex: number;
+          }> = [];
+
+          for (let gi = 0; gi < plan.groupPlans.length; gi++) {
+            const gp = plan.groupPlans[gi];
+            const seed = seeds[gi];
+            if (gi > 0) {
+              await insertSplitOrderRow(gi);
+            }
+
+            if (gp.coinsUsed > 0) {
+              runningCoinBalance = Math.max(0, runningCoinBalance - gp.coinsUsed);
+              await tx.customerCoinTransaction.create({
+                data: {
+                  customerId: plan.customerId,
+                  orderId: seed.id,
+                  type: 'SPENT',
+                  amount: gp.coinsUsed,
+                  balanceAfter: runningCoinBalance,
+                  description: `Used coins for order ${seed.orderNumber}`,
+                },
+              });
+            }
+
+            const gpItems = gp.portions.flatMap((p) => p.items);
+            await redeemChatOfferMessagesInTx(tx, gpItems, seed.id);
+
+            const fulfillmentIds = new Map<string, string>();
+            const fulfillmentIdsByVendor = new Map<string, string>();
+            const plannedPortions = gp.portions.map((portion) => {
+              const fulfillmentId = randomUUID();
+              fulfillmentIds.set(
+                stopKey(portion.vendorId, portion.vendorBranchId),
+                fulfillmentId,
+              );
+              if (!fulfillmentIdsByVendor.has(portion.vendorId)) {
+                fulfillmentIdsByVendor.set(portion.vendorId, fulfillmentId);
+              }
+              return { portion, fulfillmentId };
+            });
+
+            for (const { portion, fulfillmentId } of plannedPortions) {
+              await tx.orderVendorFulfillment.create({
+                data: {
+                  id: fulfillmentId,
+                  orderId: seed.id,
+                  vendorId: portion.vendorId,
+                  vendorBranchId: portion.vendorBranchId,
+                  status: 'PENDING',
+                  subtotal: Math.round(portion.subtotal),
+                  commissionRate: portion.commissionRate,
+                  isContracted: portion.isContracted,
+                },
+              });
+            }
+
+            for (const { portion, fulfillmentId } of plannedPortions) {
+              const itemRows = portion.items.map((item) => ({
+                ...item,
+                id: randomUUID(),
+              }));
+
+              await tx.orderItem.createMany({
+                data: itemRows.map((item) => ({
+                  id: item.id,
+                  orderId: seed.id,
+                  fulfillmentId,
+                  productId: item.productId,
+                  variantId: item.variantId,
+                  productName: item.productName,
+                  variantName: item.variantName,
+                  unitPrice: Math.round(item.unitPrice),
+                  quantity: item.quantity,
+                  selectedUnit: item.selectedUnit,
+                  baseUnitPrice: Math.round(item.baseUnitPrice),
+                  totalPrice: Math.round(item.totalPrice),
+                  specialRequest: item.specialRequest,
+                })),
+              });
+
+              const options = itemRows.flatMap((item) =>
+                item.options.map((o) => ({
+                  id: randomUUID(),
+                  orderItemId: item.id,
+                  optionId: o.optionId,
+                  optionName: o.optionName,
+                  groupName: o.groupName,
+                  priceAdded: Math.round(o.priceAdded),
+                })),
+              );
+              if (options.length > 0) {
+                await tx.orderItemOption.createMany({ data: options });
+              }
+            }
+
+            const groupId = randomUUID();
+            await tx.orderDeliveryGroup.create({
+              data: {
+                id: groupId,
+                orderId: seed.id,
+                sequence: 1,
+                status: 'PENDING',
+                distanceKm: gp.distanceKm,
+                deliveryFee: gp.deliveryFee,
+                goldSurchargeAmount: Math.round(gp.goldSurchargeAmount ?? 0),
+                isPaymentCollector: true,
+              },
+            });
+
+            await tx.orderDeliveryGroupItem.createMany({
+              data: gp.group.stops.map((stop, index) => ({
+                deliveryGroupId: groupId,
+                fulfillmentId:
+                  fulfillmentIds.get(
+                    stopKey(stop.vendorId, stop.vendorBranchId),
+                  ) ?? fulfillmentIdsByVendor.get(stop.vendorId)!,
+                sequence: index + 1,
+              })),
+            });
+
+            await recordOrderStatusEventIdempotent(tx, {
+              orderId: seed.id,
+              eventKey: `order_created:${seed.id}`,
+              status: 'PENDING',
+              createdBy: actor.sub,
+              actor: placeActorSnapshots[gi],
+            });
+
+            await this.outbox.record(tx, {
+              aggregateType: 'ORDER',
+              aggregateId: seed.id,
+              version: 0,
+              eventType: EVENTS.ORDER_CREATED,
+              jobName: EVENT_JOBS.ORDER_CREATED,
+              dedupeKey: `notify:order_created:${seed.id}`,
+              payload: {
+                orderId: seed.id,
+                orderNumber: seed.orderNumber,
+                customerId: plan.customerId,
+                customerUserId: actor.sub,
+                actorUserId: actor.sub,
+                vendorId: gp.singleVendorId,
+                vendorIds: gp.vendorIds,
+                vendorUserIds: groupVendorUserIdsList[gi],
+                grandTotal: gp.grandTotal,
+                paymentMethod: dto.paymentMethod,
+                orderType: 'STANDARD',
+                revision: 0,
+              },
+            });
+
+            createdEntries.push({
+              id: seed.id,
+              orderNumber: seed.orderNumber,
+              groupIndex: gi,
+            });
+          }
+
+          return { entries: createdEntries, created: true };
+        },
+        { maxWait: 10_000, timeout: 15_000 },
+      );
+    });
+
+    if (created.created) {
+      for (const entry of created.entries) {
+        const gi = 'groupIndex' in entry ? entry.groupIndex : 0;
+        const gp = plan.groupPlans[gi];
+        const gpVendorUserIds = groupVendorUserIdsList[gi] ?? [];
+
+        this.eventEmitter.emit(
+          EVENTS.ORDER_CREATED,
+          new OrderCreatedEvent(
+            entry.id,
+            entry.orderNumber,
+            plan.customerId,
+            actor.sub,
+            gp?.singleVendorId ?? null,
+            gpVendorUserIds,
+            gp?.grandTotal ?? 0,
+            dto.paymentMethod,
+            'STANDARD',
+            0,
+            gp?.vendorIds ?? vendorIds,
+          ),
+        );
+      }
+
+      this.logger.log(
+        `Split multi-vendor checkout into ${created.entries.length} independent orders (${created.entries.map((e) => e.orderNumber).join(', ')}) by user ${actor.sub}`,
+      );
+
+      const clearedBefore = new Date();
+      await Promise.allSettled(
+        vendorIds.map((vendorId) =>
+          this.cartService.clearCart(actor.sub, vendorId, clearedBefore),
+        ),
+      );
+    }
+
+    const loadedOrders = (
+      await Promise.all(
+        created.entries.map((e) => this.ordersRepository.findById(e.id)),
+      )
+    ).filter(Boolean);
+
+    const primaryOrder = loadedOrders[0];
+    if (!primaryOrder) return null;
+
+    if (loadedOrders.length <= 1) {
+      return primaryOrder;
+    }
+
+    return {
+      ...primaryOrder,
+      isSplit: true,
+      splitOrderCount: loadedOrders.length,
+      splitOrders: loadedOrders.map((o) => this.buildSplitOrderSummary(o)),
+    };
+  }
+
+  private buildSplitOrderSummary(order: any) {
+    const fulfillments = Array.isArray(order?.vendorFulfillments)
+      ? order.vendorFulfillments
+      : [];
+    const nameEnList: string[] = [];
+    const nameArList: string[] = [];
+    if (order?.vendor?.storeName) nameEnList.push(order.vendor.storeName);
+    if (order?.vendor?.storeNameAr) nameArList.push(order.vendor.storeNameAr);
+    if (nameEnList.length === 0 && nameArList.length === 0) {
+      for (const f of fulfillments) {
+        if (f?.vendor?.storeName && !nameEnList.includes(f.vendor.storeName)) {
+          nameEnList.push(f.vendor.storeName);
+        }
+        if (
+          f?.vendor?.storeNameAr &&
+          !nameArList.includes(f.vendor.storeNameAr)
+        ) {
+          nameArList.push(f.vendor.storeNameAr);
+        }
+      }
+    }
+
+    return {
+      id: order.id,
+      orderNumber: order.orderNumber ?? '',
+      vendorId: order.vendorId ?? fulfillments[0]?.vendorId ?? null,
+      vendorName: nameEnList.length > 0 ? nameEnList.join(' + ') : null,
+      vendorNameAr:
+        nameArList.length > 0
+          ? nameArList.join(' + ')
+          : nameEnList.length > 0
+            ? nameEnList.join(' + ')
+            : null,
+      subtotal: Number(order.subtotal ?? 0),
+      deliveryFee: Number(order.deliveryFee ?? 0),
+      grandTotal: Number(order.grandTotal ?? 0),
+      distanceKm:
+        order.distanceKm != null ? Number(order.distanceKm) : null,
+      status: String(order.status ?? 'PENDING'),
+    };
+  }
+
   // ─── Planning ─────────────────────────────────────────────────────────────
 
   private async buildPlan(
@@ -660,6 +1212,8 @@ export class OrdersMultiVendorService {
 
     const portions: Array<{
       vendorId: string;
+      vendorName: string | null;
+      vendorNameAr: string | null;
       vendorBranchId: string | null;
       commissionRate: number;
       isContracted: boolean;
@@ -678,6 +1232,8 @@ export class OrdersMultiVendorService {
         where: { id: vendorId },
         select: {
           id: true,
+          storeName: true,
+          storeNameAr: true,
           status: true,
           commissionRate: true,
           isContracted: true,
@@ -699,6 +1255,8 @@ export class OrdersMultiVendorService {
       for (const allocated of branchPortions) {
         portions.push({
           vendorId,
+          vendorName: (vendor as any).storeName ?? null,
+          vendorNameAr: (vendor as any).storeNameAr ?? null,
           vendorBranchId: allocated.branch.id,
           commissionRate: Number(
             allocated.branch.commissionRate ??
@@ -830,6 +1388,8 @@ export class OrdersMultiVendorService {
     // For single-stop trips (isolated or split deliveries), no bundle discount applies.
     const groupFees: number[] = [];
     const rawGroupFees: number[] = [];
+    const groupDiscountPercents: number[] = [];
+    const groupDiscountAmounts: number[] = [];
     let appliedMultiVendorDiscountPercent = 0;
     const configuredMvDiscountPercent = Math.max(
       0,
@@ -852,6 +1412,8 @@ export class OrdersMultiVendorService {
           );
         groupFees.push(bd.finalFee);
         rawGroupFees.push(bd.rawFee);
+        groupDiscountPercents.push(bd.discountPercent);
+        groupDiscountAmounts.push(bd.discountAmount);
         if (bd.discountPercent > 0) {
           appliedMultiVendorDiscountPercent = bd.discountPercent;
         }
@@ -890,7 +1452,9 @@ export class OrdersMultiVendorService {
               })();
 
         let rawFee = fee;
+        let grpDiscountPct = 0;
         if (stopDists.length > 1 && configuredMvDiscountPercent > 0) {
+          grpDiscountPct = configuredMvDiscountPercent;
           appliedMultiVendorDiscountPercent = configuredMvDiscountPercent;
           if (typeof this.platformSettings.calculateDeliveryFee === 'function') {
             let rawSum = 0;
@@ -913,43 +1477,213 @@ export class OrdersMultiVendorService {
         }
         groupFees.push(fee);
         rawGroupFees.push(rawFee);
+        groupDiscountPercents.push(grpDiscountPct);
+        groupDiscountAmounts.push(Math.max(0, rawFee - fee));
       }
     }
-    const goldSurchargeAmount = resolveGoldSurchargeAmount(settings);
-    if (groupFees.length > 0 && goldSurchargeAmount > 0) {
-      groupFees[0] = Math.round(groupFees[0] + goldSurchargeAmount);
-      rawGroupFees[0] = Math.round(rawGroupFees[0] + goldSurchargeAmount);
+
+    const perOrderGoldSurcharge = resolveGoldSurchargeAmount(settings);
+    const isSplitOrder = grouping.groups.length > 1;
+    for (let gi = 0; gi < groupFees.length; gi++) {
+      if (perOrderGoldSurcharge > 0 && (isSplitOrder || gi === 0)) {
+        groupFees[gi] = Math.round(groupFees[gi] + perOrderGoldSurcharge);
+        rawGroupFees[gi] = Math.round(rawGroupFees[gi] + perOrderGoldSurcharge);
+      }
     }
-    const deliveryFee = groupFees.reduce((a, b) => a + b, 0);
-    const deliveryFeeBeforeDiscount = rawGroupFees.reduce((a, b) => a + b, 0);
-    const multiVendorDeliveryDiscountAmount = Math.max(
+
+    const goldSurchargeAmount = isSplitOrder
+      ? perOrderGoldSurcharge * groupFees.length
+      : perOrderGoldSurcharge;
+    const perOrderDriverBonusFee = resolveActiveDriverBonusFee(settings);
+    const driverBonusPaidByCustomer = Boolean(
+      settings.driverBonusPaidByCustomer,
+    );
+
+    const stopKey = (vendorId: string, branchId?: string | null) =>
+      `${vendorId}:${branchId ?? 'default'}`;
+    const portionByStopKey = new Map<string, (typeof portions)[number]>();
+    const portionByVendorId = new Map<string, (typeof portions)[number]>();
+    for (const p of portions) {
+      portionByStopKey.set(stopKey(p.vendorId, p.vendorBranchId), p);
+      if (!portionByVendorId.has(p.vendorId)) {
+        portionByVendorId.set(p.vendorId, p);
+      }
+    }
+
+    // Build per-group order plans so split checkouts create exact, self-contained
+    // independent orders whose totals sum cleanly to the checkout estimate.
+    const rawGroupPlans = grouping.groups.map((g, gi) => {
+      const gpPortions = g.stops
+        .map(
+          (s) =>
+            portionByStopKey.get(stopKey(s.vendorId, s.vendorBranchId)) ??
+            (!s.vendorBranchId ? portionByVendorId.get(s.vendorId) : undefined),
+        )
+        .filter((p): p is (typeof portions)[number] => Boolean(p));
+      const gpVendorIds = Array.from(new Set(gpPortions.map((p) => p.vendorId)));
+      const gpVendorNames = Array.from(
+        new Set(
+          gpPortions
+            .map((p) => p.vendorName)
+            .filter((n): n is string => Boolean(n)),
+        ),
+      );
+      const gpVendorNamesAr = Array.from(
+        new Set(
+          gpPortions
+            .map((p) => p.vendorNameAr ?? p.vendorName)
+            .filter((n): n is string => Boolean(n)),
+        ),
+      );
+      const gpSubtotal = gpPortions.reduce((s, p) => s + p.subtotal, 0);
+      const gpServiceFee = this.serviceFeeFor(gpPortions);
+      const gpTax = ceilMoneyWholeEgp(
+        (gpSubtotal + gpServiceFee) * (Number(settings.defaultTaxRate) / 100),
+      );
+      const gpDeliveryFee = groupFees[gi] ?? 0;
+      const gpDeliveryFeeBeforeDiscount = rawGroupFees[gi] ?? gpDeliveryFee;
+      const gpGoldSurcharge =
+        isSplitOrder || gi === 0 ? perOrderGoldSurcharge : 0;
+      const gpDriverBonusFee = perOrderDriverBonusFee;
+      const gpCustomerBonusFee = driverBonusPaidByCustomer
+        ? gpDriverBonusFee
+        : 0;
+      const gpPreDiscount =
+        gpSubtotal +
+        gpDeliveryFee +
+        gpServiceFee +
+        gpTax +
+        gpCustomerBonusFee;
+
+      return {
+        group: g,
+        portions: gpPortions,
+        vendorIds: gpVendorIds,
+        vendorNames: gpVendorNames,
+        vendorNamesAr: gpVendorNamesAr,
+        singleVendorId:
+          gpPortions.length === 1 ? gpPortions[0].vendorId : null,
+        singleVendorBranchId:
+          gpPortions.length === 1 ? gpPortions[0].vendorBranchId : null,
+        distanceKm: this.round2(g.farthestToCustomerKm),
+        subtotal: gpSubtotal,
+        deliveryFee: gpDeliveryFee,
+        deliveryFeeBeforeDiscount: gpDeliveryFeeBeforeDiscount,
+        multiVendorDeliveryDiscountPercent: groupDiscountPercents[gi] ?? 0,
+        multiVendorDeliveryDiscountAmount: groupDiscountAmounts[gi] ?? 0,
+        goldSurchargeAmount: gpGoldSurcharge,
+        driverBonusFee: gpDriverBonusFee,
+        serviceFee: gpServiceFee,
+        tax: gpTax,
+        preDiscount: gpPreDiscount,
+      };
+    });
+
+    const totalPreDiscount = rawGroupPlans.reduce(
+      (sum, gp) => sum + gp.preDiscount,
       0,
-      deliveryFeeBeforeDiscount - deliveryFee,
-    );
-    const multiVendorDeliveryDiscountPercent =
-      appliedMultiVendorDiscountPercent;
-
-    const serviceFee = this.serviceFeeFor(portions);
-
-    const driverBonusFee = resolveActiveDriverBonusFee(settings);
-    const customerBonusFee = settings.driverBonusPaidByCustomer
-      ? driverBonusFee
-      : 0;
-
-    const tax = ceilMoneyWholeEgp(
-      (subtotal + serviceFee) * (Number(settings.defaultTaxRate) / 100),
     );
 
-    const preDiscount =
-      subtotal + deliveryFee + serviceFee + tax + customerBonusFee;
-    const { coinsUsed, discount, grandTotal, coinsEarned, upfrontAmount } =
-      applyOrderCoinsAndUpfront({
-        preDiscountTotal: preDiscount,
+    const groupPlans: Array<
+      (typeof rawGroupPlans)[number] & {
+        coinsUsed: number;
+        discount: number;
+        grandTotal: number;
+        coinsEarned: number;
+        upfrontAmount: number;
+      }
+    > = [];
+
+    if (!isSplitOrder) {
+      const gp = rawGroupPlans[0];
+      const pricing = applyOrderCoinsAndUpfront({
+        preDiscountTotal: gp.preDiscount,
         coinsToUse: dto.coinsToUse,
         coinBalance: Number(customer.coinBalance ?? 0),
         paymentMethod: dto.paymentMethod,
         settings,
       });
+      groupPlans.push({ ...gp, ...pricing });
+    } else {
+      // Determine total coins eligible across the whole checkout, then allocate
+      // across the independent split orders proportionally to their pre-discount totals.
+      const overallCoinCheck = applyOrderCoinsAndUpfront({
+        preDiscountTotal: totalPreDiscount,
+        coinsToUse: dto.coinsToUse,
+        coinBalance: Number(customer.coinBalance ?? 0),
+        paymentMethod: dto.paymentMethod,
+        settings,
+      });
+      const coinValue = Number(settings.coinValue ?? 0) || 0;
+      const perGroupMaxCoins = rawGroupPlans.map((gp) => {
+        if (coinValue <= 0) return 0;
+        return Math.max(0, Math.floor(gp.preDiscount / coinValue));
+      });
+      const allocatedCoins = new Array<number>(rawGroupPlans.length).fill(0);
+      let remainingCoins = overallCoinCheck.coinsUsed;
+      if (remainingCoins > 0 && totalPreDiscount > 0) {
+        for (let gi = 0; gi < rawGroupPlans.length; gi++) {
+          const share = Math.floor(
+            (overallCoinCheck.coinsUsed * rawGroupPlans[gi].preDiscount) /
+              totalPreDiscount,
+          );
+          const take = Math.min(share, perGroupMaxCoins[gi], remainingCoins);
+          allocatedCoins[gi] = take;
+          remainingCoins -= take;
+        }
+        for (
+          let gi = 0;
+          gi < rawGroupPlans.length && remainingCoins > 0;
+          gi++
+        ) {
+          const headroom = Math.max(
+            0,
+            perGroupMaxCoins[gi] - allocatedCoins[gi],
+          );
+          const extra = Math.min(headroom, remainingCoins);
+          allocatedCoins[gi] += extra;
+          remainingCoins -= extra;
+        }
+      }
+
+      const splitCoinSettings = { ...settings, minCoinsToUse: 0 };
+      for (let gi = 0; gi < rawGroupPlans.length; gi++) {
+        const gp = rawGroupPlans[gi];
+        const pricing = applyOrderCoinsAndUpfront({
+          preDiscountTotal: gp.preDiscount,
+          coinsToUse: allocatedCoins[gi],
+          coinBalance: allocatedCoins[gi],
+          paymentMethod: dto.paymentMethod,
+          settings: splitCoinSettings,
+        });
+        groupPlans.push({ ...gp, ...pricing });
+      }
+    }
+
+    const deliveryFee = groupPlans.reduce((s, gp) => s + gp.deliveryFee, 0);
+    const deliveryFeeBeforeDiscount = groupPlans.reduce(
+      (s, gp) => s + gp.deliveryFeeBeforeDiscount,
+      0,
+    );
+    const multiVendorDeliveryDiscountAmount = groupPlans.reduce(
+      (s, gp) => s + gp.multiVendorDeliveryDiscountAmount,
+      0,
+    );
+    const multiVendorDeliveryDiscountPercent =
+      multiVendorDeliveryDiscountAmount > 0
+        ? appliedMultiVendorDiscountPercent
+        : 0;
+    const serviceFee = groupPlans.reduce((s, gp) => s + gp.serviceFee, 0);
+    const tax = groupPlans.reduce((s, gp) => s + gp.tax, 0);
+    const driverBonusFee = groupPlans.reduce(
+      (s, gp) => s + gp.driverBonusFee,
+      0,
+    );
+    const coinsUsed = groupPlans.reduce((s, gp) => s + gp.coinsUsed, 0);
+    const discount = groupPlans.reduce((s, gp) => s + gp.discount, 0);
+    const grandTotal = groupPlans.reduce((s, gp) => s + gp.grandTotal, 0);
+    const coinsEarned = groupPlans.reduce((s, gp) => s + gp.coinsEarned, 0);
+    const upfrontAmount = groupPlans.reduce((s, gp) => s + gp.upfrontAmount, 0);
 
     return {
       customerId: customer.id,
@@ -959,6 +1693,7 @@ export class OrdersMultiVendorService {
       portions,
       grouping,
       groupFees,
+      groupPlans,
       subtotal,
       deliveryFee,
       deliveryFeeBeforeDiscount,
@@ -973,7 +1708,7 @@ export class OrdersMultiVendorService {
       grandTotal,
       upfrontAmount,
       driverBonusFee,
-      driverBonusPaidByCustomer: Boolean(settings.driverBonusPaidByCustomer),
+      driverBonusPaidByCustomer,
     };
   }
 

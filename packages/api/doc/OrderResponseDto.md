@@ -73,6 +73,9 @@ Name | Type | Description | Notes
 **deliveryGroups** | [**BuiltList&lt;OrderDeliveryGroup&gt;**](OrderDeliveryGroup.md) |  | [optional] 
 **fulfillmentSummary** | [**JsonObject**](.md) |  | [optional] 
 **cancelledBy** | [**OrderCancelledByDto**](OrderCancelledByDto.md) |  | [optional] 
+**isSplit** | **bool** | True when multi-vendor checkout was split into separate independent orders due to distance | [optional] 
+**splitOrderCount** | **num** | Total number of independent orders created when checkout was split | [optional] 
+**splitOrders** | [**BuiltList&lt;SplitOrderSummaryDto&gt;**](SplitOrderSummaryDto.md) | Summary of all independent orders created when checkout was split due to distance | [optional] 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

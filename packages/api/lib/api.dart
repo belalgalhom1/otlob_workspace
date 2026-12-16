@@ -272,6 +272,7 @@ export 'package:api/src/model/set_password_dto.dart';
 export 'package:api/src/model/shift_pool.dart';
 export 'package:api/src/model/shift_swap_request.dart';
 export 'package:api/src/model/social_login_dto.dart';
+export 'package:api/src/model/split_order_summary_dto.dart';
 export 'package:api/src/model/start_break_dto.dart';
 export 'package:api/src/model/support_ticket.dart';
 export 'package:api/src/model/swap_request_status.dart';

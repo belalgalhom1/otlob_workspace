@@ -250,6 +250,7 @@ doc/SetPasswordDto.md
 doc/ShiftPool.md
 doc/ShiftSwapRequest.md
 doc/SocialLoginDto.md
+doc/SplitOrderSummaryDto.md
 doc/StartBreakDto.md
 doc/StatisticsApi.md
 doc/SupportTicket.md
@@ -587,6 +588,7 @@ lib/src/model/set_password_dto.dart
 lib/src/model/shift_pool.dart
 lib/src/model/shift_swap_request.dart
 lib/src/model/social_login_dto.dart
+lib/src/model/split_order_summary_dto.dart
 lib/src/model/start_break_dto.dart
 lib/src/model/support_ticket.dart
 lib/src/model/swap_request_status.dart

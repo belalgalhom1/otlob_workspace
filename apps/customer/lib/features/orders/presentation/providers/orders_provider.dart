@@ -487,7 +487,33 @@ class Orders extends _$Orders {
     return outcome.estimate;
   }
 
-  Future<(String?, String?)> placeOrder({
+  (String?, List<Map<String, dynamic>>) _extractOrderPlacementResult(
+    dynamic result,
+  ) {
+    Map<String, dynamic>? payload;
+    if (result is Map) {
+      if (result['id'] != null) {
+        payload = Map<String, dynamic>.from(result);
+      } else if (result['data'] is Map) {
+        payload = Map<String, dynamic>.from(result['data'] as Map);
+      }
+    }
+    if (payload == null) return (null, const []);
+
+    final primaryId = payload['id']?.toString();
+    final rawSplit = payload['splitOrders'];
+    final splitOrders = <Map<String, dynamic>>[];
+    if (rawSplit is List) {
+      for (final item in rawSplit) {
+        if (item is Map && item['id'] != null) {
+          splitOrders.add(Map<String, dynamic>.from(item));
+        }
+      }
+    }
+    return (primaryId, splitOrders);
+  }
+
+  Future<(String?, String?, List<Map<String, dynamic>>)> placeOrder({
     required String vendorId,
     required List<CartItem> items,
     required String paymentMethod,
@@ -531,24 +557,16 @@ class Orders extends _$Orders {
           idempotencyKey: idempotencyKey);
       ref.invalidateSelf();
       ref.invalidate(coinHistoryProvider);
-      
-      String? orderId;
-      if (result is Map) {
-        if (result['id'] != null) {
-          orderId = result['id'].toString();
-        } else if (result['data'] is Map && result['data']['id'] != null) {
-          orderId = result['data']['id'].toString();
-        }
-      }
-      
-      return (null, orderId); // Success
+
+      final (orderId, splitOrders) = _extractOrderPlacementResult(result);
+      return (null, orderId, splitOrders); // Success
     } catch (e) {
       debugPrint('Place order error: $e');
       final mapped = ApiErrorMapper.fromError(e);
       if (mapped != 'common_error_unknown') {
-        return (mapped, null);
+        return (mapped, null, const <Map<String, dynamic>>[]);
       }
-      return ('order.error.place_failed', null);
+      return ('order.error.place_failed', null, const <Map<String, dynamic>>[]);
     }
   }
 
@@ -797,7 +815,7 @@ class Orders extends _$Orders {
     }
   }
 
-  Future<(String?, String?)> placeMultiVendorOrder({
+  Future<(String?, String?, List<Map<String, dynamic>>)> placeMultiVendorOrder({
     required List<String> vendorIds,
     required String paymentMethod,
     required String address,
@@ -819,22 +837,19 @@ class Orders extends _$Orders {
       final result = await repository.placeMultiVendorOrder(dto, idempotencyKey: idempotencyKey);
       ref.invalidateSelf();
       ref.invalidate(coinHistoryProvider);
-      String? orderId;
-      if (result is Map) {
-        if (result['id'] != null) {
-          orderId = result['id'].toString();
-        } else if (result['data'] is Map && result['data']['id'] != null) {
-          orderId = result['data']['id'].toString();
-        }
-      }
-      return (null, orderId);
+      final (orderId, splitOrders) = _extractOrderPlacementResult(result);
+      return (null, orderId, splitOrders);
     } catch (e) {
       debugPrint('Place multi vendor order error: $e');
       final mapped = ApiErrorMapper.fromError(e);
       if (mapped != 'common_error_unknown') {
-        return (mapped, null);
+        return (mapped, null, const <Map<String, dynamic>>[]);
       }
-      return ('order.error.multi_vendor_place_failed', null);
+      return (
+        'order.error.multi_vendor_place_failed',
+        null,
+        const <Map<String, dynamic>>[],
+      );
     }
   }
 

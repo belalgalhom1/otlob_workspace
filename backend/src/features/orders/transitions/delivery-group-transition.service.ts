@@ -31,6 +31,7 @@ import { EVENTS } from '../../../common/events/event-names';
 import { OrderErrors } from '../../../common/constants/response.constants';
 import { StockService } from '../helpers/stock.service';
 import { OrderRejectionRecomputor } from '../helpers/order-rejection-recomputor';
+import { ceilMoneyWholeEgp } from '../../../common/orders/money.helper';
 import { OrderCancellationService } from './order-cancellation.service';
 import {
   recordOrderStatusEventIdempotent,
@@ -1060,7 +1061,7 @@ export class DeliveryGroupTransitionService {
         for (const f of liveFulfillments) {
           refundAmount += Number(f.subtotal ?? 0);
           if (!f.isContracted) {
-            serviceFeeDelta -= Math.round(
+            serviceFeeDelta -= ceilMoneyWholeEgp(
               Number(f.subtotal ?? 0) * (Number(f.commissionRate ?? 0) / 100),
             );
           }
@@ -1150,6 +1151,8 @@ export class DeliveryGroupTransitionService {
         txResult.refundAmount,
         txResult.deliveryFeeDelta,
         txResult.serviceFeeDelta,
+        undefined,
+        true,
       );
     }
 

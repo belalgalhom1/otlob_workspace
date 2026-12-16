@@ -1742,9 +1742,17 @@ describe('Multi-Vendor Order End-to-End Workflow (1, 2, and 3+ Vendors)', () => 
         subtotal: 120,
       });
 
-      const placed = await checkoutSvc.placeOrder(actor, dto);
-      expect(placed).toEqual({ id: 'order-split-1' });
+      const placed: any = await checkoutSvc.placeOrder(actor, dto);
+      expect(placed).toMatchObject({
+        id: 'order-split-1',
+        isSplit: true,
+        splitOrderCount: 2,
+      });
+      expect(placed.splitOrders).toHaveLength(2);
       expect(createdFulfillments).toHaveLength(2);
+      expect(
+        new Set(createdFulfillments.map((f) => f.orderId)).size,
+      ).toBe(2);
       expect(
         createdFulfillments.map((f) => [f.vendorId, f.vendorBranchId]),
       ).toEqual([
@@ -1757,6 +1765,439 @@ describe('Multi-Vendor Order End-to-End Workflow (1, 2, and 3+ Vendors)', () => 
         createdFulfillments.map((f) => f.id),
       );
       expect(mockCart.clearCart).toHaveBeenCalledTimes(1);
+    });
+
+    it('splits multi-vendor checkout into separate independent orders with independent tracking, coins, and events when grouping is prevented by distance', async () => {
+      const createdFulfillments: any[] = [];
+      const createdGroups: any[] = [];
+      const createdCoinTxs: any[] = [];
+      const emittedEvents: Array<{ event: string; payload: any }> = [];
+      const outboxRecords: any[] = [];
+      let seq = 0;
+
+      const loadedById = new Map<string, any>();
+
+      const mockRepo: any = {
+        findByClientOrderKeyForUser: jest.fn().mockResolvedValue(null),
+        findSplitSiblingsByClientOrderKeyForUser: jest.fn().mockResolvedValue([]),
+        generateOrderNumber: jest.fn().mockImplementation(async () => {
+          seq += 1;
+          return `ORD-00012${seq}`;
+        }),
+        findById: jest.fn().mockImplementation(async (id: string) => {
+          return loadedById.get(id) ?? { id, orderNumber: 'ORD-UNKNOWN' };
+        }),
+        getZoneAtLocation: jest.fn().mockResolvedValue({
+          id: 'zone-1',
+          baseDeliveryFeeOverride: null,
+          minOrderAmountOverride: 0,
+        }),
+        getNearestOpenBranchLocation: jest.fn().mockResolvedValue(null),
+        getOpenBranchesWithProductAvailability: jest
+          .fn()
+          .mockImplementation(async (vendorId: string) => {
+            if (vendorId === 'v-pharmacy') {
+              return [
+                {
+                  id: 'b-pharmacy',
+                  zoneId: 'zone-1',
+                  lng: 31.38,
+                  lat: 31.04,
+                  isContracted: true,
+                  commissionRate: 10,
+                  coveredProductIds: ['p-med'],
+                },
+              ];
+            }
+            return [
+              {
+                id: 'b-blaban',
+                zoneId: 'zone-1',
+                lng: 31.48,
+                lat: 31.12,
+                isContracted: false,
+                commissionRate: 10,
+                coveredProductIds: ['p-dessert'],
+              },
+            ];
+          }),
+        getVendorUserIds: jest
+          .fn()
+          .mockImplementation(async (vendorId: string) =>
+            vendorId === 'v-pharmacy' ? ['u-pharm-1'] : ['u-blaban-1'],
+          ),
+      };
+
+      const mockCart: any = {
+        validateForCheckout: jest
+          .fn()
+          .mockImplementation(async (_u: string, vendorId: string) => {
+            if (vendorId === 'v-pharmacy') {
+              return {
+                customerId: 'cust-1',
+                coinBalance: 14,
+                cart: {
+                  subtotal: 80,
+                  items: [
+                    {
+                      productId: 'p-med',
+                      variantId: null,
+                      unitPrice: 80,
+                      quantity: 1,
+                      totalPrice: 80,
+                      selectedUnit: 'PIECE',
+                      product: { name: 'MAXILASE SYR' },
+                      options: [],
+                    },
+                  ],
+                },
+              };
+            }
+            return {
+              customerId: 'cust-1',
+              coinBalance: 14,
+              cart: {
+                subtotal: 200,
+                items: [
+                  {
+                    productId: 'p-dessert',
+                    variantId: null,
+                    unitPrice: 200,
+                    quantity: 1,
+                    totalPrice: 200,
+                    selectedUnit: 'PIECE',
+                    product: { name: 'Kashtoota' },
+                    options: [],
+                  },
+                ],
+              },
+            };
+          }),
+        assertItemsAvailableAtBranch: jest.fn().mockResolvedValue(undefined),
+        clearCart: jest.fn().mockResolvedValue(undefined),
+      };
+
+      const mockSettings: any = {
+        getSettings: jest.fn().mockResolvedValue({
+          maxMultiVendorVendors: 5,
+          maxActiveOrdersPerCustomer: 5,
+          requirePriorDeliveryForMultipleOrders: false,
+          defaultTaxRate: 0,
+          maxDeliveryRadiusKm: 100,
+          multiVendorDeliveryDiscountPercent: 15,
+          minOrderAmount: 0,
+          minDeliveryFee: 15,
+          coinValue: 1,
+          minCoinsToUse: 10,
+          maxCoinsDiscountPercent: 50,
+          amountSpentPerCoin: 10,
+          goldTierBonusPerOrder: 0,
+          driverBonusActive: false,
+          driverBonusPaidByCustomer: false,
+        }),
+        calculateGroupDeliveryFeeBreakdown: jest
+          .fn()
+          .mockImplementation(async (dists: number[]) => {
+            const fee = Math.round((dists[0] ?? 0) > 10 ? 62 : 43);
+            return {
+              rawFee: fee,
+              finalFee: fee,
+              discountPercent: 0,
+              discountAmount: 0,
+            };
+          }),
+      };
+
+      const mockTx: any = {
+        $executeRaw: jest
+          .fn()
+          .mockImplementation(async (strings: TemplateStringsArray, ...vals: any[]) => {
+            const sql = strings.join(' ');
+            if (sql.includes('INSERT INTO orders')) {
+              const id = vals[0];
+              const orderNumber = vals[1];
+              const vendorId = vals[4];
+              const subtotal = vals[12];
+              const deliveryFee = vals[13];
+              const grandTotal = vals[23];
+              const distanceKm = vals[26];
+              loadedById.set(id, {
+                id,
+                orderNumber,
+                vendorId,
+                vendor:
+                  vendorId === 'v-pharmacy'
+                    ? { storeName: 'Alalfy Pharmacy', storeNameAr: 'صيدلية الألفي' }
+                    : { storeName: 'Blaban', storeNameAr: 'بلبن' },
+                subtotal,
+                deliveryFee,
+                grandTotal,
+                distanceKm,
+                status: 'PENDING',
+              });
+            }
+            return 1;
+          }),
+        order: {
+          count: jest.fn().mockResolvedValue(0),
+          findFirst: jest.fn().mockResolvedValue(null),
+          findUnique: jest.fn().mockImplementation(async ({ where }: any) => {
+            if (where?.clientOrderKey === 'idem-split-99') {
+              const first = Array.from(loadedById.values())[0];
+              return first
+                ? { id: first.id, orderNumber: first.orderNumber, customerId: 'cust-1' }
+                : null;
+            }
+            return null;
+          }),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        customer: {
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+          findUnique: jest.fn().mockResolvedValue({ coinBalance: 0 }),
+        },
+        customerCoinTransaction: {
+          create: jest.fn().mockImplementation(async ({ data }) => {
+            createdCoinTxs.push(data);
+            return data;
+          }),
+        },
+        vendor: {
+          findUnique: jest.fn().mockResolvedValue({
+            status: 'OPEN',
+            deletedAt: null,
+          }),
+        },
+        orderVendorFulfillment: {
+          create: jest.fn().mockImplementation(async ({ data }) => {
+            createdFulfillments.push(data);
+            return data;
+          }),
+        },
+        orderItem: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+        orderItemOption: { createMany: jest.fn() },
+        orderDeliveryGroup: {
+          create: jest.fn().mockImplementation(async ({ data }) => {
+            createdGroups.push(data);
+            return data;
+          }),
+        },
+        orderDeliveryGroupItem: {
+          createMany: jest.fn().mockResolvedValue({ count: 1 }),
+        },
+        orderStatusEvent: {
+          findUnique: jest.fn().mockResolvedValue(null),
+          create: jest.fn().mockResolvedValue({}),
+        },
+      };
+
+      const mockPrisma: any = {
+        customer: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ id: 'cust-1', coinBalance: 14 }),
+        },
+        vendor: {
+          findUnique: jest.fn().mockImplementation(async ({ where }: any) =>
+            where.id === 'v-pharmacy'
+              ? {
+                  id: 'v-pharmacy',
+                  storeName: 'Alalfy Pharmacy',
+                  storeNameAr: 'صيدلية الألفي',
+                  status: 'OPEN',
+                  deletedAt: null,
+                  isContracted: true,
+                  commissionRate: 10,
+                }
+              : {
+                  id: 'v-blaban',
+                  storeName: 'Blaban',
+                  storeNameAr: 'بلبن',
+                  status: 'OPEN',
+                  deletedAt: null,
+                  isContracted: false,
+                  commissionRate: 10,
+                },
+          ),
+        },
+        vendorBranch: {
+          findMany: jest.fn().mockResolvedValue([
+            { id: 'b-pharmacy', isContracted: true, commissionRate: 10 },
+            { id: 'b-blaban', isContracted: false, commissionRate: 10 },
+          ]),
+        },
+        order: { count: jest.fn().mockResolvedValue(0) },
+        $transaction: jest.fn().mockImplementation(async (cb) => cb(mockTx)),
+      };
+
+      const mockGrouping: any = {
+        planForCheckout: jest.fn().mockImplementation(async (stops) => ({
+          isSplit: true,
+          groups: stops.map((s: any, idx: number) => ({
+            sequence: idx + 1,
+            stops: [s],
+            farthestToCustomerKm: idx === 0 ? 11.8 : 8.5,
+            extraVendorCount: 0,
+            splitReason: 'FAR_FROM_CUSTOMER',
+          })),
+        })),
+      };
+
+      const mockRouting: any = {
+        computeRoadDistancesToDestination: jest
+          .fn()
+          .mockImplementation(async (origins: any[]) =>
+            origins.map((o) => ({
+              distanceKm: o.lat < 31.08 ? 11.8 : 8.5,
+              durationSeconds: 900,
+              source: 'osrm',
+            })),
+          ),
+      };
+
+      const svc = new OrdersMultiVendorService(
+        mockPrisma,
+        mockCart,
+        mockSettings,
+        {} as any,
+        mockRepo,
+        mockGrouping,
+        {
+          emit: jest.fn((event: string, payload: any) =>
+            emittedEvents.push({ event, payload }),
+          ),
+        } as any,
+        {
+          record: jest.fn(async (_tx: any, rec: any) => {
+            outboxRecords.push(rec);
+          }),
+        } as any,
+        { decrementForItems: jest.fn().mockResolvedValue(undefined) } as any,
+        undefined,
+        mockRouting,
+      );
+
+      const actor = { sub: 'user-cust', role: Role.CUSTOMER } as any;
+      const dto = {
+        vendorIds: ['v-pharmacy', 'v-blaban'],
+        paymentMethod: PaymentMethod.CASH_ON_DELIVERY,
+        deliveryAddress: 'Mansoura',
+        deliveryLocation: [31.38649, 31.03757] as [number, number],
+        coinsToUse: 14,
+      };
+
+      const est = await svc.estimate(actor, dto);
+      expect(est.isSplit).toBe(true);
+      expect(est.deliveryCount).toBe(2);
+      expect(est.subtotal).toBe(280);
+      expect(est.deliveryFee).toBe(105);
+      expect(est.serviceFee).toBe(20);
+      expect(est.coinsUsed).toBe(14);
+      expect(est.grandTotal).toBe(391); // 280 + 105 + 20 - 14
+
+      const placed: any = await svc.placeOrder(actor, dto, 'idem-split-99');
+      expect(placed.isSplit).toBe(true);
+      expect(placed.splitOrderCount).toBe(2);
+      expect(placed.splitOrders).toHaveLength(2);
+      expect(placed.splitOrders.map((o: any) => o.orderNumber)).toEqual([
+        'ORD-000121',
+        'ORD-000122',
+      ]);
+      expect(placed.splitOrders.map((o: any) => o.vendorNameAr)).toEqual([
+        'صيدلية الألفي',
+        'بلبن',
+      ]);
+      // Totals of the 2 independent orders equal the checkout estimate exactly
+      expect(
+        placed.splitOrders.reduce((s: number, o: any) => s + o.subtotal, 0),
+      ).toBe(280);
+      expect(
+        placed.splitOrders.reduce((s: number, o: any) => s + o.deliveryFee, 0),
+      ).toBe(105);
+      expect(
+        placed.splitOrders.reduce((s: number, o: any) => s + o.grandTotal, 0),
+      ).toBe(391);
+
+      // 2 independent orders -> 2 distinct orderIds across fulfillments & groups
+      expect(createdFulfillments).toHaveLength(2);
+      expect(
+        new Set(createdFulfillments.map((f) => f.orderId)).size,
+      ).toBe(2);
+      expect(createdGroups).toHaveLength(2);
+      expect(createdGroups.every((g) => g.sequence === 1 && g.isPaymentCollector === true)).toBe(true);
+
+      // Coins split proportionally across the 2 orders and sum to 14
+      expect(createdCoinTxs.reduce((s, t) => s + t.amount, 0)).toBe(14);
+
+      // Two independent ORDER_CREATED events & outbox records (one per split order)
+      expect(emittedEvents).toHaveLength(2);
+      expect(outboxRecords).toHaveLength(2);
+      expect(emittedEvents[0].payload.vendorUserIds).toEqual(['u-pharm-1']);
+      expect(emittedEvents[1].payload.vendorUserIds).toEqual(['u-blaban-1']);
+      expect(mockCart.clearCart).toHaveBeenCalledTimes(2);
+    });
+
+    it('replays all split order summaries on sequential Idempotency-Key retry without mutating stock or coins', async () => {
+      const primary = {
+        id: 'ord-s1',
+        orderNumber: 'ORD-000201',
+        vendorId: 'v-a',
+        vendor: { storeName: 'Store A', storeNameAr: 'متجر أ' },
+        subtotal: 80,
+        deliveryFee: 62,
+        grandTotal: 142,
+        distanceKm: 11.8,
+        status: 'PENDING',
+      };
+      const sibling = {
+        id: 'ord-s2',
+        orderNumber: 'ORD-000202',
+        vendorId: 'v-b',
+        vendor: { storeName: 'Store B', storeNameAr: 'متجر ب' },
+        subtotal: 200,
+        deliveryFee: 43,
+        grandTotal: 243,
+        distanceKm: 8.5,
+        status: 'PENDING',
+      };
+      const mockRepo: any = {
+        findByClientOrderKeyForUser: jest.fn().mockResolvedValue(primary),
+        findSplitSiblingsByClientOrderKeyForUser: jest
+          .fn()
+          .mockResolvedValue([sibling]),
+      };
+      const mockPrisma: any = { $transaction: jest.fn() };
+      const svc = new OrdersMultiVendorService(
+        mockPrisma,
+        { validateForCheckout: jest.fn() } as any,
+        {} as any,
+        {} as any,
+        mockRepo,
+        {} as any,
+        { emit: jest.fn() } as any,
+        {} as any,
+      );
+
+      const res: any = await svc.placeOrder(
+        { sub: 'user-cust', role: Role.CUSTOMER } as any,
+        {
+          vendorIds: ['v-a', 'v-b'],
+          paymentMethod: PaymentMethod.CASH_ON_DELIVERY,
+          deliveryAddress: 'Mansoura',
+          deliveryLocation: [31.38649, 31.03757],
+        },
+        'idem-split-replay',
+      );
+
+      expect(res.id).toBe('ord-s1');
+      expect(res.isSplit).toBe(true);
+      expect(res.splitOrderCount).toBe(2);
+      expect(res.splitOrders).toHaveLength(2);
+      expect(res.splitOrders.map((o: any) => o.orderNumber)).toEqual([
+        'ORD-000201',
+        'ORD-000202',
+      ]);
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
     });
 
     it('rejects multi-vendor checkout when 2 vendors require 3 unique branches and maxMultiVendorVendors is 2', async () => {

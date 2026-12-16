@@ -656,6 +656,7 @@ Class | Method | HTTP request | Description
  - [ShiftPool](doc/ShiftPool.md)
  - [ShiftSwapRequest](doc/ShiftSwapRequest.md)
  - [SocialLoginDto](doc/SocialLoginDto.md)
+ - [SplitOrderSummaryDto](doc/SplitOrderSummaryDto.md)
  - [StartBreakDto](doc/StartBreakDto.md)
  - [SupportTicket](doc/SupportTicket.md)
  - [SwapRequestStatus](doc/SwapRequestStatus.md)

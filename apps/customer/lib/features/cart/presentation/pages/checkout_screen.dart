@@ -267,7 +267,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final address = selectedAddress['address'] ?? s.locationName;
     final ordersNotifier = ref.read(ordersProvider.notifier);
 
-    final (errorMsg, orderId) = isMultiVendor
+    final (errorMsg, orderId, splitOrders) = isMultiVendor
         ? await ordersNotifier.placeMultiVendorOrder(
             vendorIds: vendorIds,
             paymentMethod: paymentMethod,
@@ -295,7 +295,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         _selectedPayment,
       );
       if (selectedChannel != null) {
-        await CustomerPaymentPreferenceStore.save(orderId, selectedChannel);
+        final orderIdsToSave = splitOrders.length > 1
+            ? splitOrders
+                .map((o) => o['id']?.toString())
+                .whereType<String>()
+                .where((id) => id.isNotEmpty)
+                .toList()
+            : <String>[orderId];
+        for (final id in orderIdsToSave) {
+          await CustomerPaymentPreferenceStore.save(id, selectedChannel);
+        }
         if (!mounted) return;
       }
       setState(() {
@@ -304,7 +313,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       });
       _clientOrderKey = null;
       ref.read(cartProvider.notifier).clearLocalBaskets(vendorIds);
-      _showSuccess(s, orderId);
+      _showSuccess(s, orderId, splitOrders: splitOrders);
       return;
     }
 
@@ -323,109 +332,280 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     ));
   }
 
-  void _showSuccess(AppStrings s, String orderId) {
+  void _showSuccess(
+    AppStrings s,
+    String orderId, {
+    List<Map<String, dynamic>> splitOrders = const [],
+  }) {
+    final hasSplitOrders = splitOrders.length > 1;
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => AppDialog(
-        maxWidth: 440,
-        canPop: false,
-        showDividers: false,
-        header: AppDialogHeader(
-          icon: LucideIcons.checkCircle2,
-          accentColor: AppColors.success,
-          title: s.orderSuccess,
-          showCloseButton: false,
-        ),
-        body: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 140,
-              width: 140,
-              child: Lottie.network(
-                'https://assets9.lottiefiles.com/packages/lf20_jbrw3hcz.json',
-                repeat: false,
-                errorBuilder: (c, e, st) => Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.success.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    LucideIcons.checkCircle2,
-                    size: 68,
-                    color: AppColors.success,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              s.orderSuccessSub,
-              textAlign: TextAlign.center,
-              style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                    fontSize: 13.5,
-                    height: 1.5,
-                  ),
-            ),
-          ],
-        ),
-        footer: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 6, 20, 18),
-          child: Column(
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        final isDark = theme.brightness == Brightness.dark;
+        return AppDialog(
+          maxWidth: 440,
+          canPop: false,
+          showDividers: false,
+          header: AppDialogHeader(
+            icon: LucideIcons.checkCircle2,
+            accentColor: AppColors.success,
+            title: hasSplitOrders
+                ? (s.isArabic
+                    ? 'تم إنشاء ${splitOrders.length} طلبات منفصلة'
+                    : '${splitOrders.length} Separate Orders Created')
+                : s.orderSuccess,
+            showCloseButton: false,
+          ),
+          body: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  context.go('/home');
-                  context.push('/order-tracking/$orderId');
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppDialogStyles.foregroundFor(
-                    AppColors.primary,
-                  ),
-                  elevation: 0,
-                  minimumSize: const Size(double.infinity, 48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                icon: const Icon(LucideIcons.navigation, size: 17),
-                label: Text(
-                  s.goToOrders,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton(
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  context.go('/home');
-                },
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 46),
-                  foregroundColor: Theme.of(ctx).colorScheme.onSurface,
-                  side: BorderSide(
-                    color: AppDialogStyles.borderColor(ctx),
-                    width: 1.2,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+              if (!hasSplitOrders)
+                SizedBox(
+                  height: 140,
+                  width: 140,
+                  child: Lottie.network(
+                    'https://assets9.lottiefiles.com/packages/lf20_jbrw3hcz.json',
+                    repeat: false,
+                    errorBuilder: (c, e, st) => Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.success.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        LucideIcons.checkCircle2,
+                        size: 68,
+                        color: AppColors.success,
+                      ),
+                    ),
                   ),
                 ),
-                child: Text(
-                  s.navHome,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+              if (!hasSplitOrders) const SizedBox(height: 12),
+              Text(
+                hasSplitOrders
+                    ? (s.isArabic
+                        ? 'تم فصل الطلبات بسبب المسافة بين المتاجر لتتمكن من تتبع كل طلب على حدة.'
+                        : 'Your orders were separated due to store distance so you can track each one independently.')
+                    : s.orderSuccessSub,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontSize: 13.5,
+                  height: 1.5,
                 ),
               ),
+              if (hasSplitOrders) ...[
+                const SizedBox(height: 14),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 240),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: splitOrders.asMap().entries.map((entry) {
+                        final idx = entry.key;
+                        final ord = entry.value;
+                        final id = ord['id']?.toString() ?? '';
+                        final orderNum = ord['orderNumber']?.toString() ?? '';
+                        final vendorLabel = (s.isArabic
+                                ? (ord['vendorNameAr'] ?? ord['vendorName'])
+                                : (ord['vendorName'] ?? ord['vendorNameAr']))
+                            ?.toString();
+                        final grandTotal =
+                            (ord['grandTotal'] as num?)?.toDouble();
+                        final distanceKm =
+                            (ord['distanceKm'] as num?)?.toDouble();
+
+                        return Container(
+                          margin: EdgeInsets.only(
+                            bottom: idx < splitOrders.length - 1 ? 8 : 0,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.04)
+                                : theme.colorScheme.surfaceContainerLowest,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppDialogStyles.borderColor(ctx),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      (vendorLabel != null &&
+                                              vendorLabel.trim().isNotEmpty)
+                                          ? vendorLabel
+                                          : (s.isArabic
+                                              ? 'الطلب ${idx + 1}'
+                                              : 'Order ${idx + 1}'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 2,
+                                      children: [
+                                        if (orderNum.isNotEmpty)
+                                          Text(
+                                            orderNum,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              color: theme
+                                                  .colorScheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        if (distanceKm != null &&
+                                            distanceKm > 0)
+                                          Text(
+                                            '${distanceKm.toStringAsFixed(1)} ${s.isArabic ? 'كم' : 'km'}',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              color: theme
+                                                  .colorScheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        if (grandTotal != null)
+                                          Text(
+                                            '${grandTotal.toStringAsFixed(0)} ${s.egp}',
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.primary,
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton.tonalIcon(
+                                onPressed: id.isEmpty
+                                    ? null
+                                    : () {
+                                        Navigator.of(ctx).pop();
+                                        context.go('/home');
+                                        context.push('/order-tracking/$id');
+                                      },
+                                style: FilledButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
+                                  ),
+                                  minimumSize: const Size(0, 36),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  LucideIcons.navigation,
+                                  size: 14,
+                                ),
+                                label: Text(
+                                  s.isArabic ? 'تتبع' : 'Track',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
-        ),
-      ),
+          footer: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    context.go('/home');
+                    if (hasSplitOrders) {
+                      context.push('/orders');
+                    } else {
+                      context.push('/order-tracking/$orderId');
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppDialogStyles.foregroundFor(
+                      AppColors.primary,
+                    ),
+                    elevation: 0,
+                    minimumSize: const Size(double.infinity, 48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: Icon(
+                    hasSplitOrders
+                        ? LucideIcons.package
+                        : LucideIcons.navigation,
+                    size: 17,
+                  ),
+                  label: Text(
+                    hasSplitOrders
+                        ? (s.isArabic
+                            ? 'عرض جميع الطلبات'
+                            : 'View All Orders')
+                        : s.goToOrders,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    context.go('/home');
+                  },
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 46),
+                    foregroundColor: theme.colorScheme.onSurface,
+                    side: BorderSide(
+                      color: AppDialogStyles.borderColor(ctx),
+                      width: 1.2,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Text(
+                    s.navHome,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -1046,8 +1226,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                               Expanded(
                                 child: Text(
                                   s.isArabic
-                                      ? 'سيتم توصيل هذا الطلب عبر ${est['deliveryCount']} شحنات منفصلة لضمان سرعة التوصيل.'
-                                      : 'This order will be delivered in ${est['deliveryCount']} separate shipments for faster delivery.',
+                                      ? 'بسبب المسافة بين المتاجر، سيتم إنشاء ${est['deliveryCount']} طلبات منفصلة لتتمكن من تتبع كل طلب على حدة.'
+                                      : 'Due to the distance between stores, ${est['deliveryCount']} separate orders will be created so you can track each one independently.',
                                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.blue),
                                 ),
                               ),
@@ -1059,12 +1239,28 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                               final seq = grp['sequence'] ?? 1;
                               final dist = (grp['distanceKm'] as num?)?.toDouble();
                               final fee = (grp['deliveryFee'] as num?)?.toDouble();
+                              final rawNames = s.isArabic
+                                  ? (grp['vendorNamesAr'] ?? grp['vendorNames'])
+                                  : (grp['vendorNames'] ?? grp['vendorNamesAr']);
+                              final storeNames = rawNames is List
+                                  ? rawNames
+                                      .map((e) => e?.toString().trim() ?? '')
+                                      .where((e) => e.isNotEmpty)
+                                      .join(' + ')
+                                  : '';
+                              final labelPrefix = storeNames.isNotEmpty
+                                  ? (s.isArabic
+                                      ? '• الطلب $seq ($storeNames)'
+                                      : '• Order $seq ($storeNames)')
+                                  : (s.isArabic
+                                      ? '• الطلب $seq'
+                                      : '• Order $seq');
                               return Padding(
                                 padding: const EdgeInsets.only(top: 3),
                                 child: Text(
                                   s.isArabic
-                                      ? '• الرحلة $seq${dist != null ? ' • ${dist.toStringAsFixed(1)} كم' : ''}${fee != null ? ' • ${fee.toStringAsFixed(0)} ${s.egp}' : ''}'
-                                      : '• Trip $seq${dist != null ? ' • ${dist.toStringAsFixed(1)} km' : ''}${fee != null ? ' • ${fee.toStringAsFixed(0)} ${s.egp}' : ''}',
+                                      ? '$labelPrefix${dist != null ? ' • ${dist.toStringAsFixed(1)} كم' : ''}${fee != null ? ' • ${fee.toStringAsFixed(0)} ${s.egp}' : ''}'
+                                      : '$labelPrefix${dist != null ? ' • ${dist.toStringAsFixed(1)} km' : ''}${fee != null ? ' • ${fee.toStringAsFixed(0)} ${s.egp}' : ''}',
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     color: isDark ? Colors.lightBlue.shade200 : Colors.blue.shade800,
@@ -1084,7 +1280,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   _priceRow(
                       s.isArabic ? 'رسوم التوصيل' : 'Delivery Fee',
                       hasEstimate
-                          ? '${displayedDeliveryFee.toStringAsFixed(0)} ${s.egp}${(est['deliveryCount'] as num? ?? 1) > 1 ? ' (${est['deliveryCount']} ${s.isArabic ? 'شحنات' : 'trips'})' : ''}'
+                          ? '${displayedDeliveryFee.toStringAsFixed(0)} ${s.egp}${(est['deliveryCount'] as num? ?? 1) > 1 ? ' (${est['deliveryCount']} ${s.isArabic ? 'طلبات منفصلة' : 'separate orders'})' : ''}'
                           : (_isEstimating ? '...' : '--')),
                   if (hasEstimate && mvDeliveryDiscountPercent > 0) ...[
                     const SizedBox(height: 6),

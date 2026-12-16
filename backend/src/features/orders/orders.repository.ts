@@ -230,6 +230,30 @@ export class OrdersRepository {
     return this.findById(existing.id);
   }
 
+  /**
+   * Look up sibling orders created from the same split checkout idempotency key
+   * (`${clientOrderKey}:split:2`, `${clientOrderKey}:split:3`, ...).
+   */
+  async findSplitSiblingsByClientOrderKeyForUser(
+    clientOrderKey: string,
+    userId: string,
+  ) {
+    if (typeof this.prisma.order?.findMany !== 'function') {
+      return [];
+    }
+    const prefix = `${clientOrderKey}:split:`;
+    const rows = await this.prisma.order.findMany({
+      where: {
+        clientOrderKey: { startsWith: prefix },
+        customer: { userId },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    if (!rows || rows.length === 0) return [];
+    return Promise.all(rows.map((r) => this.findById(r.id)));
+  }
+
   async createOrder(
     data: CreateOrderData,
     items: OrderItemData[],

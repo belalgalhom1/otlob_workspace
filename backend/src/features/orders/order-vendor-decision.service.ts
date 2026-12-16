@@ -28,6 +28,8 @@ import { JwtAccessPayload } from '../../common/interfaces/jwt-payload.interface'
 import { StockService } from './helpers/stock.service';
 import { OrderAuthorizationHelper } from './helpers/order-authorization.helper';
 import { OrderRejectionRecomputor } from './helpers/order-rejection-recomputor';
+import { RoutingService } from '../location/routing.service';
+import { ceilMoneyWholeEgp } from '../../common/orders/money.helper';
 import { OrderCancellationService } from './transitions/order-cancellation.service';
 import { sanitizeCancelReason } from './helpers/order-actor.helper';
 import { FulfillmentTransitionService } from './transitions/fulfillment-transition.service';
@@ -65,6 +67,7 @@ export class OrderVendorDecisionService {
     @Optional() private readonly stockService?: StockService,
     @Optional() private readonly authHelper?: OrderAuthorizationHelper,
     @Optional() private readonly rejectionRecomputor?: OrderRejectionRecomputor,
+    @Optional() private readonly routingService?: RoutingService,
   ) {}
 
   private get stock(): StockService {
@@ -78,7 +81,11 @@ export class OrderVendorDecisionService {
   private get recomputor(): OrderRejectionRecomputor {
     return (
       this.rejectionRecomputor ??
-      new OrderRejectionRecomputor(this.prisma, this.platformSettings)
+      new OrderRejectionRecomputor(
+        this.prisma,
+        this.platformSettings,
+        this.routingService,
+      )
     );
   }
 
@@ -244,7 +251,7 @@ export class OrderVendorDecisionService {
     }
     const serviceFeeDelta = isContracted
       ? 0
-      : -Math.round(refundAmount * (fulfillment.commissionRate / 100));
+      : -ceilMoneyWholeEgp(refundAmount * (fulfillment.commissionRate / 100));
 
     const result = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.orderVendorFulfillment.updateMany({
@@ -319,6 +326,7 @@ export class OrderVendorDecisionService {
       result.deliveryFeeDelta,
       serviceFeeDelta,
       fulfillmentId,
+      Boolean(result.ridingGroupId),
     );
 
     this.logger.log(

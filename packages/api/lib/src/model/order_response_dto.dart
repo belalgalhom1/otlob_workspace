@@ -24,6 +24,7 @@ import 'package:api/src/model/vendor_branch.dart';
 import 'package:api/src/model/driver.dart';
 import 'package:api/src/model/support_ticket.dart';
 import 'package:api/src/model/payment_status.dart';
+import 'package:api/src/model/split_order_summary_dto.dart';
 import 'package:api/src/model/order_review.dart';
 import 'package:built_value/json_object.dart';
 import 'package:built_value/built_value.dart';
@@ -99,6 +100,9 @@ part 'order_response_dto.g.dart';
 /// * [deliveryGroups] 
 /// * [fulfillmentSummary] 
 /// * [cancelledBy] 
+/// * [isSplit] - True when multi-vendor checkout was split into separate independent orders due to distance
+/// * [splitOrderCount] - Total number of independent orders created when checkout was split
+/// * [splitOrders] - Summary of all independent orders created when checkout was split due to distance
 @BuiltValue()
 abstract class OrderResponseDto implements Built<OrderResponseDto, OrderResponseDtoBuilder> {
   @BuiltValueField(wireName: r'id')
@@ -301,6 +305,18 @@ abstract class OrderResponseDto implements Built<OrderResponseDto, OrderResponse
 
   @BuiltValueField(wireName: r'cancelledBy')
   OrderCancelledByDto? get cancelledBy;
+
+  /// True when multi-vendor checkout was split into separate independent orders due to distance
+  @BuiltValueField(wireName: r'isSplit')
+  bool? get isSplit;
+
+  /// Total number of independent orders created when checkout was split
+  @BuiltValueField(wireName: r'splitOrderCount')
+  num? get splitOrderCount;
+
+  /// Summary of all independent orders created when checkout was split due to distance
+  @BuiltValueField(wireName: r'splitOrders')
+  BuiltList<SplitOrderSummaryDto>? get splitOrders;
 
   OrderResponseDto._();
 
@@ -726,6 +742,27 @@ class _$OrderResponseDtoSerializer implements PrimitiveSerializer<OrderResponseD
       yield serializers.serialize(
         object.cancelledBy,
         specifiedType: const FullType(OrderCancelledByDto),
+      );
+    }
+    if (object.isSplit != null) {
+      yield r'isSplit';
+      yield serializers.serialize(
+        object.isSplit,
+        specifiedType: const FullType(bool),
+      );
+    }
+    if (object.splitOrderCount != null) {
+      yield r'splitOrderCount';
+      yield serializers.serialize(
+        object.splitOrderCount,
+        specifiedType: const FullType(num),
+      );
+    }
+    if (object.splitOrders != null) {
+      yield r'splitOrders';
+      yield serializers.serialize(
+        object.splitOrders,
+        specifiedType: const FullType(BuiltList, [FullType(SplitOrderSummaryDto)]),
       );
     }
   }
@@ -1205,6 +1242,27 @@ class _$OrderResponseDtoSerializer implements PrimitiveSerializer<OrderResponseD
             specifiedType: const FullType(OrderCancelledByDto),
           ) as OrderCancelledByDto;
           result.cancelledBy.replace(valueDes);
+          break;
+        case r'isSplit':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.isSplit = valueDes;
+          break;
+        case r'splitOrderCount':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(num),
+          ) as num;
+          result.splitOrderCount = valueDes;
+          break;
+        case r'splitOrders':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(BuiltList, [FullType(SplitOrderSummaryDto)]),
+          ) as BuiltList<SplitOrderSummaryDto>;
+          result.splitOrders.replace(valueDes);
           break;
         default:
           unhandled.add(key);

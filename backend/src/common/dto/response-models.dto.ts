@@ -1,4 +1,9 @@
-import { ApiProperty, IntersectionType, PartialType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  IntersectionType,
+  PartialType,
+} from '@nestjs/swagger';
 import { PrismaModel } from '../../_gen/prisma-classes/index';
 export { OrderActorSummaryDto } from '../../_gen/prisma-classes/order_status_event_relations';
 export { OrderCancelledByDto } from '../../_gen/prisma-classes/order_relations';
@@ -163,10 +168,61 @@ export class CartItemOptionResponseDto extends IntersectionType(
   PartialType(PrismaModel.CartItemOptionRelations),
 ) {}
 
+export class SplitOrderSummaryDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  orderNumber!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  vendorId?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  vendorName?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  vendorNameAr?: string | null;
+
+  @ApiProperty()
+  subtotal!: number;
+
+  @ApiProperty()
+  deliveryFee!: number;
+
+  @ApiProperty()
+  grandTotal!: number;
+
+  @ApiPropertyOptional({ nullable: true })
+  distanceKm?: number | null;
+
+  @ApiProperty()
+  status!: string;
+}
+
 export class OrderResponseDto extends IntersectionType(
   PrismaModel.Order,
   PartialType(PrismaModel.OrderRelations),
-) {}
+) {
+  @ApiPropertyOptional({
+    description:
+      'True when multi-vendor checkout was split into separate independent orders due to distance',
+  })
+  isSplit?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Total number of independent orders created when checkout was split',
+  })
+  splitOrderCount?: number;
+
+  @ApiPropertyOptional({
+    type: [SplitOrderSummaryDto],
+    description:
+      'Summary of all independent orders created when checkout was split due to distance',
+  })
+  splitOrders?: SplitOrderSummaryDto[];
+}
 
 export class OrderVendorFulfillmentResponseDto
   extends PrismaModel.OrderVendorFulfillment {}

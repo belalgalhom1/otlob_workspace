@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:api/api.dart' hide CartItem;
+import 'package:built_value/serializer.dart';
 import 'package:data/data.dart';
 import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -585,5 +586,116 @@ void main() {
         expect(checkoutAllBtn.onPressed, isNull);
       },
     );
+  });
+
+  group('SplitOrderSummaryDto & ResponseParser round-trip', () {
+    test('preserves isSplit, splitOrderCount, and splitOrders through built_value + ResponseParser', () {
+      final rawJson = <String, dynamic>{
+        'success': true,
+        'statusCode': 201,
+        'message': 'OK',
+        'timestamp': '2026-12-16T12:00:00.000Z',
+        'data': <String, dynamic>{
+          'id': 'ord-split-1',
+          'orderNumber': 'ORD-000121',
+          'type': 'STANDARD',
+          'customerId': 'cust-1',
+          'vendorId': 'v-pharmacy',
+          'status': 'PENDING',
+          'revision': 0,
+          'paymentMethod': 'CASH_ON_DELIVERY',
+          'paymentStatus': 'PENDING',
+          'deliveryAddress': 'Mansoura',
+          'subtotal': 80,
+          'deliveryFee': 62,
+          'goldSurchargeAmount': 0,
+          'driverBonusFee': 0,
+          'serviceFee': 0,
+          'tax': 0,
+          'discount': 0,
+          'coinsUsed': 0,
+          'coinsEarned': 14,
+          'grandTotal': 142,
+          'upfrontAmount': 0,
+          'distanceKm': 11.8,
+          'createdAt': '2026-12-16T12:00:00.000Z',
+          'updatedAt': '2026-12-16T12:00:00.000Z',
+          'settledGoldBonusAmount': 0,
+          'settledGoldPlatformRetainedAmount': 0,
+          'settledBronzeDriverDeduction': 0,
+          'settledBronzeSupervisorDeduction': 0,
+          'settledBronzeDriverDeductionRate': 0,
+          'settledBronzeSupervisorDeductionRate': 0,
+          'isSplit': true,
+          'splitOrderCount': 2,
+          'splitOrders': [
+            {
+              'id': 'ord-split-1',
+              'orderNumber': 'ORD-000121',
+              'vendorId': 'v-pharmacy',
+              'vendorName': 'Alalfy Pharmacy',
+              'vendorNameAr': 'صيدلية الألفي',
+              'subtotal': 80,
+              'deliveryFee': 62,
+              'grandTotal': 142,
+              'distanceKm': 11.8,
+              'status': 'PENDING',
+            },
+            {
+              'id': 'ord-split-2',
+              'orderNumber': 'ORD-000122',
+              'vendorId': 'v-blaban',
+              'vendorName': 'Blaban',
+              'vendorNameAr': 'بلبن',
+              'subtotal': 200,
+              'deliveryFee': 43,
+              'grandTotal': 263,
+              'distanceKm': 8.5,
+              'status': 'PENDING',
+            },
+          ],
+        },
+      };
+
+      final orderDto = standardSerializers.deserialize(
+        rawJson['data'],
+        specifiedType: const FullType(OrderResponseDto),
+      ) as OrderResponseDto;
+
+      expect(orderDto.id, 'ord-split-1');
+      expect(orderDto.isSplit, isTrue);
+      expect(orderDto.splitOrderCount, 2);
+      expect(orderDto.splitOrders?.length, 2);
+      expect(orderDto.splitOrders?[0].orderNumber, 'ORD-000121');
+      expect(orderDto.splitOrders?[0].vendorNameAr?.asString, 'صيدلية الألفي');
+      expect(orderDto.splitOrders?[1].orderNumber, 'ORD-000122');
+      expect(orderDto.splitOrders?[1].vendorNameAr?.asString, 'بلبن');
+
+      final dto = standardSerializers.deserialize(
+        rawJson,
+        specifiedType: const FullType(OrdersControllerPlaceOrder200Response),
+      ) as OrdersControllerPlaceOrder200Response;
+
+      final dioResponse = Response<OrdersControllerPlaceOrder200Response>(
+        requestOptions: RequestOptions(path: '/orders/multi-vendor'),
+        statusCode: 201,
+        data: dto,
+      );
+      final parsed = ResponseParser.parse(dioResponse) as Map<String, dynamic>;
+
+      expect(parsed['id'], 'ord-split-1');
+      expect(parsed['isSplit'], isTrue);
+      expect(parsed['splitOrderCount'], 2);
+      final splitOrders = parsed['splitOrders'] as List;
+      expect(splitOrders, hasLength(2));
+      expect(splitOrders[0]['orderNumber'], 'ORD-000121');
+      expect(splitOrders[0]['vendorNameAr'], 'صيدلية الألفي');
+      expect(splitOrders[0]['grandTotal'], 142);
+      expect(splitOrders[0]['distanceKm'], 11.8);
+      expect(splitOrders[1]['orderNumber'], 'ORD-000122');
+      expect(splitOrders[1]['vendorNameAr'], 'بلبن');
+      expect(splitOrders[1]['grandTotal'], 263);
+      expect(splitOrders[1]['distanceKm'], 8.5);
+    });
   });
 }
