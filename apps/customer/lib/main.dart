@@ -17,6 +17,17 @@ Future<void> main() async {
   AndroidScrollCaptureBridge.ensureInitialized();
 
   await dotenv.load(fileName: ".env");
+
+  final prefs = await SharedPreferences.getInstance();
+
+  // Default language is Arabic. Our own `language_code` key is only written
+  // when the user explicitly picks a language or hydrates from their account.
+  // Clear EasyLocalization's own `locale` key BEFORE `ensureInitialized()` and
+  // disable `saveLocale` so `startLocale` below is always the single source of truth.
+  const langKey = 'language_code';
+  final savedLang = prefs.getString(langKey);
+  await prefs.remove('locale');
+
   await EasyLocalization.ensureInitialized();
 
   try {
@@ -27,19 +38,6 @@ Future<void> main() async {
     debugPrint('Firebase init failed: $e');
   }
 
-  final prefs = await SharedPreferences.getInstance();
-
-  // Default language is Arabic. Our own `language_code` key is only written
-  // when the user explicitly picks a language, so its absence means "never
-  // chose" -> drop any stale EasyLocalization-saved locale (e.g. `en`
-  // resolved from the device on an old build) so guest/first-run always
-  // starts in Arabic. An explicit user choice is always respected.
-  const langKey = 'language_code';
-  final savedLang = prefs.getString(langKey);
-  if (savedLang == null) {
-    await prefs.remove('locale');
-  }
-
   runApp(
     ProviderScope(
       overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
@@ -48,6 +46,7 @@ Future<void> main() async {
         path: 'packages/core/assets/translations',
         fallbackLocale: const Locale('ar'),
         startLocale: Locale(savedLang ?? 'ar'),
+        saveLocale: false,
         useOnlyLangCode: true,
         child: const App(),
       ),

@@ -191,6 +191,14 @@ class _OtlobAdminAppState extends ConsumerState<OtlobAdminApp> {
     if (!mounted || accountLang == null) return;
     if (ref.read(authProvider).value != true) return;
 
+    // Load EasyLocalization translations FIRST before updating Riverpod state
+    // so MaterialApp never renders the new locale with stale translation JSON.
+    final easyLoc = EasyLocalization.of(context);
+    if (easyLoc != null && easyLoc.locale.languageCode != accountLang) {
+      _lastSyncedLocaleCode = accountLang;
+      await context.setLocale(Locale(accountLang));
+      if (!mounted) return;
+    }
     if (ref.read(localeProvider).languageCode != accountLang) {
       await ref.read(localeProvider.notifier).setLanguage(accountLang);
     }
@@ -272,7 +280,7 @@ class _OtlobAdminAppState extends ConsumerState<OtlobAdminApp> {
           ...context.localizationDelegates,
         ],
         supportedLocales: AppLocalizations.supportedLocales,
-        locale: locale,
+        locale: context.locale,
       ),
     );
   }

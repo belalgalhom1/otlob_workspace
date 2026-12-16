@@ -46,11 +46,17 @@ class _AppState extends ConsumerState<App> {
     if (!mounted || accountLang == null) return;
     if (ref.read(authControllerProvider) != AuthStatus.authenticated) return;
 
+    // Load EasyLocalization translations FIRST before updating Riverpod state
+    // so MaterialApp never renders the new locale with stale translation JSON
+    // (EasyLocalization's delegate has `shouldReload => false`).
+    final easyLoc = EasyLocalization.of(context);
+    if (easyLoc != null && easyLoc.locale.languageCode != accountLang) {
+      _lastSyncedLocaleCode = accountLang;
+      await context.setLocale(Locale(accountLang));
+      if (!mounted) return;
+    }
     if (ref.read(appSettingsProvider).languageCode != accountLang) {
       await ref.read(appSettingsProvider.notifier).changeLanguage(accountLang);
-    }
-    if (mounted) {
-      _syncEasyLocalization(Locale(accountLang));
     }
   }
 
@@ -100,7 +106,7 @@ class _AppState extends ConsumerState<App> {
 
       localizationsDelegates: context.localizationDelegates,
       supportedLocales: context.supportedLocales,
-      locale: Locale(appSettings.languageCode),
+      locale: context.locale,
 
       theme: AppTextInteractionScope.applySelectionTheme(AppTheme.lightTheme),
       darkTheme: AppTextInteractionScope.applySelectionTheme(AppTheme.darkTheme),

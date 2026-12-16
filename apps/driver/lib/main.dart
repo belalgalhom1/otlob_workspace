@@ -15,6 +15,15 @@ Future<void> main() async {
     ..maximumSize = 120
     ..maximumSizeBytes = 64 << 20;
   AndroidScrollCaptureBridge.ensureInitialized();
+
+  // Default language is Arabic. `app_locale` is only written when the user
+  // explicitly picks a language or hydrates from their account. Clear
+  // EasyLocalization's own `locale` key BEFORE `ensureInitialized()` so
+  // `startLocale` below is always authoritative.
+  final prefs = await SharedPreferences.getInstance();
+  final savedLang = prefs.getString('app_locale');
+  await prefs.remove('locale');
+
   await EasyLocalization.ensureInitialized();
 
   await dotenv.load(fileName: ".env");
@@ -26,16 +35,6 @@ Future<void> main() async {
   } catch (e) {
     debugPrint('Firebase init failed: $e');
   }
-
-  // Default language is Arabic. `app_locale` is only written when the user
-  // explicitly picks a language (see AppPreferences.setLocale), so its
-  // absence means "never chose" -> drop any stale saved locale so
-  // guest/first-run always starts in Arabic. Explicit choices are respected.
-  final prefs = await SharedPreferences.getInstance();
-  final savedLang = prefs.getString('app_locale');
-  // Clear EasyLocalization's own saved 'locale' so `startLocale` below always
-  // reflects the canonical `app_locale` preference (defaulting to Arabic).
-  await prefs.remove('locale');
 
   runApp(
     ProviderScope(
