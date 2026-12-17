@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Otlob Automated Full Backup Script (Project Folder + PostgreSQL Dump -> ZIP -> Google Drive)
-# Designed to run safely from crontab every 2 hours:
-#   0 */2 * * * /opt/otlobegy-backend/scripts/backup-to-gdrive.sh >> /var/log/otlob-backup.log 2>&1
+# Designed to run safely from crontab every 30 minutes:
+#   */30 * * * * /opt/otlobegy-backend/scripts/backup-to-gdrive.sh >> /var/log/otlob-backup.log 2>&1
 # ==============================================================================
 
 set -euo pipefail
