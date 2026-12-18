@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Otlob Driver</title>
+  <meta name="description" content="Privacy Policy for the Otlob Driver mobile application (com.otlobegy.driver), including background location disclosure." />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --navy: #0f172a;
+      --gold: #d99b26;
+      --gold-bg: #fef9ec;
+      --gold-border: #f3d48a;
+      --blue-bg: #eff6ff;
+      --blue-border: #93c5fd;
+      --warn-bg: #fff7ed;
+      --warn-border: #fdba74;
+      --warn-text: #9a3412;
+      --text: #1e293b;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+    }
+    header {
+      background: linear-gradient(135deg, var(--navy) 0%, #1e293b 100%);
+      color: #ffffff;
+      padding: 40px 20px 36px;
+      border-bottom: 4px solid var(--gold);
+    }
+    .container { max-width: 900px; margin: 0 auto; }
+    .back {
+      display: inline-block;
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 14px;
+    }
+    .back:hover { color: var(--gold); }
+    .eyebrow {
+      color: var(--gold);
+      font-weight: 800;
+      font-size: 0.82rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(1.65rem, 3.2vw, 2.25rem);
+      line-height: 1.25;
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 20px;
+      font-size: 0.88rem;
+      color: #cbd5e1;
+      margin-top: 12px;
+    }
+    main { padding: 32px 20px 64px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: clamp(20px, 4vw, 38px);
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+    }
+    .toc {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin-bottom: 28px;
+    }
+    .toc-title { font-weight: 700; font-size: 0.92rem; color: var(--navy); margin: 0 0 10px; }
+    .toc ol { margin: 0; padding-left: 20px; columns: 2; column-gap: 24px; font-size: 0.88rem; }
+    .toc a { color: var(--navy); text-decoration: none; }
+    .toc a:hover { color: #92600a; text-decoration: underline; }
+    h2 {
+      color: var(--navy);
+      font-size: 1.28rem;
+      margin: 32px 0 12px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--border);
+    }
+    h3 { color: var(--navy); font-size: 1.04rem; margin: 20px 0 8px; }
+    p { margin: 0 0 12px; }
+    ul, ol { margin: 0 0 14px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+    .callout {
+      background: var(--gold-bg);
+      border: 1px solid var(--gold-border);
+      border-left: 4px solid var(--gold);
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin: 18px 0;
+      font-size: 0.94rem;
+    }
+    .callout-location {
+      background: var(--blue-bg);
+      border: 1px solid var(--blue-border);
+      border-left: 4px solid #1d4ed8;
+      border-radius: 10px;
+      padding: 16px 18px;
+      margin: 18px 0;
+      font-size: 0.94rem;
+    }
+    .placeholder {
+      display: inline-block;
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      border: 1px dashed var(--warn-border);
+      border-radius: 6px;
+      padding: 0 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.86em;
+      font-weight: 600;
+    }
+    .table-wrap { overflow-x: auto; margin: 14px 0 18px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 10px 12px; border: 1px solid var(--border); vertical-align: top; }
+    th { background: #f1f5f9; color: var(--navy); font-weight: 700; }
+    code { background: #f1f5f9; padding: 2px 6px; border-radius: 5px; font-size: 0.86em; }
+    footer {
+      text-align: center;
+      padding: 24px 20px;
+      color: var(--muted);
+      font-size: 0.85rem;
+      border-top: 1px solid var(--border);
+    }
+    @media (max-width: 640px) { .toc ol { columns: 1; } }
+    @media print {
+      header { background: #ffffff; color: #000000; border-bottom: 2px solid #000000; }
+      header p, .meta, .back { color: #333333; }
+      .card { box-shadow: none; border: none; padding: 0; }
+      .toc { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <a class="back" href="./index.html">&larr; All Otlob Privacy Policies</a>
+      <div class="eyebrow">OTLOB DRIVER &bull; PRIVACY POLICY</div>
+      <h1>Privacy Policy for Otlob Driver</h1>
+      <div class="meta">
+        <span><strong>App Name:</strong> Otlob Driver</span>
+        <span><strong>Package ID:</strong> com.otlobegy.driver</span>
+        <span><strong>Effective Date:</strong> December 18, 2026</span>
+        <span><strong>Last Updated:</strong> December 18, 2026</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="container">
+      <div class="card">
+        <p>
+          This Privacy Policy explains how Otlob
+          (&ldquo;<strong>Otlob</strong>,&rdquo; &ldquo;<strong>we</strong>,&rdquo; &ldquo;<strong>us</strong>,&rdquo; or &ldquo;<strong>our</strong>&rdquo;)
+          collects, uses, stores, shares, and protects personal information when delivery and ride partners use the
+          <strong>Otlob Driver</strong> mobile application (Android package ID <code>com.otlobegy.driver</code>)
+          and its related backend services at <code>api.otlob-egy.online</code> and <code>ws.otlob-egy.online</code>.
+        </p>
+
+        <div class="callout-location">
+          <strong>Prominent Disclosure &mdash; Background Location Tracking:</strong>
+          Otlob Driver collects precise location data (GPS coordinates and heading) <strong>even when the app is closed or not in use in the foreground</strong>, strictly while your driver status is set to <strong>Online</strong>, <strong>On Delivery</strong>, or <strong>Busy</strong>, in order to assign nearby orders, provide real-time delivery tracking to customers and operations staff, calculate accurate routes/ETAs, and verify shift check-in. While background tracking is active on Android, a persistent foreground service notification (<em>&ldquo;Otlob Captain - Service Active&rdquo;</em>) is always visible. Background location transmission stops immediately when you switch to <strong>Offline</strong>, go <strong>On Break</strong>, or log out.
+        </div>
+
+        <nav class="toc" aria-label="Table of Contents">
+          <div class="toc-title">Contents</div>
+          <ol>
+            <li><a href="#information-collected">Information We Collect</a></li>
+            <li><a href="#how-we-use">How We Use Your Information</a></li>
+            <li><a href="#location">Foreground &amp; Background Location Tracking</a></li>
+            <li><a href="#orders-wallet">Deliveries, Wallets &amp; Settlement Data</a></li>
+            <li><a href="#permissions">Device Permissions &amp; Photos</a></li>
+            <li><a href="#third-parties">Third-Party Services</a></li>
+            <li><a href="#data-sharing">How We Share Information</a></li>
+            <li><a href="#security">Data Storage &amp; Security</a></li>
+            <li><a href="#retention">Data Retention</a></li>
+            <li><a href="#deletion">Account &amp; Data Deletion</a></li>
+            <li><a href="#children">Children&rsquo;s Privacy</a></li>
+            <li><a href="#rights">Your Privacy Rights</a></li>
+            <li><a href="#transfers">International Data Transfers</a></li>
+            <li><a href="#changes">Changes to This Policy</a></li>
+            <li><a href="#contact">Contact Information</a></li>
+          </ol>
+        </nav>
+
+        <h2 id="information-collected">1. Information We Collect</h2>
+        <p>Otlob Driver accounts are provisioned and approved by platform administrators (there is no open public driver self-registration screen inside the app). We collect the following categories of information:</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Specific Data Collected</th>
+                <th>Source / Trigger</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Driver Identity &amp; Profile</strong></td>
+                <td>Full name, email address, mobile phone number, password (stored as a bcrypt hash), profile avatar photo, preferred language, approval status, and linked Google account identifier (<code>sub</code>) if connected.</td>
+                <td>Admin onboarding, profile updates, and Google Sign-In.</td>
+              </tr>
+              <tr>
+                <td><strong>Compliance &amp; Vehicle Details (Text Records)</strong></td>
+                <td>National ID number (<code>nationalId</code>), driver&rsquo;s license number (<code>licenseNumber</code>), vehicle type (e.g., motorcycle, bicycle, car, truck), and vehicle license plate (<code>vehiclePlate</code>). Displayed read-only in the app; no ID or license document scans are uploaded through the app.</td>
+                <td>Entered by authorized platform administrators during driver onboarding.</td>
+              </tr>
+              <tr>
+                <td><strong>Precise Location (Foreground &amp; Background)</strong></td>
+                <td>Real-time latitude/longitude coordinates, movement heading, GPS accuracy, timestamps, shift start/end GPS locations, and shared chat locations.</td>
+                <td>Collected continuously while Online / On Delivery / Busy via Android Foreground Service / iOS background location updates, and during shift start.</td>
+              </tr>
+              <tr>
+                <td><strong>Verification &amp; Proof Photos</strong></td>
+                <td>Front-camera shift check-in selfie (<code>startPhotoUrl</code>) taken when starting a shift; camera photos proving order pickup (<code>pickupImageUrl</code>) and delivery completion (<code>deliveryImageUrl</code>) for store and custom delivery orders.</td>
+                <td>Captured by you via device camera during shift start, order pickup, and order delivery.</td>
+              </tr>
+              <tr>
+                <td><strong>Earnings, Wallets &amp; Transfers</strong></td>
+                <td>Wallet balance, earnings and commission transaction history, your registered Mobile Wallet / InstaPay receiving numbers (Vodafone, Orange, WE, Etisalat, InstaPay), and wallet top-up / settlement transfer receipt screenshots.</td>
+                <td>Order settlements, wallet management, and top-up submission.</td>
+              </tr>
+              <tr>
+                <td><strong>Shifts, Breaks &amp; Performance KPIs</strong></td>
+                <td>Scheduled and actual shift start/end times, break requests and reasons, dispatch accept/reject/expiry history, customer ratings, weekly performance score, badge tier (Bronze/Silver/Gold), assist requests, and delivery incident reports.</td>
+                <td>Automatic during dispatch, shift execution, and weekly Friday ranking evaluation.</td>
+              </tr>
+              <tr>
+                <td><strong>Communications &amp; Device Data</strong></td>
+                <td>In-app chat messages (text, photos, videos, voice audio recordings, shared map locations) with customers, stores, and support; FCM push notification token, device platform, session IP address, HTTP User-Agent, and legal acceptance records.</td>
+                <td>In-app chat, login, push registration, and terms acceptance.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="how-we-use">2. How We Use Your Information</h2>
+        <ul>
+          <li><strong>Dispatch &amp; Order Fulfillment:</strong> Match you with nearby delivery and ride requests based on your live GPS position, vehicle eligibility, and shift/online status.</li>
+          <li><strong>Live Tracking &amp; Safety:</strong> Share real-time delivery progress with the customer and operations team during active orders, verify shift attendance via selfie and location check-in, confirm order handover via pickup/delivery proof photos, and display road speed limits during active navigation.</li>
+          <li><strong>Earnings, Settlements &amp; Performance:</strong> Calculate delivery earnings, platform/manager commissions, cash-on-delivery collections, wallet balances, and weekly performance tiers (Gold, Silver, Bronze), and allow you to export PDF/CSV earnings statistics.</li>
+          <li><strong>Communications &amp; Alerts:</strong> Deliver incoming dispatch notifications, order updates, shift alerts, and in-app chat messages via WebSockets and push notifications.</li>
+          <li><strong>Fraud Prevention &amp; Dispute Resolution:</strong> Investigate delivery incidents, verify manual wallet transfers, and resolve customer or store disputes using pickup/delivery photos and status logs.</li>
+        </ul>
+
+        <h2 id="location">3. Foreground &amp; Background Location Tracking</h2>
+        <ul>
+          <li><strong>Permissions Used:</strong> <code>ACCESS_FINE_LOCATION</code>, <code>ACCESS_COARSE_LOCATION</code>, <code>ACCESS_BACKGROUND_LOCATION</code>, <code>FOREGROUND_SERVICE</code>, <code>FOREGROUND_SERVICE_LOCATION</code>, and <code>WAKE_LOCK</code> on Android (and Always/When-In-Use + background location updates on iOS). Device location services are required to operate the app.</li>
+          <li><strong>When Tracking Is Active:</strong> Live location streaming starts <strong>only</strong> when your status is <code>ONLINE</code>, <code>ON_DELIVERY</code>, or <code>BUSY</code>. On Android, an ongoing foreground service notification (<em>&ldquo;Otlob Captain - Service Active&rdquo;</em>) remains displayed for the entire duration of active tracking.</li>
+          <li><strong>When Tracking Stops:</strong> Transmission to Otlob servers stops immediately when you go <code>OFFLINE</code>, take an approved break (<code>ON_BREAK</code>), or log out. When offline, viewing the dashboard map uses a local foreground-only preview that does not transmit your coordinates to Otlob servers.</li>
+          <li><strong>Transmission &amp; Frequency:</strong> Coordinates (<code>[longitude, latitude]</code>, heading, and timestamp) are transmitted over encrypted WebSockets (<code>wss://ws.otlob-egy.online</code>) approximately every <strong>3 seconds / 5 meters</strong> during active delivery (<code>ON_DELIVERY</code>) and every <strong>15 seconds / 15 meters</strong> while idle online (with periodic heartbeats when stationary).</li>
+          <li><strong>How Location Is Stored:</strong> Live coordinates are held in our Redis geospatial pool with a short freshness TTL (default 30 seconds) for dispatch matching, and your last known coordinate is updated in PostgreSQL at most once every 20 seconds. Shift start and end coordinates are stored on your shift record.</li>
+          <li><strong>Speed Limit Lookup:</strong> During active order navigation, your current foreground coordinates are queried against the OpenStreetMap Overpass API to display posted road speed limits on your map screen.</li>
+        </ul>
+
+        <h2 id="orders-wallet">4. Deliveries, Wallets &amp; Settlement Data</h2>
+        <ul>
+          <li><strong>Wallet &amp; Payout Information:</strong> Otlob Driver does not collect credit or debit card details. You may register Mobile Wallet or InstaPay numbers to receive customer transfers and upload transfer receipt screenshots when settling platform balances.</li>
+          <li><strong>Earnings Exports:</strong> When you export statistics as PDF or CSV, the report is generated on your device and shared only where you choose via the system share sheet.</li>
+        </ul>
+
+        <h2 id="permissions">5. Device Permissions &amp; Camera/Media Access</h2>
+        <ul>
+          <li><strong>Location (Foreground &amp; Background):</strong> Required for dispatch, live delivery tracking, navigation, shift start verification, and nearby vendor map.</li>
+          <li><strong>Camera:</strong> Used to capture your front-camera shift check-in selfie, order pickup and delivery proof photos, wallet top-up receipts, and chat photos/videos.</li>
+          <li><strong>Photos / Gallery:</strong> Used when choosing a profile avatar, attaching a wallet transfer receipt screenshot, or sending photos/videos in chat.</li>
+          <li><strong>Microphone:</strong> Used only when recording voice notes in chat.</li>
+          <li><strong>Notifications:</strong> Used for incoming dispatch offers, shift alerts, chat messages, and the required Android foreground location service notification.</li>
+          <li><strong>External Apps:</strong> Tapping call, email, or navigation buttons opens your device&rsquo;s native dialer (<code>tel:</code>), email client (<code>mailto:</code>), or installed map app (Google Maps, Apple Maps, Waze).</li>
+        </ul>
+
+        <h2 id="third-parties">6. Third-Party Services &amp; External APIs</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Service / Provider</th>
+                <th>Purpose</th>
+                <th>Data Processed</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Firebase Cloud Messaging (Google LLC)</strong></td>
+                <td>Deliver dispatch alerts, order updates, shift notices, and chat push notifications.</td>
+                <td>FCM device token, platform type, and notification payload.</td>
+              </tr>
+              <tr>
+                <td><strong>Google Sign-In (Google LLC)</strong></td>
+                <td>Optional social login and account linking.</td>
+                <td>Google ID token (verified server-side for Google <code>sub</code>, email, and display name).</td>
+              </tr>
+              <tr>
+                <td><strong>SMTP Email Provider</strong></td>
+                <td>Send email verification codes, password reset OTPs, and security notices.</td>
+                <td>Driver email address and verification/security message.</td>
+              </tr>
+              <tr>
+                <td><strong>CARTO &amp; OpenStreetMap Tile Servers</strong></td>
+                <td>Render interactive maps on dashboard, nearby stores, and active delivery screens.</td>
+                <td>Standard HTTP requests (IP address, User-Agent, map tile coordinates).</td>
+              </tr>
+              <tr>
+                <td><strong>OSRM Routing Engine</strong></td>
+                <td>Calculate driving route polylines, distances, and ETAs to pickup and dropoff points.</td>
+                <td>Origin and destination coordinates via backend routing service (with fallback to public OSRM if self-hosted OSRM is unavailable).</td>
+              </tr>
+              <tr>
+                <td><strong>OpenStreetMap Overpass API</strong></td>
+                <td>Retrieve road speed-limit tags during active order navigation.</td>
+                <td>Driver&rsquo;s current latitude/longitude during active delivery navigation and device IP address.</td>
+              </tr>
+              <tr>
+                <td><strong>Google Drive (Operator Backup Infrastructure, if enabled)</strong></td>
+                <td>Automated disaster-recovery backups of the platform database and uploaded media storage when enabled by the platform operator.</td>
+                <td>Database snapshots and uploaded media files stored in the operator&rsquo;s private backup storage.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          <strong>No Ad Networks or Analytics SDKs:</strong> Otlob Driver does not include Firebase Analytics, Crashlytics, ad SDKs, or third-party behavioral tracking SDKs.
+        </p>
+
+        <h2 id="data-sharing">7. How We Share Your Information</h2>
+        <p>We do <strong>not</strong> sell your personal information. Your information is shared only as required to fulfill deliveries and manage fleet operations:</p>
+        <ul>
+          <li><strong>Customers (Active Orders Only):</strong> When you are assigned to an order, the customer can view your name, profile photo, phone number, vehicle type, rating, and live GPS location on the tracking map until the delivery is completed.</li>
+          <li><strong>Participating Stores:</strong> Receive your name, phone number, and pickup status for orders you are collecting.</li>
+          <li><strong>Assigned Driver Managers &amp; Platform Administrators:</strong> View shift attendance, performance KPIs, wallet settlements, delivery incidents, and live operational status. Driver Managers see only masked National ID and license numbers (last 4 digits); full values are restricted to authorized platform administrators.</li>
+          <li><strong>Legal &amp; Safety Disclosures:</strong> When required by law, lawful authority, or to investigate safety incidents or fraud.</li>
+        </ul>
+
+        <h2 id="security">8. Data Storage &amp; Security</h2>
+        <ul>
+          <li><strong>Encryption in Transit:</strong> All REST API (<code>https://api.otlob-egy.online</code>) and real-time WebSocket (<code>wss://ws.otlob-egy.online</code>) communications are encrypted with TLS 1.2 / TLS 1.3 and HSTS.</li>
+          <li><strong>Credential &amp; Token Security:</strong> Passwords are hashed with bcrypt (10 rounds); refresh tokens are SHA-256 hashed and rotated; email OTPs are HMAC-SHA256 hashed in Redis. Auth tokens are stored on-device in encrypted platform storage (<code>FlutterSecureStorage</code>); only non-sensitive theme and language preferences are stored in <code>SharedPreferences</code>.</li>
+          <li><strong>Server Infrastructure:</strong> Data is hosted in Europe (Amazon Web Services, Stockholm, Sweden &mdash; eu-north-1). Uploaded photos are re-encoded to WebP (removing raw EXIF metadata). Note that individual database fields such as <code>nationalId</code> and <code>licenseNumber</code> are not separately column-encrypted at the application layer (though redacted from audit logs and masked for Driver Managers); server and disk security is maintained at the hosting level.</li>
+        </ul>
+
+        <h2 id="retention">9. Data Retention</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Data Category</th>
+                <th>Default Retention Period</th>
+                <th>Action Taken</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Live dispatch GPS position (Redis)</td>
+                <td>~30 seconds freshness TTL (configurable)</td>
+                <td>Automatically expires when offline or stale.</td>
+              </tr>
+              <tr>
+                <td>Expired login sessions</td>
+                <td>7 days after expiry</td>
+                <td>Permanently deleted.</td>
+              </tr>
+              <tr>
+                <td>Shift check-in selfies (<code>startPhotoUrl</code>)</td>
+                <td>30 days after shift completion</td>
+                <td>Physical image file permanently deleted from server storage and URL cleared.</td>
+              </tr>
+              <tr>
+                <td>In-app notifications</td>
+                <td>30 days</td>
+                <td>Permanently deleted.</td>
+              </tr>
+              <tr>
+                <td>Archived/closed chat media files</td>
+                <td>60 days</td>
+                <td>Physical media files deleted from storage; conversation soft-deleted.</td>
+              </tr>
+              <tr>
+                <td>Pickup &amp; delivery proof photos; inactive push tokens</td>
+                <td>90 days</td>
+                <td>Physical proof photos deleted from server storage; inactive FCM tokens permanently deleted.</td>
+              </tr>
+              <tr>
+                <td>Driver wallet transactions &amp; aggregated statistics</td>
+                <td>365 days</td>
+                <td>Permanently deleted by scheduled retention job (note: shift logs, weekly rank history, delivery incidents, top-up receipts, and legal consent records are retained for compliance/accounting and are not auto-purged).</td>
+              </tr>
+              <tr>
+                <td>Server application logs</td>
+                <td>14 days (combined) / 30 days (errors)</td>
+                <td>Automatically rotated and purged.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="deletion">10. Account &amp; Data Deletion</h2>
+        <p>
+          Because driver accounts involve active shift obligations, cash-on-delivery reconciliation, and fleet settlement balances, <strong>self-service account deletion is not enabled inside the Otlob Driver app UI</strong>.
+        </p>
+        <ul>
+          <li><strong>How to Request Deletion:</strong> Submit an account deletion request via <a href="https://api.otlob-egy.online/privacy/delete-account.html">https://api.otlob-egy.online/privacy/delete-account.html</a> or email <a href="mailto:belalgalhom3@gmail.com">belalgalhom3@gmail.com</a> (or contact your Fleet / Driver Manager).</li>
+          <li><strong>What Happens Upon Deletion:</strong> Once verified and any open order/settlement obligations are reviewed, an authorized administrator deletes your account, which immediately deletes all login sessions, FCM push tokens, and linked Google accounts; clears your email and phone number; suspends and soft-deletes your driver profile; and immediately terminates active sessions and location tracking.</li>
+          <li><strong>Retained Financial &amp; Operational Records:</strong> Completed delivery records, wallet settlement ledgers, top-up records, incident logs, and legal acceptances may be retained as required for tax, accounting, and legal dispute resolution. To request erasure of remaining profile attributes (such as national ID text, license text, or avatar file) once legal retention obligations end, email <a href="mailto:belalgalhom3@gmail.com">belalgalhom3@gmail.com</a>.</li>
+        </ul>
+
+        <h2 id="children">11. Children&rsquo;s Privacy</h2>
+        <p>
+          Otlob Driver is strictly limited to authorized adult delivery and ride partners (age 18 and older). We do not knowingly collect personal information from children.
+        </p>
+
+        <h2 id="rights">12. Your Privacy Rights</h2>
+        <p>Subject to applicable law (including Egyptian Personal Data Protection Law No. 151 of 2020, where applicable), you may request access to, correction of, or deletion of your personal data, and you may revoke location, camera, microphone, or notification permissions in your device settings at any time (noting that disabling required location permissions prevents receiving dispatches or completing deliveries).</p>
+
+        <h2 id="transfers">13. International Data Transfers</h2>
+        <p>
+          Our primary servers are hosted in Europe (Amazon Web Services, Stockholm, Sweden &mdash; eu-north-1). Third-party services listed in Section 6 (Google LLC for FCM and Google Sign-In, CARTO, OpenStreetMap Overpass/Tiles, OSRM fallback, and email providers) may process limited operational data outside your country of residence over encrypted (TLS) connections.
+        </p>
+
+        <h2 id="changes">14. Changes to This Privacy Policy</h2>
+        <p>
+          We may update this Privacy Policy from time to time. Material updates will be reflected by an updated &ldquo;Last Updated&rdquo; date and may require renewed acknowledgment inside the Otlob Driver app.
+        </p>
+
+        <h2 id="contact">15. Contact Information</h2>
+        <ul>
+          <li><strong>Operator / Legal Entity:</strong> Otlob</li>
+          <li><strong>Registered Address:</strong> El Mansoura, Dakahlia, Egypt</li>
+          <li><strong>Privacy &amp; Support Email:</strong> <a href="mailto:belalgalhom3@gmail.com">belalgalhom3@gmail.com</a></li>
+          <li><strong>Support Phone:</strong> <a href="tel:+201097345351">+20 109 734 5351</a></li>
+        </ul>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container">
+      Otlob Driver (<code>com.otlobegy.driver</code>) &bull; Otlob
+    </div>
+  </footer>
+</body>
+</html>

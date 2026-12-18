@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Otlob Privacy Policies</title>
+  <meta name="description" content="Official Privacy Policies for Otlob Customer, Otlob Vendor (Admin), and Otlob Driver applications." />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --navy: #0f172a;
+      --navy-soft: #1e293b;
+      --gold: #d99b26;
+      --gold-soft: #fef6e4;
+      --text: #1e293b;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    header {
+      background: linear-gradient(135deg, var(--navy) 0%, #1e293b 100%);
+      color: #ffffff;
+      padding: 48px 20px 44px;
+      border-bottom: 4px solid var(--gold);
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+      font-size: 0.9rem;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(1.75rem, 3.5vw, 2.4rem);
+      line-height: 1.2;
+    }
+    header p {
+      margin: 0;
+      color: #cbd5e1;
+      max-width: 680px;
+      font-size: 1rem;
+    }
+    main {
+      padding: 36px 20px 64px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 20px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: var(--gold);
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--gold-soft);
+      color: #92600a;
+      margin-bottom: 12px;
+      width: fit-content;
+    }
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 1.25rem;
+      color: var(--navy);
+    }
+    .pkg {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+      display: block;
+    }
+    .card p {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 16px;
+      background: var(--navy);
+      color: #ffffff;
+      text-decoration: none;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+    .btn:hover {
+      background: var(--navy-soft);
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 24px 20px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <div class="brand">OTLOB &bull; LEGAL &amp; PRIVACY</div>
+      <h1>Otlob Applications Privacy Policies</h1>
+      <p>
+        Each Otlob application serves a distinct role and collects different categories of data.
+        Select the application below to view its dedicated Privacy Policy.
+      </p>
+    </div>
+  </header>
+
+  <main>
+    <div class="container">
+      <div class="grid">
+        <article class="card">
+          <div>
+            <span class="badge">Customer App</span>
+            <h2>Otlob Customer</h2>
+            <span class="pkg">com.otlobegy.customer</span>
+            <p>
+              For consumers ordering from local stores, booking custom deliveries or rides,
+              managing delivery addresses, loyalty coins, and order chat. Foreground location only.
+            </p>
+          </div>
+          <a class="btn" href="./customer.html">Read Customer Privacy Policy &rarr;</a>
+        </article>
+
+        <article class="card">
+          <div>
+            <span class="badge">Vendor &amp; Operations App</span>
+            <h2>Otlob Vendor (Admin)</h2>
+            <span class="pkg">com.otlobegy.vendor</span>
+            <p>
+              For store owners, branch staff, driver managers, and platform administrators managing
+              menus, orders, settlements, audit logs, and financial reports. Foreground branch-pin location only.
+            </p>
+          </div>
+          <a class="btn" href="./vendor.html">Read Vendor Privacy Policy &rarr;</a>
+        </article>
+
+        <article class="card">
+          <div>
+            <span class="badge">Driver Partner App</span>
+            <h2>Otlob Driver</h2>
+            <span class="pkg">com.otlobegy.driver</span>
+            <p>
+              For approved delivery and ride partners managing shifts, live order dispatch,
+              proof photos, and earnings. Includes background location tracking while online or on delivery.
+            </p>
+          </div>
+          <a class="btn" href="./driver.html">Read Driver Privacy Policy &rarr;</a>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container">
+      &copy; <span id="yr">2026</span> Otlob &mdash; Otlob Platform.
+      Contact: <a href="mailto:belalgalhom3@gmail.com">belalgalhom3@gmail.com</a>
+    </div>
+  </footer>
+  <script>document.getElementById('yr').textContent = new Date().getFullYear();</script>
+</body>
+</html>
