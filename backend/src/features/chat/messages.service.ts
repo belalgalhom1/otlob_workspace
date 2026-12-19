@@ -795,40 +795,110 @@ export class MessagesService {
       }
 
       const meta = dto.metadata as Record<string, unknown> | undefined;
+      const rawItems = Array.isArray(meta?.items)
+        ? (meta!.items as Array<Record<string, unknown>>)
+        : null;
       const product = meta?.product as Record<string, unknown> | undefined;
 
-      const resolvedName =
-        typeof product?.name === 'string' && product.name.trim()
-          ? product.name.trim()
-          : typeof product?.nameAr === 'string' && product.nameAr.trim()
-            ? product.nameAr.trim()
-            : '';
+      const validateOfferEntry = async (entry: Record<string, unknown>) => {
+        const resolvedName =
+          typeof entry?.name === 'string' && entry.name.trim()
+            ? entry.name.trim()
+            : typeof entry?.nameAr === 'string' && entry.nameAr.trim()
+              ? entry.nameAr.trim()
+              : '';
 
-      const isInvalid =
-        !product ||
-        !resolvedName ||
-        typeof product.price !== 'number' ||
-        !Number.isFinite(product.price) ||
-        !Number.isInteger(product.price) ||
-        product.price < 0 ||
-        product.price > 10_000_000;
+        const price = entry?.price;
+        const rawQty = entry?.quantity ?? entry?.maxQuantity ?? 1;
+        const qty = Number(rawQty);
+        const selectedUnit =
+          typeof entry?.selectedUnit === 'string' && entry.selectedUnit.trim()
+            ? entry.selectedUnit.trim()
+            : 'package';
 
-      if (isInvalid) {
-        throw new BadRequestException(OrderErrors.INVALID_PRODUCT_MESSAGE);
-      }
+        const isInvalid =
+          !entry ||
+          !resolvedName ||
+          resolvedName.length > 200 ||
+          typeof price !== 'number' ||
+          !Number.isFinite(price) ||
+          !Number.isInteger(price) ||
+          price < 0 ||
+          price > 10_000_000 ||
+          !Number.isInteger(qty) ||
+          qty < 1 ||
+          qty > 99 ||
+          (selectedUnit !== 'package' && selectedUnit !== 'strip');
 
-      // Only trust product cards that reference an existing, live product owned
-      // by the conversation's vendor (when known). A fabricated id is rejected.
-      const referencedProductId =
-        typeof product.productId === 'string' && product.productId.trim()
-          ? product.productId.trim()
-          : typeof product.id === 'string' && product.id.trim()
-            ? product.id.trim()
+        if (isInvalid) {
+          throw new BadRequestException(OrderErrors.INVALID_PRODUCT_MESSAGE);
+        }
+
+        const referencedProductId =
+          typeof entry.productId === 'string' && entry.productId.trim()
+            ? entry.productId.trim()
+            : typeof entry.id === 'string' && entry.id.trim()
+              ? entry.id.trim()
+              : null;
+
+        const referencedVariantId =
+          typeof entry.variantId === 'string' && entry.variantId.trim()
+            ? entry.variantId.trim()
             : null;
-      if (referencedProductId) {
+        const rawOptionIds = Array.isArray(entry.optionIds)
+          ? entry.optionIds.filter(
+              (o): o is string => typeof o === 'string' && o.trim().length > 0,
+            )
+          : [];
+
+        if (!referencedProductId) {
+          if (referencedVariantId || rawOptionIds.length > 0) {
+            throw new BadRequestException(OrderErrors.INVALID_PRODUCT_MESSAGE);
+          }
+          return;
+        }
+
+        // Only trust product cards that reference an existing, live product owned
+        // by the conversation's vendor (when known). A fabricated id is rejected.
         const existing = await this.prisma.product.findFirst({
           where: { id: referencedProductId, deletedAt: null },
-          select: { id: true, vendorId: true },
+          select: {
+            id: true,
+            vendorId: true,
+            hasVariants: true,
+            sellByStrip: true,
+            stripsPerPackage: true,
+            variants: {
+              where: { isActive: true },
+              select: {
+                id: true,
+                optionGroups: {
+                  select: {
+                    id: true,
+                    isRequired: true,
+                    minSelect: true,
+                    maxSelect: true,
+                    options: {
+                      where: { isActive: true },
+                      select: { id: true },
+                    },
+                  },
+                },
+              },
+            },
+            optionGroups: {
+              select: {
+                id: true,
+                isRequired: true,
+                minSelect: true,
+                maxSelect: true,
+                options: {
+                  where: { isActive: true },
+                  select: { id: true },
+                },
+              },
+            },
+          },
         });
 
         if (!existing) {
@@ -852,6 +922,89 @@ export class MessagesService {
             throw new BadRequestException(OrderErrors.INVALID_PRODUCT_MESSAGE);
           }
         }
+
+        if (
+          selectedUnit === 'strip' &&
+          (!existing.sellByStrip || Number(existing.stripsPerPackage ?? 0) < 2)
+        ) {
+          throw new BadRequestException(OrderErrors.INVALID_PRODUCT_MESSAGE);
+        }
+
+        const activeVariants = existing.variants ?? [];
+        let matchedVariant: (typeof activeVariants)[number] | null = null;
+        if (referencedVariantId) {
+          matchedVariant =
+            activeVariants.find((v) => v.id === referencedVariantId) ?? null;
+          if (!matchedVariant) {
+            throw new BadRequestException(OrderErrors.INVALID_PRODUCT_MESSAGE);
+          }
+        } else if (existing.hasVariants) {
+          throw new BadRequestException(OrderErrors.VARIANT_SELECTION_REQUIRED);
+        }
+
+        if (rawOptionIds.length > 0 || (existing.optionGroups?.length ?? 0) > 0 || (matchedVariant?.optionGroups?.length ?? 0) > 0) {
+          const allGroups = [
+            ...(existing.optionGroups ?? []),
+            ...(matchedVariant?.optionGroups ?? []),
+          ];
+          const validOptionGroupMap = new Map<string, string>();
+          const picksByGroup = new Map<string, number>();
+          for (const g of allGroups) {
+            picksByGroup.set(g.id, 0);
+            for (const o of g.options ?? []) {
+              validOptionGroupMap.set(o.id, g.id);
+            }
+          }
+          const uniqueOptionIds = Array.from(new Set(rawOptionIds));
+          for (const optId of uniqueOptionIds) {
+            const gId = validOptionGroupMap.get(optId);
+            if (!gId) {
+              throw new BadRequestException(OrderErrors.INVALID_PRODUCT_MESSAGE);
+            }
+            picksByGroup.set(gId, (picksByGroup.get(gId) ?? 0) + 1);
+          }
+          for (const g of allGroups) {
+            const count = picksByGroup.get(g.id) ?? 0;
+            const minimum = g.isRequired
+              ? Math.max(1, g.minSelect)
+              : g.minSelect;
+            if (count < minimum || count > g.maxSelect) {
+              throw new BadRequestException(OrderErrors.INVALID_PRODUCT_MESSAGE);
+            }
+          }
+        }
+      };
+
+      if (rawItems !== null) {
+        if (rawItems.length === 0 || rawItems.length > 30) {
+          throw new BadRequestException(OrderErrors.INVALID_PRODUCT_MESSAGE);
+        }
+        for (const entry of rawItems) {
+          await validateOfferEntry(entry);
+        }
+        if (product) {
+          const summaryName =
+            typeof product.name === 'string' && product.name.trim()
+              ? product.name.trim()
+              : typeof product.nameAr === 'string' && product.nameAr.trim()
+                ? product.nameAr.trim()
+                : '';
+          if (
+            !summaryName ||
+            typeof product.price !== 'number' ||
+            !Number.isFinite(product.price) ||
+            !Number.isInteger(product.price) ||
+            product.price < 0 ||
+            product.price > 10_000_000
+          ) {
+            throw new BadRequestException(OrderErrors.INVALID_PRODUCT_MESSAGE);
+          }
+        }
+      } else {
+        if (!product) {
+          throw new BadRequestException(OrderErrors.INVALID_PRODUCT_MESSAGE);
+        }
+        await validateOfferEntry(product);
       }
     }
   }

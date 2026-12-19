@@ -71,9 +71,17 @@ class GlobalMessageListener extends _$GlobalMessageListener {
         return;
       }
 
+      final rawItems = metadata['items'] is List
+          ? (metadata['items'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : null;
       final rawProduct = metadata['product'];
-      if (rawProduct is! Map) return;
-      final product = Map<String, dynamic>.from(rawProduct);
+      if (rawProduct is! Map && (rawItems == null || rawItems.isEmpty)) return;
+      final product = rawProduct is Map
+          ? Map<String, dynamic>.from(rawProduct)
+          : Map<String, dynamic>.from(rawItems!.first);
 
       final resolvedVendorId =
           (metadata['vendorId'] ?? data['vendorId'])?.toString().trim() ?? '';
@@ -102,6 +110,8 @@ class GlobalMessageListener extends _$GlobalMessageListener {
               if (metadata['isCustomTotal'] == true) 'isCustomTotal': true,
               'offerMessageId': offerId,
             },
+            items: rawItems,
+            notes: metadata['notes']?.toString(),
             vendorId: resolvedVendorId,
             vendorName: resolvedVendorName,
           ),

@@ -54,6 +54,7 @@ final sharedDevicesRepositoryProvider = Provider<SharedDevicesRepository>((ref) 
 final sharedHealthRepositoryProvider = Provider<SharedHealthRepository>((ref) => SharedHealthRepository(ref.watch(apiClientProvider).getHealthSystemApi()));
 final sharedInboxRepositoryProvider = Provider<SharedInboxRepository>((ref) => SharedInboxRepository(ref.watch(apiClientProvider).getInboxSummaryCountsApi()));
 final sharedNotificationsRepositoryProvider = Provider<SharedNotificationsRepository>((ref) => SharedNotificationsRepository(ref.watch(apiClientProvider).getNotificationsApi()));
+final sharedPartnerRequestsRepositoryProvider = Provider<SharedPartnerRequestsRepository>((ref) => SharedPartnerRequestsRepository(ref.watch(apiClientProvider).getPartnerRequestsApi()));
 
 final sharedPlatformSettingsRepositoryProvider = Provider<SharedPlatformSettingsRepository>((ref) => SharedPlatformSettingsRepository(ref.watch(apiClientProvider).getPlatformSettingsVersioningApi()));
 final sharedRoutingRepositoryProvider = Provider<SharedRoutingRepository>((ref) => SharedRoutingRepository(ref.watch(apiClientProvider).getOrdersApi(), externalDio: ref.watch(dioProvider)));

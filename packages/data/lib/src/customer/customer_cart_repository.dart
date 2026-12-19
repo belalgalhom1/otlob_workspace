@@ -41,6 +41,18 @@ class CustomerCartRepository {
     return ResponseParser.parse(response);
   }
 
+  Future<dynamic> addOffer(
+    String vendorId, {
+    required String offerMessageId,
+  }) async {
+    final dto = AddChatOfferToCartDto((b) => b..offerMessageId = offerMessageId);
+    final response = await _api.cartControllerAddOffer(
+      vendorId: vendorId,
+      addChatOfferToCartDto: dto,
+    );
+    return ResponseParser.parse(response);
+  }
+
   Future<dynamic> updateItem(
     String vendorId,
     String itemId, {

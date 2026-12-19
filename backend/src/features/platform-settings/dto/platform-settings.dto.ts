@@ -12,8 +12,10 @@ import {
   IsDateString,
   Max,
   Matches,
+  IsIn,
+  ValidateIf,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { DriverErrors } from '../../../common/constants/response.constants';
 
@@ -676,12 +678,17 @@ export class UpdatePlatformSettingsDto {
   androidForceUpdate?: boolean;
 
   @ApiProperty({
-    example: 'https://play.google.com/store/apps/details?id=com.otlobegy',
+    example: 'https://play.google.com/store/apps/details?id=com.otlob.customer',
     required: false,
+    nullable: true,
   })
+  @Transform(({ value }) =>
+    typeof value === 'string' && value.trim() === '' ? null : value,
+  )
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
   @IsUrl()
   @IsOptional()
-  androidStoreUrl?: string;
+  androidStoreUrl?: string | null;
 
   // ─── iOS app ──────────────────────────────────────────────────────────────
   @ApiProperty({ example: '1.0.0', required: false })
@@ -746,10 +753,137 @@ export class UpdatePlatformSettingsDto {
   @ApiProperty({
     example: 'https://apps.apple.com/app/otlobegy',
     required: false,
+    nullable: true,
   })
+  @Transform(({ value }) =>
+    typeof value === 'string' && value.trim() === '' ? null : value,
+  )
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
   @IsUrl()
   @IsOptional()
-  iosStoreUrl?: string;
+  iosStoreUrl?: string | null;
+
+  // ─── Driver App versioning ────────────────────────────────────────────────
+  @ApiProperty({ example: '1.0.0', required: false })
+  @IsString()
+  @IsOptional()
+  @MaxLength(20)
+  driverAndroidMinVersion?: string;
+
+  @ApiProperty({ example: '1.0.0', required: false })
+  @IsString()
+  @IsOptional()
+  @MaxLength(20)
+  driverAndroidLatestVersion?: string;
+
+  @ApiProperty({ example: false, required: false })
+  @IsBoolean()
+  @IsOptional()
+  driverAndroidForceUpdate?: boolean;
+
+  @ApiProperty({
+    example: 'https://play.google.com/store/apps/details?id=com.otlob.driver',
+    required: false,
+    nullable: true,
+  })
+  @Transform(({ value }) =>
+    typeof value === 'string' && value.trim() === '' ? null : value,
+  )
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @IsUrl()
+  @IsOptional()
+  driverAndroidStoreUrl?: string | null;
+
+  @ApiProperty({ example: '1.0.0', required: false })
+  @IsString()
+  @IsOptional()
+  @MaxLength(20)
+  driverIosMinVersion?: string;
+
+  @ApiProperty({ example: '1.0.0', required: false })
+  @IsString()
+  @IsOptional()
+  @MaxLength(20)
+  driverIosLatestVersion?: string;
+
+  @ApiProperty({ example: false, required: false })
+  @IsBoolean()
+  @IsOptional()
+  driverIosForceUpdate?: boolean;
+
+  @ApiProperty({
+    example: 'https://apps.apple.com/app/otlob-driver',
+    required: false,
+    nullable: true,
+  })
+  @Transform(({ value }) =>
+    typeof value === 'string' && value.trim() === '' ? null : value,
+  )
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @IsUrl()
+  @IsOptional()
+  driverIosStoreUrl?: string | null;
+
+  // ─── Vendor Admin App versioning ──────────────────────────────────────────
+  @ApiProperty({ example: '1.0.0', required: false })
+  @IsString()
+  @IsOptional()
+  @MaxLength(20)
+  vendorAndroidMinVersion?: string;
+
+  @ApiProperty({ example: '1.0.0', required: false })
+  @IsString()
+  @IsOptional()
+  @MaxLength(20)
+  vendorAndroidLatestVersion?: string;
+
+  @ApiProperty({ example: false, required: false })
+  @IsBoolean()
+  @IsOptional()
+  vendorAndroidForceUpdate?: boolean;
+
+  @ApiProperty({
+    example: 'https://play.google.com/store/apps/details?id=com.otlob.vendor',
+    required: false,
+    nullable: true,
+  })
+  @Transform(({ value }) =>
+    typeof value === 'string' && value.trim() === '' ? null : value,
+  )
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @IsUrl()
+  @IsOptional()
+  vendorAndroidStoreUrl?: string | null;
+
+  @ApiProperty({ example: '1.0.0', required: false })
+  @IsString()
+  @IsOptional()
+  @MaxLength(20)
+  vendorIosMinVersion?: string;
+
+  @ApiProperty({ example: '1.0.0', required: false })
+  @IsString()
+  @IsOptional()
+  @MaxLength(20)
+  vendorIosLatestVersion?: string;
+
+  @ApiProperty({ example: false, required: false })
+  @IsBoolean()
+  @IsOptional()
+  vendorIosForceUpdate?: boolean;
+
+  @ApiProperty({
+    example: 'https://apps.apple.com/app/otlob-vendor',
+    required: false,
+    nullable: true,
+  })
+  @Transform(({ value }) =>
+    typeof value === 'string' && value.trim() === '' ? null : value,
+  )
+  @ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+  @IsUrl()
+  @IsOptional()
+  vendorIosStoreUrl?: string | null;
 
   // ─── Support contact ──────────────────────────────────────────────────────
   @ApiProperty({ example: 'support@otlobegy.com', required: false })
@@ -1233,11 +1367,24 @@ export class UpdatePlatformSettingsDto {
 export class AppVersionCheckDto {
   @ApiProperty({ enum: ['android', 'ios'] })
   @IsString()
+  @IsIn(['android', 'ios'])
   platform!: 'android' | 'ios';
 
   @ApiProperty({ example: '1.0.0' })
   @IsString()
   version!: string;
+
+  @ApiProperty({
+    enum: ['customer', 'driver', 'vendor'],
+    required: false,
+    default: 'customer',
+    description:
+      'Which Otlob mobile application is checking its version (customer, driver, or vendor). Defaults to customer for older clients.',
+  })
+  @IsOptional()
+  @IsString()
+  @IsIn(['customer', 'driver', 'vendor'])
+  appType?: 'customer' | 'driver' | 'vendor';
 }
 
 // ─── Public Projection ──────────────────────────────────────────────────────

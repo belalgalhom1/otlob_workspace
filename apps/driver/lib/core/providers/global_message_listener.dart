@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:api/api.dart' show AppVersionCheckDtoAppTypeEnum;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:core/core.dart';
@@ -20,6 +21,8 @@ import 'package:driver/features/shifts/presentation/shifts_provider.dart';
 import 'package:driver/features/wallet/presentation/wallet_provider.dart';
 import 'package:driver/core/providers/notification_router.dart';
 import 'package:driver/core/router/app_router.dart';
+import 'package:driver/features/splash/presentation/splash_provider.dart'
+    show updateStoreUrlProvider;
 
 class _DispatchLifecycleObserver with WidgetsBindingObserver {
   final Future<void> Function() onResume;
@@ -78,6 +81,36 @@ final globalMessageListenerProvider = Provider<void>((ref) {
     }
   }));
 
+  Future<void> checkDriverAppGate() async {
+    if (!ref.mounted) return;
+    try {
+      final status = await checkAppStatus(
+        ref.read(sharedPlatformSettingsRepositoryProvider),
+        appType: AppVersionCheckDtoAppTypeEnum.driver,
+      ).timeout(
+        const Duration(seconds: 4),
+        onTimeout: () => null,
+      );
+      if (!ref.mounted || status == null) return;
+      if (status.maintenance) {
+        ref.read(appRouterProvider).go('/maintenance');
+        return;
+      }
+      if (status.mustUpdate) {
+        ref.read(updateStoreUrlProvider.notifier).set(status.storeUrl);
+        ref.read(appRouterProvider).go('/update-required');
+        return;
+      }
+      try {
+        final currentLoc =
+            ref.read(appRouterProvider).routerDelegate.currentConfiguration.uri.path;
+        if (currentLoc == '/update-required') {
+          ref.read(appRouterProvider).go('/');
+        }
+      } catch (_) {}
+    } catch (_) {}
+  }
+
   // 1b. Platform settings live updates (vendor saved settings -> refresh config)
   subscriptions.add(socketService
       .onEvent(SocketEvent.platformSettingsUpdated)
@@ -85,6 +118,7 @@ final globalMessageListenerProvider = Provider<void>((ref) {
     if (!ref.mounted) return;
     debugPrint('Global listener: platformSettingsUpdated -> refreshing configuration');
     ref.invalidate(configurationProvider);
+    unawaited(checkDriverAppGate());
   }));
 
   // 1c. Wallet adjustment, Break, and Assist/Order notifications.
@@ -179,6 +213,7 @@ final globalMessageListenerProvider = Provider<void>((ref) {
     if (!ref.mounted || !isAuthenticatedSession()) return;
     debugPrint('Global listener: Socket connected/reconnected -> Checking pending dispatches & active order');
     ref.invalidate(configurationProvider);
+    unawaited(checkDriverAppGate());
     unawaited(pushService.ensureTokenRegistered());
     coordinator.checkPendingDispatches(checkOnline: false);
     ref.read(orderExecutionProvider.notifier).refresh();
@@ -189,6 +224,7 @@ final globalMessageListenerProvider = Provider<void>((ref) {
     onResume: () async {
       if (!ref.mounted) return;
       ref.invalidate(configurationProvider);
+      unawaited(checkDriverAppGate());
       if (!isAuthenticatedSession()) return;
       debugPrint('📱 Driver App Resumed: Reconnecting + checking pending dispatches & active order');
       unawaited(pushService.ensureTokenRegistered());

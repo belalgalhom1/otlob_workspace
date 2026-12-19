@@ -67,6 +67,7 @@ export const EVENTS = {
   ORDER_FULFILLMENT_DECIDED: 'order.fulfillment.decided',
   ORDER_FULFILLMENT_UPDATED: 'order.fulfillment.updated',
   ORDER_VENDOR_REJECTED: 'order.vendor.rejected',
+  ORDER_ITEMS_MODIFIED: 'order.items.modified',
 
   // Platform settings
   SETTINGS_UPDATED: 'platform.settings.updated',

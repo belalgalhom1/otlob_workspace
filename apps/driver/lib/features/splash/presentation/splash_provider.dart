@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:api/api.dart' show AppVersionCheckDtoAppTypeEnum;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -71,6 +72,7 @@ class Splash extends _$Splash {
       debugPrint('🚀 Splash: gate check start');
       final appStatus = await checkAppStatus(
         ref.read(sharedPlatformSettingsRepositoryProvider),
+        appType: AppVersionCheckDtoAppTypeEnum.driver,
       ).timeout(
         const Duration(seconds: 4),
         onTimeout: () => null,

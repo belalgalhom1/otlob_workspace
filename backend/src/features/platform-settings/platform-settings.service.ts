@@ -62,12 +62,14 @@ const VEHICLE_ICON_COLUMNS: Record<string, string> = {
 function semverGte(current: string, minimum: string): boolean {
   const parse = (v: string) =>
     v
-      .replace(/^v/, '')
+      .trim()
+      .replace(/^v/i, '')
+      .split(/[+-]/)[0]
       .split('.')
       .map((n) => parseInt(n, 10) || 0);
 
-  const [cMaj, cMin, cPat] = parse(current);
-  const [mMaj, mMin, mPat] = parse(minimum);
+  const [cMaj = 0, cMin = 0, cPat = 0] = parse(current);
+  const [mMaj = 0, mMin = 0, mPat = 0] = parse(minimum);
 
   if (cMaj !== mMaj) return cMaj > mMaj;
   if (cMin !== mMin) return cMin > mMin;
@@ -115,7 +117,11 @@ export class PlatformSettingsService {
       typeof (cached as unknown as Record<string, unknown>)
         .driverShiftGraceMinutes === 'number' &&
       typeof (cached as unknown as Record<string, unknown>)
-        .driverShiftEarlyStartMinutes === 'number'
+        .driverShiftEarlyStartMinutes === 'number' &&
+      typeof (cached as unknown as Record<string, unknown>)
+        .driverAndroidForceUpdate === 'boolean' &&
+      typeof (cached as unknown as Record<string, unknown>)
+        .vendorAndroidForceUpdate === 'boolean'
     ) {
       return cached;
     }
@@ -167,6 +173,50 @@ export class PlatformSettingsService {
         latestVersion: s.iosLatestVersion,
         forceUpdate: s.iosForceUpdate,
         storeUrl: s.iosStoreUrl,
+      },
+      apps: {
+        customer: {
+          android: {
+            minVersion: s.androidMinVersion,
+            latestVersion: s.androidLatestVersion,
+            forceUpdate: s.androidForceUpdate,
+            storeUrl: s.androidStoreUrl,
+          },
+          ios: {
+            minVersion: s.iosMinVersion,
+            latestVersion: s.iosLatestVersion,
+            forceUpdate: s.iosForceUpdate,
+            storeUrl: s.iosStoreUrl,
+          },
+        },
+        driver: {
+          android: {
+            minVersion: s.driverAndroidMinVersion,
+            latestVersion: s.driverAndroidLatestVersion,
+            forceUpdate: s.driverAndroidForceUpdate,
+            storeUrl: s.driverAndroidStoreUrl,
+          },
+          ios: {
+            minVersion: s.driverIosMinVersion,
+            latestVersion: s.driverIosLatestVersion,
+            forceUpdate: s.driverIosForceUpdate,
+            storeUrl: s.driverIosStoreUrl,
+          },
+        },
+        vendor: {
+          android: {
+            minVersion: s.vendorAndroidMinVersion,
+            latestVersion: s.vendorAndroidLatestVersion,
+            forceUpdate: s.vendorAndroidForceUpdate,
+            storeUrl: s.vendorAndroidStoreUrl,
+          },
+          ios: {
+            minVersion: s.vendorIosMinVersion,
+            latestVersion: s.vendorIosLatestVersion,
+            forceUpdate: s.vendorIosForceUpdate,
+            storeUrl: s.vendorIosStoreUrl,
+          },
+        },
       },
       support: {
         email: s.supportEmail,
@@ -340,27 +390,56 @@ export class PlatformSettingsService {
   async checkAppVersion(dto: AppVersionCheckDto) {
     const s = await this.getSettings();
 
+    const appType = dto.appType ?? 'customer';
     const isAndroid = dto.platform === 'android';
-    const minVersion = isAndroid ? s.androidMinVersion : s.iosMinVersion;
-    const latestVersion = isAndroid
-      ? s.androidLatestVersion
-      : s.iosLatestVersion;
-    const forceUpdate = isAndroid ? s.androidForceUpdate : s.iosForceUpdate;
-    const storeUrl = isAndroid ? s.androidStoreUrl : s.iosStoreUrl;
+
+    let minVersion: string;
+    let latestVersion: string;
+    let forceUpdate: boolean;
+    let storeUrl: string | null;
+
+    if (appType === 'driver') {
+      minVersion = isAndroid ? s.driverAndroidMinVersion : s.driverIosMinVersion;
+      latestVersion = isAndroid
+        ? s.driverAndroidLatestVersion
+        : s.driverIosLatestVersion;
+      forceUpdate = isAndroid
+        ? s.driverAndroidForceUpdate
+        : s.driverIosForceUpdate;
+      storeUrl = isAndroid ? s.driverAndroidStoreUrl : s.driverIosStoreUrl;
+    } else if (appType === 'vendor') {
+      minVersion = isAndroid ? s.vendorAndroidMinVersion : s.vendorIosMinVersion;
+      latestVersion = isAndroid
+        ? s.vendorAndroidLatestVersion
+        : s.vendorIosLatestVersion;
+      forceUpdate = isAndroid
+        ? s.vendorAndroidForceUpdate
+        : s.vendorIosForceUpdate;
+      storeUrl = isAndroid ? s.vendorAndroidStoreUrl : s.vendorIosStoreUrl;
+    } else {
+      minVersion = isAndroid ? s.androidMinVersion : s.iosMinVersion;
+      latestVersion = isAndroid ? s.androidLatestVersion : s.iosLatestVersion;
+      forceUpdate = isAndroid ? s.androidForceUpdate : s.iosForceUpdate;
+      storeUrl = isAndroid ? s.androidStoreUrl : s.iosStoreUrl;
+    }
 
     const meetsMinimum = semverGte(dto.version, minVersion);
     const isLatest = semverGte(dto.version, latestVersion);
+    const needsUpdate = !meetsMinimum || !isLatest;
 
     return {
+      appType,
       platform: dto.platform,
       currentVersion: dto.version,
       minVersion,
       latestVersion,
       meetsMinimum,
       isLatest,
-      // forceUpdate flag is only relevant if the version is below minimum
-      mustUpdate: !meetsMinimum && forceUpdate,
-      shouldUpdate: !isLatest,
+      forceUpdate,
+      // When forceUpdate is enabled, ANY user below the required/latest version
+      // is blocked immediately until they update.
+      mustUpdate: forceUpdate && needsUpdate,
+      shouldUpdate: needsUpdate,
       storeUrl,
       isMaintenanceMode: s.isMaintenanceMode,
     };

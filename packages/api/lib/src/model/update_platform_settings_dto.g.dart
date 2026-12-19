@@ -164,7 +164,7 @@ class _$UpdatePlatformSettingsDto extends UpdatePlatformSettingsDto {
   @override
   final bool? androidForceUpdate;
   @override
-  final String? androidStoreUrl;
+  final JsonObject? androidStoreUrl;
   @override
   final String? iosMinVersion;
   @override
@@ -180,7 +180,39 @@ class _$UpdatePlatformSettingsDto extends UpdatePlatformSettingsDto {
   @override
   final bool? iosForceUpdate;
   @override
-  final String? iosStoreUrl;
+  final JsonObject? iosStoreUrl;
+  @override
+  final String? driverAndroidMinVersion;
+  @override
+  final String? driverAndroidLatestVersion;
+  @override
+  final bool? driverAndroidForceUpdate;
+  @override
+  final JsonObject? driverAndroidStoreUrl;
+  @override
+  final String? driverIosMinVersion;
+  @override
+  final String? driverIosLatestVersion;
+  @override
+  final bool? driverIosForceUpdate;
+  @override
+  final JsonObject? driverIosStoreUrl;
+  @override
+  final String? vendorAndroidMinVersion;
+  @override
+  final String? vendorAndroidLatestVersion;
+  @override
+  final bool? vendorAndroidForceUpdate;
+  @override
+  final JsonObject? vendorAndroidStoreUrl;
+  @override
+  final String? vendorIosMinVersion;
+  @override
+  final String? vendorIosLatestVersion;
+  @override
+  final bool? vendorIosForceUpdate;
+  @override
+  final JsonObject? vendorIosStoreUrl;
   @override
   final String? supportEmail;
   @override
@@ -362,6 +394,22 @@ class _$UpdatePlatformSettingsDto extends UpdatePlatformSettingsDto {
     this.otpExpirySeconds,
     this.iosForceUpdate,
     this.iosStoreUrl,
+    this.driverAndroidMinVersion,
+    this.driverAndroidLatestVersion,
+    this.driverAndroidForceUpdate,
+    this.driverAndroidStoreUrl,
+    this.driverIosMinVersion,
+    this.driverIosLatestVersion,
+    this.driverIosForceUpdate,
+    this.driverIosStoreUrl,
+    this.vendorAndroidMinVersion,
+    this.vendorAndroidLatestVersion,
+    this.vendorAndroidForceUpdate,
+    this.vendorAndroidStoreUrl,
+    this.vendorIosMinVersion,
+    this.vendorIosLatestVersion,
+    this.vendorIosForceUpdate,
+    this.vendorIosStoreUrl,
     this.supportEmail,
     this.supportPhone,
     this.supportWhatsapp,
@@ -514,6 +562,22 @@ class _$UpdatePlatformSettingsDto extends UpdatePlatformSettingsDto {
         otpExpirySeconds == other.otpExpirySeconds &&
         iosForceUpdate == other.iosForceUpdate &&
         iosStoreUrl == other.iosStoreUrl &&
+        driverAndroidMinVersion == other.driverAndroidMinVersion &&
+        driverAndroidLatestVersion == other.driverAndroidLatestVersion &&
+        driverAndroidForceUpdate == other.driverAndroidForceUpdate &&
+        driverAndroidStoreUrl == other.driverAndroidStoreUrl &&
+        driverIosMinVersion == other.driverIosMinVersion &&
+        driverIosLatestVersion == other.driverIosLatestVersion &&
+        driverIosForceUpdate == other.driverIosForceUpdate &&
+        driverIosStoreUrl == other.driverIosStoreUrl &&
+        vendorAndroidMinVersion == other.vendorAndroidMinVersion &&
+        vendorAndroidLatestVersion == other.vendorAndroidLatestVersion &&
+        vendorAndroidForceUpdate == other.vendorAndroidForceUpdate &&
+        vendorAndroidStoreUrl == other.vendorAndroidStoreUrl &&
+        vendorIosMinVersion == other.vendorIosMinVersion &&
+        vendorIosLatestVersion == other.vendorIosLatestVersion &&
+        vendorIosForceUpdate == other.vendorIosForceUpdate &&
+        vendorIosStoreUrl == other.vendorIosStoreUrl &&
         supportEmail == other.supportEmail &&
         supportPhone == other.supportPhone &&
         supportWhatsapp == other.supportWhatsapp &&
@@ -653,6 +717,22 @@ class _$UpdatePlatformSettingsDto extends UpdatePlatformSettingsDto {
     _$hash = $jc(_$hash, otpExpirySeconds.hashCode);
     _$hash = $jc(_$hash, iosForceUpdate.hashCode);
     _$hash = $jc(_$hash, iosStoreUrl.hashCode);
+    _$hash = $jc(_$hash, driverAndroidMinVersion.hashCode);
+    _$hash = $jc(_$hash, driverAndroidLatestVersion.hashCode);
+    _$hash = $jc(_$hash, driverAndroidForceUpdate.hashCode);
+    _$hash = $jc(_$hash, driverAndroidStoreUrl.hashCode);
+    _$hash = $jc(_$hash, driverIosMinVersion.hashCode);
+    _$hash = $jc(_$hash, driverIosLatestVersion.hashCode);
+    _$hash = $jc(_$hash, driverIosForceUpdate.hashCode);
+    _$hash = $jc(_$hash, driverIosStoreUrl.hashCode);
+    _$hash = $jc(_$hash, vendorAndroidMinVersion.hashCode);
+    _$hash = $jc(_$hash, vendorAndroidLatestVersion.hashCode);
+    _$hash = $jc(_$hash, vendorAndroidForceUpdate.hashCode);
+    _$hash = $jc(_$hash, vendorAndroidStoreUrl.hashCode);
+    _$hash = $jc(_$hash, vendorIosMinVersion.hashCode);
+    _$hash = $jc(_$hash, vendorIosLatestVersion.hashCode);
+    _$hash = $jc(_$hash, vendorIosForceUpdate.hashCode);
+    _$hash = $jc(_$hash, vendorIosStoreUrl.hashCode);
     _$hash = $jc(_$hash, supportEmail.hashCode);
     _$hash = $jc(_$hash, supportPhone.hashCode);
     _$hash = $jc(_$hash, supportWhatsapp.hashCode);
@@ -812,6 +892,22 @@ class _$UpdatePlatformSettingsDto extends UpdatePlatformSettingsDto {
           ..add('otpExpirySeconds', otpExpirySeconds)
           ..add('iosForceUpdate', iosForceUpdate)
           ..add('iosStoreUrl', iosStoreUrl)
+          ..add('driverAndroidMinVersion', driverAndroidMinVersion)
+          ..add('driverAndroidLatestVersion', driverAndroidLatestVersion)
+          ..add('driverAndroidForceUpdate', driverAndroidForceUpdate)
+          ..add('driverAndroidStoreUrl', driverAndroidStoreUrl)
+          ..add('driverIosMinVersion', driverIosMinVersion)
+          ..add('driverIosLatestVersion', driverIosLatestVersion)
+          ..add('driverIosForceUpdate', driverIosForceUpdate)
+          ..add('driverIosStoreUrl', driverIosStoreUrl)
+          ..add('vendorAndroidMinVersion', vendorAndroidMinVersion)
+          ..add('vendorAndroidLatestVersion', vendorAndroidLatestVersion)
+          ..add('vendorAndroidForceUpdate', vendorAndroidForceUpdate)
+          ..add('vendorAndroidStoreUrl', vendorAndroidStoreUrl)
+          ..add('vendorIosMinVersion', vendorIosMinVersion)
+          ..add('vendorIosLatestVersion', vendorIosLatestVersion)
+          ..add('vendorIosForceUpdate', vendorIosForceUpdate)
+          ..add('vendorIosStoreUrl', vendorIosStoreUrl)
           ..add('supportEmail', supportEmail)
           ..add('supportPhone', supportPhone)
           ..add('supportWhatsapp', supportWhatsapp)
@@ -1276,9 +1372,9 @@ class UpdatePlatformSettingsDtoBuilder
   set androidForceUpdate(bool? androidForceUpdate) =>
       _$this._androidForceUpdate = androidForceUpdate;
 
-  String? _androidStoreUrl;
-  String? get androidStoreUrl => _$this._androidStoreUrl;
-  set androidStoreUrl(String? androidStoreUrl) =>
+  JsonObject? _androidStoreUrl;
+  JsonObject? get androidStoreUrl => _$this._androidStoreUrl;
+  set androidStoreUrl(JsonObject? androidStoreUrl) =>
       _$this._androidStoreUrl = androidStoreUrl;
 
   String? _iosMinVersion;
@@ -1319,9 +1415,89 @@ class UpdatePlatformSettingsDtoBuilder
   set iosForceUpdate(bool? iosForceUpdate) =>
       _$this._iosForceUpdate = iosForceUpdate;
 
-  String? _iosStoreUrl;
-  String? get iosStoreUrl => _$this._iosStoreUrl;
-  set iosStoreUrl(String? iosStoreUrl) => _$this._iosStoreUrl = iosStoreUrl;
+  JsonObject? _iosStoreUrl;
+  JsonObject? get iosStoreUrl => _$this._iosStoreUrl;
+  set iosStoreUrl(JsonObject? iosStoreUrl) => _$this._iosStoreUrl = iosStoreUrl;
+
+  String? _driverAndroidMinVersion;
+  String? get driverAndroidMinVersion => _$this._driverAndroidMinVersion;
+  set driverAndroidMinVersion(String? driverAndroidMinVersion) =>
+      _$this._driverAndroidMinVersion = driverAndroidMinVersion;
+
+  String? _driverAndroidLatestVersion;
+  String? get driverAndroidLatestVersion => _$this._driverAndroidLatestVersion;
+  set driverAndroidLatestVersion(String? driverAndroidLatestVersion) =>
+      _$this._driverAndroidLatestVersion = driverAndroidLatestVersion;
+
+  bool? _driverAndroidForceUpdate;
+  bool? get driverAndroidForceUpdate => _$this._driverAndroidForceUpdate;
+  set driverAndroidForceUpdate(bool? driverAndroidForceUpdate) =>
+      _$this._driverAndroidForceUpdate = driverAndroidForceUpdate;
+
+  JsonObject? _driverAndroidStoreUrl;
+  JsonObject? get driverAndroidStoreUrl => _$this._driverAndroidStoreUrl;
+  set driverAndroidStoreUrl(JsonObject? driverAndroidStoreUrl) =>
+      _$this._driverAndroidStoreUrl = driverAndroidStoreUrl;
+
+  String? _driverIosMinVersion;
+  String? get driverIosMinVersion => _$this._driverIosMinVersion;
+  set driverIosMinVersion(String? driverIosMinVersion) =>
+      _$this._driverIosMinVersion = driverIosMinVersion;
+
+  String? _driverIosLatestVersion;
+  String? get driverIosLatestVersion => _$this._driverIosLatestVersion;
+  set driverIosLatestVersion(String? driverIosLatestVersion) =>
+      _$this._driverIosLatestVersion = driverIosLatestVersion;
+
+  bool? _driverIosForceUpdate;
+  bool? get driverIosForceUpdate => _$this._driverIosForceUpdate;
+  set driverIosForceUpdate(bool? driverIosForceUpdate) =>
+      _$this._driverIosForceUpdate = driverIosForceUpdate;
+
+  JsonObject? _driverIosStoreUrl;
+  JsonObject? get driverIosStoreUrl => _$this._driverIosStoreUrl;
+  set driverIosStoreUrl(JsonObject? driverIosStoreUrl) =>
+      _$this._driverIosStoreUrl = driverIosStoreUrl;
+
+  String? _vendorAndroidMinVersion;
+  String? get vendorAndroidMinVersion => _$this._vendorAndroidMinVersion;
+  set vendorAndroidMinVersion(String? vendorAndroidMinVersion) =>
+      _$this._vendorAndroidMinVersion = vendorAndroidMinVersion;
+
+  String? _vendorAndroidLatestVersion;
+  String? get vendorAndroidLatestVersion => _$this._vendorAndroidLatestVersion;
+  set vendorAndroidLatestVersion(String? vendorAndroidLatestVersion) =>
+      _$this._vendorAndroidLatestVersion = vendorAndroidLatestVersion;
+
+  bool? _vendorAndroidForceUpdate;
+  bool? get vendorAndroidForceUpdate => _$this._vendorAndroidForceUpdate;
+  set vendorAndroidForceUpdate(bool? vendorAndroidForceUpdate) =>
+      _$this._vendorAndroidForceUpdate = vendorAndroidForceUpdate;
+
+  JsonObject? _vendorAndroidStoreUrl;
+  JsonObject? get vendorAndroidStoreUrl => _$this._vendorAndroidStoreUrl;
+  set vendorAndroidStoreUrl(JsonObject? vendorAndroidStoreUrl) =>
+      _$this._vendorAndroidStoreUrl = vendorAndroidStoreUrl;
+
+  String? _vendorIosMinVersion;
+  String? get vendorIosMinVersion => _$this._vendorIosMinVersion;
+  set vendorIosMinVersion(String? vendorIosMinVersion) =>
+      _$this._vendorIosMinVersion = vendorIosMinVersion;
+
+  String? _vendorIosLatestVersion;
+  String? get vendorIosLatestVersion => _$this._vendorIosLatestVersion;
+  set vendorIosLatestVersion(String? vendorIosLatestVersion) =>
+      _$this._vendorIosLatestVersion = vendorIosLatestVersion;
+
+  bool? _vendorIosForceUpdate;
+  bool? get vendorIosForceUpdate => _$this._vendorIosForceUpdate;
+  set vendorIosForceUpdate(bool? vendorIosForceUpdate) =>
+      _$this._vendorIosForceUpdate = vendorIosForceUpdate;
+
+  JsonObject? _vendorIosStoreUrl;
+  JsonObject? get vendorIosStoreUrl => _$this._vendorIosStoreUrl;
+  set vendorIosStoreUrl(JsonObject? vendorIosStoreUrl) =>
+      _$this._vendorIosStoreUrl = vendorIosStoreUrl;
 
   String? _supportEmail;
   String? get supportEmail => _$this._supportEmail;
@@ -1642,6 +1818,22 @@ class UpdatePlatformSettingsDtoBuilder
       _otpExpirySeconds = $v.otpExpirySeconds;
       _iosForceUpdate = $v.iosForceUpdate;
       _iosStoreUrl = $v.iosStoreUrl;
+      _driverAndroidMinVersion = $v.driverAndroidMinVersion;
+      _driverAndroidLatestVersion = $v.driverAndroidLatestVersion;
+      _driverAndroidForceUpdate = $v.driverAndroidForceUpdate;
+      _driverAndroidStoreUrl = $v.driverAndroidStoreUrl;
+      _driverIosMinVersion = $v.driverIosMinVersion;
+      _driverIosLatestVersion = $v.driverIosLatestVersion;
+      _driverIosForceUpdate = $v.driverIosForceUpdate;
+      _driverIosStoreUrl = $v.driverIosStoreUrl;
+      _vendorAndroidMinVersion = $v.vendorAndroidMinVersion;
+      _vendorAndroidLatestVersion = $v.vendorAndroidLatestVersion;
+      _vendorAndroidForceUpdate = $v.vendorAndroidForceUpdate;
+      _vendorAndroidStoreUrl = $v.vendorAndroidStoreUrl;
+      _vendorIosMinVersion = $v.vendorIosMinVersion;
+      _vendorIosLatestVersion = $v.vendorIosLatestVersion;
+      _vendorIosForceUpdate = $v.vendorIosForceUpdate;
+      _vendorIosStoreUrl = $v.vendorIosStoreUrl;
       _supportEmail = $v.supportEmail;
       _supportPhone = $v.supportPhone;
       _supportWhatsapp = $v.supportWhatsapp;
@@ -1800,6 +1992,22 @@ class UpdatePlatformSettingsDtoBuilder
           otpExpirySeconds: otpExpirySeconds,
           iosForceUpdate: iosForceUpdate,
           iosStoreUrl: iosStoreUrl,
+          driverAndroidMinVersion: driverAndroidMinVersion,
+          driverAndroidLatestVersion: driverAndroidLatestVersion,
+          driverAndroidForceUpdate: driverAndroidForceUpdate,
+          driverAndroidStoreUrl: driverAndroidStoreUrl,
+          driverIosMinVersion: driverIosMinVersion,
+          driverIosLatestVersion: driverIosLatestVersion,
+          driverIosForceUpdate: driverIosForceUpdate,
+          driverIosStoreUrl: driverIosStoreUrl,
+          vendorAndroidMinVersion: vendorAndroidMinVersion,
+          vendorAndroidLatestVersion: vendorAndroidLatestVersion,
+          vendorAndroidForceUpdate: vendorAndroidForceUpdate,
+          vendorAndroidStoreUrl: vendorAndroidStoreUrl,
+          vendorIosMinVersion: vendorIosMinVersion,
+          vendorIosLatestVersion: vendorIosLatestVersion,
+          vendorIosForceUpdate: vendorIosForceUpdate,
+          vendorIosStoreUrl: vendorIosStoreUrl,
           supportEmail: supportEmail,
           supportPhone: supportPhone,
           supportWhatsapp: supportWhatsapp,

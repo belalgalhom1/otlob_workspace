@@ -117,6 +117,17 @@ class VendorOrdersRepository {
     return ResponseParser.parse(response);
   }
 
+  Future<dynamic> editFulfillmentItems(
+    String fulfillmentId,
+    EditVendorOrderItemsDto dto,
+  ) async {
+    final response = await _ordersApi.ordersControllerEditFulfillmentItems(
+      fulfillmentId: fulfillmentId,
+      editVendorOrderItemsDto: dto,
+    );
+    return ResponseParser.parse(response);
+  }
+
   Future<dynamic> cancelOrder(String orderId, {String? reason}) async {
     final trimmedReason = reason?.trim();
     final response = await _ordersApi.ordersControllerCancelOrder(

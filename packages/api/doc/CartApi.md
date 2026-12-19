@@ -10,6 +10,7 @@ All URIs are relative to *http://localhost*
 Method | HTTP request | Description
 ------------- | ------------- | -------------
 [**cartControllerAddItem**](CartApi.md#cartcontrolleradditem) | **POST** /cart/{vendorId}/items | Add item to cart
+[**cartControllerAddOffer**](CartApi.md#cartcontrolleraddoffer) | **POST** /cart/{vendorId}/offer | Add all items (single or multi-product/variant) from a chat offer message to cart atomically
 [**cartControllerClearCart**](CartApi.md#cartcontrollerclearcart) | **DELETE** /cart/{vendorId} | Clear entire cart for a vendor
 [**cartControllerGetCart**](CartApi.md#cartcontrollergetcart) | **GET** /cart/{vendorId} | Get cart for a specific vendor
 [**cartControllerGetMyCarts**](CartApi.md#cartcontrollergetmycarts) | **GET** /cart | Get all my carts (one per vendor)
@@ -44,6 +45,49 @@ Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **vendorId** | **String**|  | 
  **addCartItemDto** | [**AddCartItemDto**](AddCartItemDto.md)|  | 
+
+### Return type
+
+[**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+
+### Authorization
+
+[bearer](../README.md#bearer)
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **cartControllerAddOffer**
+> ApiControllerRoot200Response cartControllerAddOffer(vendorId, addChatOfferToCartDto)
+
+Add all items (single or multi-product/variant) from a chat offer message to cart atomically
+
+### Example
+```dart
+import 'package:api/api.dart';
+
+final api = Api().getCartApi();
+final String vendorId = vendorId_example; // String | 
+final AddChatOfferToCartDto addChatOfferToCartDto = ; // AddChatOfferToCartDto | 
+
+try {
+    final response = api.cartControllerAddOffer(vendorId, addChatOfferToCartDto);
+    print(response);
+} on DioException catch (e) {
+    print('Exception when calling CartApi->cartControllerAddOffer: $e\n');
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **vendorId** | **String**|  | 
+ **addChatOfferToCartDto** | [**AddChatOfferToCartDto**](AddChatOfferToCartDto.md)|  | 
 
 ### Return type
 

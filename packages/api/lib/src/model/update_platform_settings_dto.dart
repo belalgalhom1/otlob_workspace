@@ -3,6 +3,7 @@
 //
 
 // ignore_for_file: unused_element
+import 'package:built_value/json_object.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
 
@@ -98,6 +99,22 @@ part 'update_platform_settings_dto.g.dart';
 /// * [otpExpirySeconds] - OTP expiry in seconds
 /// * [iosForceUpdate] 
 /// * [iosStoreUrl] 
+/// * [driverAndroidMinVersion] 
+/// * [driverAndroidLatestVersion] 
+/// * [driverAndroidForceUpdate] 
+/// * [driverAndroidStoreUrl] 
+/// * [driverIosMinVersion] 
+/// * [driverIosLatestVersion] 
+/// * [driverIosForceUpdate] 
+/// * [driverIosStoreUrl] 
+/// * [vendorAndroidMinVersion] 
+/// * [vendorAndroidLatestVersion] 
+/// * [vendorAndroidForceUpdate] 
+/// * [vendorAndroidStoreUrl] 
+/// * [vendorIosMinVersion] 
+/// * [vendorIosLatestVersion] 
+/// * [vendorIosForceUpdate] 
+/// * [vendorIosStoreUrl] 
 /// * [supportEmail] 
 /// * [supportPhone] 
 /// * [supportWhatsapp] 
@@ -131,8 +148,8 @@ part 'update_platform_settings_dto.g.dart';
 /// * [goldTierBonusPerOrder] - Fixed Gold surcharge (in EGP) added once to total delivery cost per eligible order across Standard, Ride, and Custom Delivery; allocated to Gold drivers or retained by platform for Silver (default)/Bronze drivers.
 /// * [bronzeTierDeductionAmount] - Fixed amount (in EGP) deducted from a Bronze driver’s eligible order earnings.
 /// * [bronzeSupervisorDeductionAmount] - Fixed amount (in EGP) deducted from the primary supervisor’s eligible earnings attributable to a Bronze driver.
-/// * [driverRankingAutoEvalEnabled] - Enable/disable the weekly Monday automatic driver ranking evaluation
-/// * [driverRankingEvalTime] - Monday evaluation wall-clock time (HH:mm in configured project timezone)
+/// * [driverRankingAutoEvalEnabled] - Enable/disable the weekly Friday automatic driver ranking evaluation
+/// * [driverRankingEvalTime] - Friday evaluation wall-clock time (HH:mm in configured project timezone)
 /// * [driverRankingGoldThreshold] - Minimum performance percentage (1-100) for GOLD driver tier. Must be strictly greater than silver threshold. Default 95.
 /// * [driverRankingSilverThreshold] - Minimum performance percentage (0-99) for SILVER driver tier. Must be strictly less than gold threshold. Default 85.
 /// * [driverShiftGraceMinutes] - Grace period in minutes after a shift scheduled start time during which starting counts as on-time. Starting after this grace window is still allowed until shift endTime but counts as late in weekly ranking. Default 5.
@@ -400,7 +417,7 @@ abstract class UpdatePlatformSettingsDto implements Built<UpdatePlatformSettings
   bool? get androidForceUpdate;
 
   @BuiltValueField(wireName: r'androidStoreUrl')
-  String? get androidStoreUrl;
+  JsonObject? get androidStoreUrl;
 
   @BuiltValueField(wireName: r'iosMinVersion')
   String? get iosMinVersion;
@@ -428,7 +445,55 @@ abstract class UpdatePlatformSettingsDto implements Built<UpdatePlatformSettings
   bool? get iosForceUpdate;
 
   @BuiltValueField(wireName: r'iosStoreUrl')
-  String? get iosStoreUrl;
+  JsonObject? get iosStoreUrl;
+
+  @BuiltValueField(wireName: r'driverAndroidMinVersion')
+  String? get driverAndroidMinVersion;
+
+  @BuiltValueField(wireName: r'driverAndroidLatestVersion')
+  String? get driverAndroidLatestVersion;
+
+  @BuiltValueField(wireName: r'driverAndroidForceUpdate')
+  bool? get driverAndroidForceUpdate;
+
+  @BuiltValueField(wireName: r'driverAndroidStoreUrl')
+  JsonObject? get driverAndroidStoreUrl;
+
+  @BuiltValueField(wireName: r'driverIosMinVersion')
+  String? get driverIosMinVersion;
+
+  @BuiltValueField(wireName: r'driverIosLatestVersion')
+  String? get driverIosLatestVersion;
+
+  @BuiltValueField(wireName: r'driverIosForceUpdate')
+  bool? get driverIosForceUpdate;
+
+  @BuiltValueField(wireName: r'driverIosStoreUrl')
+  JsonObject? get driverIosStoreUrl;
+
+  @BuiltValueField(wireName: r'vendorAndroidMinVersion')
+  String? get vendorAndroidMinVersion;
+
+  @BuiltValueField(wireName: r'vendorAndroidLatestVersion')
+  String? get vendorAndroidLatestVersion;
+
+  @BuiltValueField(wireName: r'vendorAndroidForceUpdate')
+  bool? get vendorAndroidForceUpdate;
+
+  @BuiltValueField(wireName: r'vendorAndroidStoreUrl')
+  JsonObject? get vendorAndroidStoreUrl;
+
+  @BuiltValueField(wireName: r'vendorIosMinVersion')
+  String? get vendorIosMinVersion;
+
+  @BuiltValueField(wireName: r'vendorIosLatestVersion')
+  String? get vendorIosLatestVersion;
+
+  @BuiltValueField(wireName: r'vendorIosForceUpdate')
+  bool? get vendorIosForceUpdate;
+
+  @BuiltValueField(wireName: r'vendorIosStoreUrl')
+  JsonObject? get vendorIosStoreUrl;
 
   @BuiltValueField(wireName: r'supportEmail')
   String? get supportEmail;
@@ -557,11 +622,11 @@ abstract class UpdatePlatformSettingsDto implements Built<UpdatePlatformSettings
   @BuiltValueField(wireName: r'bronzeSupervisorDeductionAmount')
   num? get bronzeSupervisorDeductionAmount;
 
-  /// Enable/disable the weekly Monday automatic driver ranking evaluation
+  /// Enable/disable the weekly Friday automatic driver ranking evaluation
   @BuiltValueField(wireName: r'driverRankingAutoEvalEnabled')
   bool? get driverRankingAutoEvalEnabled;
 
-  /// Monday evaluation wall-clock time (HH:mm in configured project timezone)
+  /// Friday evaluation wall-clock time (HH:mm in configured project timezone)
   @BuiltValueField(wireName: r'driverRankingEvalTime')
   String? get driverRankingEvalTime;
 
@@ -1174,7 +1239,7 @@ class _$UpdatePlatformSettingsDtoSerializer implements PrimitiveSerializer<Updat
       yield r'androidStoreUrl';
       yield serializers.serialize(
         object.androidStoreUrl,
-        specifiedType: const FullType(String),
+        specifiedType: const FullType.nullable(JsonObject),
       );
     }
     if (object.iosMinVersion != null) {
@@ -1230,7 +1295,119 @@ class _$UpdatePlatformSettingsDtoSerializer implements PrimitiveSerializer<Updat
       yield r'iosStoreUrl';
       yield serializers.serialize(
         object.iosStoreUrl,
+        specifiedType: const FullType.nullable(JsonObject),
+      );
+    }
+    if (object.driverAndroidMinVersion != null) {
+      yield r'driverAndroidMinVersion';
+      yield serializers.serialize(
+        object.driverAndroidMinVersion,
         specifiedType: const FullType(String),
+      );
+    }
+    if (object.driverAndroidLatestVersion != null) {
+      yield r'driverAndroidLatestVersion';
+      yield serializers.serialize(
+        object.driverAndroidLatestVersion,
+        specifiedType: const FullType(String),
+      );
+    }
+    if (object.driverAndroidForceUpdate != null) {
+      yield r'driverAndroidForceUpdate';
+      yield serializers.serialize(
+        object.driverAndroidForceUpdate,
+        specifiedType: const FullType(bool),
+      );
+    }
+    if (object.driverAndroidStoreUrl != null) {
+      yield r'driverAndroidStoreUrl';
+      yield serializers.serialize(
+        object.driverAndroidStoreUrl,
+        specifiedType: const FullType.nullable(JsonObject),
+      );
+    }
+    if (object.driverIosMinVersion != null) {
+      yield r'driverIosMinVersion';
+      yield serializers.serialize(
+        object.driverIosMinVersion,
+        specifiedType: const FullType(String),
+      );
+    }
+    if (object.driverIosLatestVersion != null) {
+      yield r'driverIosLatestVersion';
+      yield serializers.serialize(
+        object.driverIosLatestVersion,
+        specifiedType: const FullType(String),
+      );
+    }
+    if (object.driverIosForceUpdate != null) {
+      yield r'driverIosForceUpdate';
+      yield serializers.serialize(
+        object.driverIosForceUpdate,
+        specifiedType: const FullType(bool),
+      );
+    }
+    if (object.driverIosStoreUrl != null) {
+      yield r'driverIosStoreUrl';
+      yield serializers.serialize(
+        object.driverIosStoreUrl,
+        specifiedType: const FullType.nullable(JsonObject),
+      );
+    }
+    if (object.vendorAndroidMinVersion != null) {
+      yield r'vendorAndroidMinVersion';
+      yield serializers.serialize(
+        object.vendorAndroidMinVersion,
+        specifiedType: const FullType(String),
+      );
+    }
+    if (object.vendorAndroidLatestVersion != null) {
+      yield r'vendorAndroidLatestVersion';
+      yield serializers.serialize(
+        object.vendorAndroidLatestVersion,
+        specifiedType: const FullType(String),
+      );
+    }
+    if (object.vendorAndroidForceUpdate != null) {
+      yield r'vendorAndroidForceUpdate';
+      yield serializers.serialize(
+        object.vendorAndroidForceUpdate,
+        specifiedType: const FullType(bool),
+      );
+    }
+    if (object.vendorAndroidStoreUrl != null) {
+      yield r'vendorAndroidStoreUrl';
+      yield serializers.serialize(
+        object.vendorAndroidStoreUrl,
+        specifiedType: const FullType.nullable(JsonObject),
+      );
+    }
+    if (object.vendorIosMinVersion != null) {
+      yield r'vendorIosMinVersion';
+      yield serializers.serialize(
+        object.vendorIosMinVersion,
+        specifiedType: const FullType(String),
+      );
+    }
+    if (object.vendorIosLatestVersion != null) {
+      yield r'vendorIosLatestVersion';
+      yield serializers.serialize(
+        object.vendorIosLatestVersion,
+        specifiedType: const FullType(String),
+      );
+    }
+    if (object.vendorIosForceUpdate != null) {
+      yield r'vendorIosForceUpdate';
+      yield serializers.serialize(
+        object.vendorIosForceUpdate,
+        specifiedType: const FullType(bool),
+      );
+    }
+    if (object.vendorIosStoreUrl != null) {
+      yield r'vendorIosStoreUrl';
+      yield serializers.serialize(
+        object.vendorIosStoreUrl,
+        specifiedType: const FullType.nullable(JsonObject),
       );
     }
     if (object.supportEmail != null) {
@@ -2113,8 +2290,9 @@ class _$UpdatePlatformSettingsDtoSerializer implements PrimitiveSerializer<Updat
         case r'androidStoreUrl':
           final valueDes = serializers.deserialize(
             value,
-            specifiedType: const FullType(String),
-          ) as String;
+            specifiedType: const FullType.nullable(JsonObject),
+          ) as JsonObject?;
+          if (valueDes == null) continue;
           result.androidStoreUrl = valueDes;
           break;
         case r'iosMinVersion':
@@ -2169,9 +2347,126 @@ class _$UpdatePlatformSettingsDtoSerializer implements PrimitiveSerializer<Updat
         case r'iosStoreUrl':
           final valueDes = serializers.deserialize(
             value,
+            specifiedType: const FullType.nullable(JsonObject),
+          ) as JsonObject?;
+          if (valueDes == null) continue;
+          result.iosStoreUrl = valueDes;
+          break;
+        case r'driverAndroidMinVersion':
+          final valueDes = serializers.deserialize(
+            value,
             specifiedType: const FullType(String),
           ) as String;
-          result.iosStoreUrl = valueDes;
+          result.driverAndroidMinVersion = valueDes;
+          break;
+        case r'driverAndroidLatestVersion':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(String),
+          ) as String;
+          result.driverAndroidLatestVersion = valueDes;
+          break;
+        case r'driverAndroidForceUpdate':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.driverAndroidForceUpdate = valueDes;
+          break;
+        case r'driverAndroidStoreUrl':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(JsonObject),
+          ) as JsonObject?;
+          if (valueDes == null) continue;
+          result.driverAndroidStoreUrl = valueDes;
+          break;
+        case r'driverIosMinVersion':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(String),
+          ) as String;
+          result.driverIosMinVersion = valueDes;
+          break;
+        case r'driverIosLatestVersion':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(String),
+          ) as String;
+          result.driverIosLatestVersion = valueDes;
+          break;
+        case r'driverIosForceUpdate':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.driverIosForceUpdate = valueDes;
+          break;
+        case r'driverIosStoreUrl':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(JsonObject),
+          ) as JsonObject?;
+          if (valueDes == null) continue;
+          result.driverIosStoreUrl = valueDes;
+          break;
+        case r'vendorAndroidMinVersion':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(String),
+          ) as String;
+          result.vendorAndroidMinVersion = valueDes;
+          break;
+        case r'vendorAndroidLatestVersion':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(String),
+          ) as String;
+          result.vendorAndroidLatestVersion = valueDes;
+          break;
+        case r'vendorAndroidForceUpdate':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.vendorAndroidForceUpdate = valueDes;
+          break;
+        case r'vendorAndroidStoreUrl':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(JsonObject),
+          ) as JsonObject?;
+          if (valueDes == null) continue;
+          result.vendorAndroidStoreUrl = valueDes;
+          break;
+        case r'vendorIosMinVersion':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(String),
+          ) as String;
+          result.vendorIosMinVersion = valueDes;
+          break;
+        case r'vendorIosLatestVersion':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(String),
+          ) as String;
+          result.vendorIosLatestVersion = valueDes;
+          break;
+        case r'vendorIosForceUpdate':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.vendorIosForceUpdate = valueDes;
+          break;
+        case r'vendorIosStoreUrl':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(JsonObject),
+          ) as JsonObject?;
+          if (valueDes == null) continue;
+          result.vendorIosStoreUrl = valueDes;
           break;
         case r'supportEmail':
           final valueDes = serializers.deserialize(

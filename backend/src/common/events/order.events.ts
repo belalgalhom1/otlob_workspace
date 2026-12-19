@@ -152,3 +152,27 @@ export class OrderFulfillmentUpdatedEvent {
     public readonly revision?: number,
   ) {}
 }
+
+export class OrderItemsModifiedEvent {
+  constructor(
+    public readonly orderId: string,
+    public readonly orderNumber: string,
+    public readonly customerId: string,
+    public readonly customerUserId: string,
+    public readonly fulfillmentId: string,
+    public readonly vendorId: string,
+    public readonly vendorName: string,
+    public readonly vendorNameAr: string | null,
+    public readonly vendorUserIds: string[],
+    public readonly driverUserIds: string[],
+    public readonly orderStatus: OrderStatus,
+    public readonly fulfillmentStatus: OrderVendorFulfillmentStatus,
+    public readonly oldGrandTotal: number,
+    public readonly newGrandTotal: number,
+    public readonly summaryEn: string,
+    public readonly summaryAr: string,
+    public readonly note: string | null,
+    public readonly actorUserId: string,
+    public readonly revision?: number,
+  ) {}
+}

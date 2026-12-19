@@ -147,11 +147,23 @@ export async function redeemChatOfferMessagesInTx(
     if (!msg || msg.deletedAt || meta.redeemedOrderId || meta.redeemedAt) {
       throw new BadRequestException(CartErrors.OFFER_ALREADY_REDEEMED);
     }
-    const cfgQty = Number(
-      meta?.product?.maxQuantity ?? meta?.product?.quantity,
-    );
-    const maxQty =
-      Number.isInteger(cfgQty) && cfgQty >= 1 ? Math.min(99, cfgQty) : 1;
+    let maxQty = 1;
+    if (Array.isArray(meta?.items) && meta.items.length > 0) {
+      maxQty = meta.items.reduce((sum: number, entry: any) => {
+        const entryQty = Number(entry?.maxQuantity ?? entry?.quantity ?? 1);
+        const clamped =
+          Number.isInteger(entryQty) && entryQty >= 1
+            ? Math.min(99, entryQty)
+            : 1;
+        return sum + clamped;
+      }, 0);
+    } else {
+      const cfgQty = Number(
+        meta?.product?.maxQuantity ?? meta?.product?.quantity,
+      );
+      maxQty =
+        Number.isInteger(cfgQty) && cfgQty >= 1 ? Math.min(99, cfgQty) : 1;
+    }
     const totalQtyForMsg = items
       .filter((i) => i.offerMessageId?.trim() === msgId)
       .reduce((s, i) => s + Number(i.quantity ?? 1), 0);

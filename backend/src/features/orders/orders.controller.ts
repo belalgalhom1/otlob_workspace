@@ -32,7 +32,10 @@ import {
   QueryQuickReorderDto,
   QuickReorderResponseDto,
 } from './dto/order.dto';
-import { RejectVendorFulfillmentDto } from './dto/vendor-decision.dto';
+import {
+  EditVendorOrderItemsDto,
+  RejectVendorFulfillmentDto,
+} from './dto/vendor-decision.dto';
 import { PlaceMultiVendorOrderDto } from './dto/multi-vendor-order.dto';
 import {
   NearbyDriversResponseDto,
@@ -505,6 +508,27 @@ export class OrdersController {
     @Body() dto: RejectVendorFulfillmentDto,
   ) {
     return this.vendorDecisionService.reject(actor, fulfillmentId, dto);
+  }
+
+  @ApiStandardResponse(OrderResponseDto)
+  @Patch('vendor-decisions/:fulfillmentId/items')
+  @Roles(Role.VENDOR_MEMBER, Role.ADMIN, Role.SUPER_ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      '[Vendor] Edit, add, remove, or substitute items on my portion before pickup; recomputes totals, adjusts stock, notifies customer, and posts order chat update',
+  })
+  async editFulfillmentItems(
+    @CurrentUser() actor: JwtAccessPayload,
+    @Param('fulfillmentId') fulfillmentId: string,
+    @Body() dto: EditVendorOrderItemsDto,
+  ) {
+    const order = await this.vendorDecisionService.editFulfillmentItems(
+      actor,
+      fulfillmentId,
+      dto,
+    );
+    return this.ordersService.projectOrderForRole(order, actor);
   }
 
   // ─── Multi-vendor checkout ────────────────────────────────────────────────

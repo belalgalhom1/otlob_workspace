@@ -16,7 +16,9 @@ import 'package:api/src/model/date.dart';
 
 import 'package:api/src/model/accept_legal_document_dto.dart';
 import 'package:api/src/model/add_cart_item_dto.dart';
+import 'package:api/src/model/add_chat_offer_to_cart_dto.dart';
 import 'package:api/src/model/add_vendor_member_dto.dart';
+import 'package:api/src/model/add_vendor_order_item_dto.dart';
 import 'package:api/src/model/admin_assign_driver_dto.dart';
 import 'package:api/src/model/admin_assign_shift_dto.dart';
 import 'package:api/src/model/admin_book_weekly_shifts_dto.dart';
@@ -54,6 +56,7 @@ import 'package:api/src/model/create_mobile_wallet_dto.dart';
 import 'package:api/src/model/create_offer_dto.dart';
 import 'package:api/src/model/create_option_group_dto.dart';
 import 'package:api/src/model/create_order_conversation_dto.dart';
+import 'package:api/src/model/create_partner_request_dto.dart';
 import 'package:api/src/model/create_product_dto.dart';
 import 'package:api/src/model/create_product_option_dto.dart';
 import 'package:api/src/model/create_product_variant_dto.dart';
@@ -125,6 +128,7 @@ import 'package:api/src/model/drivers_controller_get_wallet_balance200_response.
 import 'package:api/src/model/drivers_controller_get_wallet_transactions200_response.dart';
 import 'package:api/src/model/drivers_controller_my_assist_requests200_response.dart';
 import 'package:api/src/model/drivers_controller_start_break200_response.dart';
+import 'package:api/src/model/edit_vendor_order_items_dto.dart';
 import 'package:api/src/model/excluded_incidents_summary_dto.dart';
 import 'package:api/src/model/excuse_driver_shift_dto.dart';
 import 'package:api/src/model/favorite_product.dart';
@@ -183,9 +187,18 @@ import 'package:api/src/model/override_driver_rank_dto.dart';
 import 'package:api/src/model/paginated_delivery_incidents_response_dto.dart';
 import 'package:api/src/model/paginated_driver_rank_history_response_dto.dart';
 import 'package:api/src/model/paginated_notifications_response_dto.dart';
+import 'package:api/src/model/paginated_partner_requests_response_dto.dart';
 import 'package:api/src/model/paginated_ranking_runs_response_dto.dart';
 import 'package:api/src/model/paginated_reviews_response_dto.dart';
 import 'package:api/src/model/pagination_meta_dto.dart';
+import 'package:api/src/model/partner_business_role.dart';
+import 'package:api/src/model/partner_request_applicant_dto.dart';
+import 'package:api/src/model/partner_request_item_dto.dart';
+import 'package:api/src/model/partner_request_reviewer_dto.dart';
+import 'package:api/src/model/partner_request_status.dart';
+import 'package:api/src/model/partner_requests_controller_create200_response.dart';
+import 'package:api/src/model/partner_requests_controller_find_all200_response.dart';
+import 'package:api/src/model/partner_requests_controller_list_mine200_response.dart';
 import 'package:api/src/model/payment_method.dart';
 import 'package:api/src/model/payment_status.dart';
 import 'package:api/src/model/permission.dart';
@@ -219,6 +232,7 @@ import 'package:api/src/model/register_driver_dto.dart';
 import 'package:api/src/model/register_dto.dart';
 import 'package:api/src/model/reject_vendor_fulfillment_dto.dart';
 import 'package:api/src/model/reorder_categories_dto.dart';
+import 'package:api/src/model/replace_vendor_order_item_dto.dart';
 import 'package:api/src/model/request_assist_driver_dto.dart';
 import 'package:api/src/model/request_email_change_dto.dart';
 import 'package:api/src/model/request_vendor_member_activation_dto.dart';
@@ -263,7 +277,9 @@ import 'package:api/src/model/update_message_dto.dart';
 import 'package:api/src/model/update_notification_settings_dto.dart';
 import 'package:api/src/model/update_offer_dto.dart';
 import 'package:api/src/model/update_option_group_dto.dart';
+import 'package:api/src/model/update_order_item_quantity_dto.dart';
 import 'package:api/src/model/update_order_status_dto.dart';
+import 'package:api/src/model/update_partner_request_status_dto.dart';
 import 'package:api/src/model/update_platform_settings_dto.dart';
 import 'package:api/src/model/update_product_dto.dart';
 import 'package:api/src/model/update_product_option_dto.dart';
@@ -305,7 +321,9 @@ part 'serializers.g.dart';
 @SerializersFor([
   AcceptLegalDocumentDto,
   AddCartItemDto,
+  AddChatOfferToCartDto,
   AddVendorMemberDto,
+  AddVendorOrderItemDto,
   AdminAssignDriverDto,
   AdminAssignShiftDto,
   AdminBookWeeklyShiftsDto,
@@ -343,6 +361,7 @@ part 'serializers.g.dart';
   CreateOfferDto,
   CreateOptionGroupDto,
   CreateOrderConversationDto,
+  CreatePartnerRequestDto,
   CreateProductDto,
   CreateProductOptionDto,
   CreateProductVariantDto,
@@ -414,6 +433,7 @@ part 'serializers.g.dart';
   DriversControllerGetWalletTransactions200Response,
   DriversControllerMyAssistRequests200Response,
   DriversControllerStartBreak200Response,
+  EditVendorOrderItemsDto,
   ExcludedIncidentsSummaryDto,
   ExcuseDriverShiftDto,
   FavoriteProduct,
@@ -472,9 +492,18 @@ part 'serializers.g.dart';
   PaginatedDeliveryIncidentsResponseDto,
   PaginatedDriverRankHistoryResponseDto,
   PaginatedNotificationsResponseDto,
+  PaginatedPartnerRequestsResponseDto,
   PaginatedRankingRunsResponseDto,
   PaginatedReviewsResponseDto,
   PaginationMetaDto,
+  PartnerBusinessRole,
+  PartnerRequestApplicantDto,
+  PartnerRequestItemDto,
+  PartnerRequestReviewerDto,
+  PartnerRequestStatus,
+  PartnerRequestsControllerCreate200Response,
+  PartnerRequestsControllerFindAll200Response,
+  PartnerRequestsControllerListMine200Response,
   PaymentMethod,
   PaymentStatus,
   Permission,
@@ -508,6 +537,7 @@ part 'serializers.g.dart';
   RegisterDto,
   RejectVendorFulfillmentDto,
   ReorderCategoriesDto,
+  ReplaceVendorOrderItemDto,
   RequestAssistDriverDto,
   RequestEmailChangeDto,
   RequestVendorMemberActivationDto,
@@ -552,7 +582,9 @@ part 'serializers.g.dart';
   UpdateNotificationSettingsDto,
   UpdateOfferDto,
   UpdateOptionGroupDto,
+  UpdateOrderItemQuantityDto,
   UpdateOrderStatusDto,
+  UpdatePartnerRequestStatusDto,
   UpdatePlatformSettingsDto,
   UpdateProductDto,
   UpdateProductOptionDto,

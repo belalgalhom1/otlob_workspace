@@ -12,8 +12,11 @@ Serializers _$serializers =
           ..add(AcceptLegalDocumentDto.serializer)
           ..add(AddCartItemDto.serializer)
           ..add(AddCartItemDtoSelectedUnitEnum.serializer)
+          ..add(AddChatOfferToCartDto.serializer)
           ..add(AddVendorMemberDto.serializer)
           ..add(AddVendorMemberDtoRoleEnum.serializer)
+          ..add(AddVendorOrderItemDto.serializer)
+          ..add(AddVendorOrderItemDtoSelectedUnitEnum.serializer)
           ..add(AdminAssignDriverDto.serializer)
           ..add(AdminAssignShiftDto.serializer)
           ..add(AdminBookWeeklyShiftsDto.serializer)
@@ -32,6 +35,7 @@ Serializers _$serializers =
           ..add(AdminUpdateUserDtoVendorRoleEnum.serializer)
           ..add(ApiControllerRoot200Response.serializer)
           ..add(AppVersionCheckDto.serializer)
+          ..add(AppVersionCheckDtoAppTypeEnum.serializer)
           ..add(AppVersionCheckDtoPlatformEnum.serializer)
           ..add(AssignAssistDriverDto.serializer)
           ..add(AssignDriversToManagerDto.serializer)
@@ -62,6 +66,7 @@ Serializers _$serializers =
           ..add(CreateOfferDto.serializer)
           ..add(CreateOptionGroupDto.serializer)
           ..add(CreateOrderConversationDto.serializer)
+          ..add(CreatePartnerRequestDto.serializer)
           ..add(CreateProductDto.serializer)
           ..add(CreateProductDtoBranchAvailabilityModeEnum.serializer)
           ..add(CreateProductOptionDto.serializer)
@@ -140,6 +145,7 @@ Serializers _$serializers =
           ..add(DriversControllerGetWalletTransactions200Response.serializer)
           ..add(DriversControllerMyAssistRequests200Response.serializer)
           ..add(DriversControllerStartBreak200Response.serializer)
+          ..add(EditVendorOrderItemsDto.serializer)
           ..add(ExcludedIncidentsSummaryDto.serializer)
           ..add(ExcuseDriverShiftDto.serializer)
           ..add(FavoriteProduct.serializer)
@@ -202,9 +208,18 @@ Serializers _$serializers =
           ..add(PaginatedDeliveryIncidentsResponseDto.serializer)
           ..add(PaginatedDriverRankHistoryResponseDto.serializer)
           ..add(PaginatedNotificationsResponseDto.serializer)
+          ..add(PaginatedPartnerRequestsResponseDto.serializer)
           ..add(PaginatedRankingRunsResponseDto.serializer)
           ..add(PaginatedReviewsResponseDto.serializer)
           ..add(PaginationMetaDto.serializer)
+          ..add(PartnerBusinessRole.serializer)
+          ..add(PartnerRequestApplicantDto.serializer)
+          ..add(PartnerRequestItemDto.serializer)
+          ..add(PartnerRequestReviewerDto.serializer)
+          ..add(PartnerRequestStatus.serializer)
+          ..add(PartnerRequestsControllerCreate200Response.serializer)
+          ..add(PartnerRequestsControllerFindAll200Response.serializer)
+          ..add(PartnerRequestsControllerListMine200Response.serializer)
           ..add(PaymentMethod.serializer)
           ..add(PaymentStatus.serializer)
           ..add(Permission.serializer)
@@ -252,6 +267,7 @@ Serializers _$serializers =
           ..add(RejectVendorFulfillmentDto.serializer)
           ..add(RejectVendorFulfillmentDtoCodeEnum.serializer)
           ..add(ReorderCategoriesDto.serializer)
+          ..add(ReplaceVendorOrderItemDto.serializer)
           ..add(RequestAssistDriverDto.serializer)
           ..add(RequestAssistDriverDtoReasonEnum.serializer)
           ..add(RequestEmailChangeDto.serializer)
@@ -308,8 +324,10 @@ Serializers _$serializers =
           ..add(UpdateNotificationSettingsDto.serializer)
           ..add(UpdateOfferDto.serializer)
           ..add(UpdateOptionGroupDto.serializer)
+          ..add(UpdateOrderItemQuantityDto.serializer)
           ..add(UpdateOrderStatusDto.serializer)
           ..add(UpdateOrderStatusDtoStatusEnum.serializer)
+          ..add(UpdatePartnerRequestStatusDto.serializer)
           ..add(UpdatePlatformSettingsDto.serializer)
           ..add(UpdateProductDto.serializer)
           ..add(UpdateProductDtoBranchAvailabilityModeEnum.serializer)
@@ -589,6 +607,12 @@ Serializers _$serializers =
             () => ListBuilder<OrderItem>(),
           )
           ..addBuilderFactory(
+            const FullType(BuiltList, const [
+              const FullType(PartnerRequestItemDto),
+            ]),
+            () => ListBuilder<PartnerRequestItemDto>(),
+          )
+          ..addBuilderFactory(
             const FullType(BuiltList, const [const FullType(Permission)]),
             () => ListBuilder<Permission>(),
           )
@@ -717,6 +741,10 @@ Serializers _$serializers =
             () => ListBuilder<String>(),
           )
           ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(String)]),
+            () => ListBuilder<String>(),
+          )
+          ..addBuilderFactory(
             const FullType(BuiltList, const [
               const FullType(CreateOptionGroupDto),
             ]),
@@ -748,6 +776,28 @@ Serializers _$serializers =
           )
           ..addBuilderFactory(
             const FullType(BuiltList, const [
+              const FullType(UpdateOrderItemQuantityDto),
+            ]),
+            () => ListBuilder<UpdateOrderItemQuantityDto>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(String)]),
+            () => ListBuilder<String>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [
+              const FullType(ReplaceVendorOrderItemDto),
+            ]),
+            () => ListBuilder<ReplaceVendorOrderItemDto>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [
+              const FullType(AddVendorOrderItemDto),
+            ]),
+            () => ListBuilder<AddVendorOrderItemDto>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [
               const FullType(WalletTopUpRequest),
             ]),
             () => ListBuilder<WalletTopUpRequest>(),
@@ -775,6 +825,27 @@ Serializers _$serializers =
           ..addBuilderFactory(
             const FullType(BuiltList, const [const FullType(num)]),
             () => ListBuilder<num>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltMap, const [
+              const FullType(String),
+              const FullType(BuiltList, const [const FullType(String)]),
+            ]),
+            () => MapBuilder<String, BuiltList<String>>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltMap, const [
+              const FullType(String),
+              const FullType(BuiltList, const [const FullType(String)]),
+            ]),
+            () => MapBuilder<String, BuiltList<String>>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltMap, const [
+              const FullType(String),
+              const FullType(BuiltList, const [const FullType(String)]),
+            ]),
+            () => MapBuilder<String, BuiltList<String>>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltMap, const [

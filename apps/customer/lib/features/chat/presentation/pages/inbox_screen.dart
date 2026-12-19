@@ -413,24 +413,58 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     IconData icon = Icons.chat_rounded;
     Color iconColor = AppColors.primary;
 
+    final hasSupportTicket =
+        convo['ticketId'] != null || convo['supportTicket'] != null;
     if (type == 'SUPPORT') {
-      typeLabel = isAr ? 'تذكرة دعم فني' : 'Support Ticket';
-      final rawTicketNum = convo['ticketNumber'];
-      final ticketNumStr = rawTicketNum != null
-          ? 'A${rawTicketNum.toString().padLeft(5, '0')}'
-          : null;
-      final subject = convo['subject']?.toString().trim();
-      if (ticketNumStr != null && subject != null && subject.isNotEmpty) {
-        title = '#$ticketNumStr • $subject';
-      } else if (subject != null && subject.isNotEmpty) {
-        title = subject;
-      } else if (ticketNumStr != null) {
-        title = isAr ? 'تذكرة #$ticketNumStr' : 'Ticket #$ticketNumStr';
+      if (!hasSupportTicket) {
+        // Direct conversation initiated by Otlob Management / Super Admin
+        // (e.g. follow-up on a Partner Registration Request).
+        typeLabel = isAr ? 'محادثة مباشرة' : 'Direct Chat';
+        String? staffTitle;
+        final participants = convo['participants'];
+        if (participants is List) {
+          for (final p in participants) {
+            if (p is! Map) continue;
+            final role =
+                (p['role'] ?? p['user']?['role'])?.toString().toUpperCase() ??
+                    '';
+            if (role == 'CUSTOMER') continue;
+            final tAr = (p['titleAr'] ?? p['user']?['titleAr'])?.toString().trim();
+            final tEn = (p['title'] ?? p['user']?['title'])?.toString().trim();
+            final pName = (p['name'] ?? p['user']?['name'])?.toString().trim();
+            final resolved = isAr
+                ? (tAr?.isNotEmpty == true
+                    ? tAr
+                    : (tEn?.isNotEmpty == true ? tEn : pName))
+                : (tEn?.isNotEmpty == true ? tEn : pName);
+            if (resolved != null && resolved.isNotEmpty) {
+              staffTitle = resolved;
+              break;
+            }
+          }
+        }
+        title = staffTitle ?? (isAr ? 'إدارة أطلب' : 'Otlob Management');
+        icon = Icons.chat_rounded;
+        iconColor = AppColors.primary;
       } else {
-        title = isAr ? 'الدعم الفني' : 'Technical Support';
+        typeLabel = isAr ? 'تذكرة دعم فني' : 'Support Ticket';
+        final rawTicketNum = convo['ticketNumber'];
+        final ticketNumStr = rawTicketNum != null
+            ? 'A${rawTicketNum.toString().padLeft(5, '0')}'
+            : null;
+        final subject = convo['subject']?.toString().trim();
+        if (ticketNumStr != null && subject != null && subject.isNotEmpty) {
+          title = '#$ticketNumStr • $subject';
+        } else if (subject != null && subject.isNotEmpty) {
+          title = subject;
+        } else if (ticketNumStr != null) {
+          title = isAr ? 'تذكرة #$ticketNumStr' : 'Ticket #$ticketNumStr';
+        } else {
+          title = isAr ? 'الدعم الفني' : 'Technical Support';
+        }
+        icon = Icons.support_agent_rounded;
+        iconColor = Colors.blue;
       }
-      icon = Icons.support_agent_rounded;
-      iconColor = Colors.blue;
     } else if (type == 'ORDER') {
       final orderMap = convo['order'] is Map
           ? Map<String, dynamic>.from(convo['order'] as Map)
@@ -546,7 +580,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       unreadCount: unreadCount,
       icon: icon,
       iconColor: iconColor,
-      isSupport: type == 'SUPPORT',
+      isSupport: type == 'SUPPORT' && hasSupportTicket,
       onTap: () async {
         final routeType = type.toLowerCase();
         await context.push(

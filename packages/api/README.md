@@ -87,6 +87,7 @@ Class | Method | HTTP request | Description
 [*AuthenticationApi*](doc/AuthenticationApi.md) | [**authControllerSocialLogin**](doc/AuthenticationApi.md#authcontrollersociallogin) | **POST** /auth/social | Login with OAuth provider (Google/Apple)
 [*AuthenticationApi*](doc/AuthenticationApi.md) | [**authControllerUnlinkSocialAccount**](doc/AuthenticationApi.md#authcontrollerunlinksocialaccount) | **DELETE** /auth/social/unlink/{provider} | Unlink a Google/Apple account from the current user
 [*CartApi*](doc/CartApi.md) | [**cartControllerAddItem**](doc/CartApi.md#cartcontrolleradditem) | **POST** /cart/{vendorId}/items | Add item to cart
+[*CartApi*](doc/CartApi.md) | [**cartControllerAddOffer**](doc/CartApi.md#cartcontrolleraddoffer) | **POST** /cart/{vendorId}/offer | Add all items (single or multi-product/variant) from a chat offer message to cart atomically
 [*CartApi*](doc/CartApi.md) | [**cartControllerClearCart**](doc/CartApi.md#cartcontrollerclearcart) | **DELETE** /cart/{vendorId} | Clear entire cart for a vendor
 [*CartApi*](doc/CartApi.md) | [**cartControllerGetCart**](doc/CartApi.md#cartcontrollergetcart) | **GET** /cart/{vendorId} | Get cart for a specific vendor
 [*CartApi*](doc/CartApi.md) | [**cartControllerGetMyCarts**](doc/CartApi.md#cartcontrollergetmycarts) | **GET** /cart | Get all my carts (one per vendor)
@@ -255,6 +256,7 @@ Class | Method | HTTP request | Description
 [*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerDriverConfirmPayment**](doc/OrdersApi.md#orderscontrollerdriverconfirmpayment) | **POST** /orders/driver/{orderId}/payment/confirm | Driver confirms or denies receiving mobile wallet payment
 [*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerDriverConfirmPickup**](doc/OrdersApi.md#orderscontrollerdriverconfirmpickup) | **POST** /orders/driver/{orderId}/pickup | Driver confirms pickup (photo required for STANDARD and CUSTOM_DELIVERY; optional for RIDE)
 [*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerDriverUpdateStatus**](doc/OrdersApi.md#orderscontrollerdriverupdatestatus) | **PATCH** /orders/driver/{orderId}/status | Driver updates order status (PICKED_UP / DELIVERED)
+[*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerEditFulfillmentItems**](doc/OrdersApi.md#orderscontrollereditfulfillmentitems) | **PATCH** /orders/vendor-decisions/{fulfillmentId}/items | [Vendor] Edit, add, remove, or substitute items on my portion before pickup; recomputes totals, adjusts stock, notifies customer, and posts order chat update
 [*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerEstimateCustomOrder**](doc/OrdersApi.md#orderscontrollerestimatecustomorder) | **POST** /orders/custom-fee-estimate | Estimate custom delivery/ride fare before placing (fee is fixed to pickup→dropoff distance)
 [*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerEstimateMultiVendor**](doc/OrdersApi.md#orderscontrollerestimatemultivendor) | **POST** /orders/multi-vendor/fee-estimate | Estimate a multi-vendor checkout, including the per-delivery fee breakdown and whether it splits
 [*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerEstimateOrder**](doc/OrdersApi.md#orderscontrollerestimateorder) | **POST** /orders/fee-estimate | Estimate delivery fee and order total before placing (fee is fixed to vendor→customer distance)
@@ -277,6 +279,11 @@ Class | Method | HTTP request | Description
 [*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerRespondToDispatch**](doc/OrdersApi.md#orderscontrollerrespondtodispatch) | **POST** /orders/driver/dispatches/{dispatchId}/respond | Accept or reject a dispatch request
 [*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerRetryCustomSearch**](doc/OrdersApi.md#orderscontrollerretrycustomsearch) | **POST** /orders/{orderId}/retry-search | Retry driver search idempotently on an expired/cancelled custom delivery or ride order
 [*OrdersApi*](doc/OrdersApi.md) | [**ordersControllerVendorUpdateStatus**](doc/OrdersApi.md#orderscontrollervendorupdatestatus) | **PATCH** /orders/vendor/{orderId}/status | Vendor updates order status
+[*PartnerRequestsApi*](doc/PartnerRequestsApi.md) | [**partnerRequestsControllerCreate**](doc/PartnerRequestsApi.md#partnerrequestscontrollercreate) | **POST** /partner-requests | Submit a Register as a Partner request (auto-notifies all Super Admins)
+[*PartnerRequestsApi*](doc/PartnerRequestsApi.md) | [**partnerRequestsControllerFindAll**](doc/PartnerRequestsApi.md#partnerrequestscontrollerfindall) | **GET** /partner-requests | [Super Admin] List all partner registration requests
+[*PartnerRequestsApi*](doc/PartnerRequestsApi.md) | [**partnerRequestsControllerFindOne**](doc/PartnerRequestsApi.md#partnerrequestscontrollerfindone) | **GET** /partner-requests/{id} | [Super Admin] Get details of a partner registration request
+[*PartnerRequestsApi*](doc/PartnerRequestsApi.md) | [**partnerRequestsControllerListMine**](doc/PartnerRequestsApi.md#partnerrequestscontrollerlistmine) | **GET** /partner-requests/me | List my submitted partner registration requests
+[*PartnerRequestsApi*](doc/PartnerRequestsApi.md) | [**partnerRequestsControllerUpdateStatus**](doc/PartnerRequestsApi.md#partnerrequestscontrollerupdatestatus) | **PATCH** /partner-requests/{id}/status | [Super Admin] Update partner registration request status (CONTACTED / APPROVED / REJECTED)
 [*PlatformSettingsVersioningApi*](doc/PlatformSettingsVersioningApi.md) | [**platformSettingsControllerCheckVersion**](doc/PlatformSettingsVersioningApi.md#platformsettingscontrollercheckversion) | **POST** /platform-settings/app-version-check | Check if app version is supported
 [*PlatformSettingsVersioningApi*](doc/PlatformSettingsVersioningApi.md) | [**platformSettingsControllerGetAll**](doc/PlatformSettingsVersioningApi.md#platformsettingscontrollergetall) | **GET** /platform-settings | Get all platform settings (Admin)
 [*PlatformSettingsVersioningApi*](doc/PlatformSettingsVersioningApi.md) | [**platformSettingsControllerGetPublic**](doc/PlatformSettingsVersioningApi.md#platformsettingscontrollergetpublic) | **GET** /platform-settings/public | Get public platform settings (maintenance mode, versions)
@@ -429,7 +436,9 @@ Class | Method | HTTP request | Description
 
  - [AcceptLegalDocumentDto](doc/AcceptLegalDocumentDto.md)
  - [AddCartItemDto](doc/AddCartItemDto.md)
+ - [AddChatOfferToCartDto](doc/AddChatOfferToCartDto.md)
  - [AddVendorMemberDto](doc/AddVendorMemberDto.md)
+ - [AddVendorOrderItemDto](doc/AddVendorOrderItemDto.md)
  - [AdminAssignDriverDto](doc/AdminAssignDriverDto.md)
  - [AdminAssignShiftDto](doc/AdminAssignShiftDto.md)
  - [AdminBookWeeklyShiftsDto](doc/AdminBookWeeklyShiftsDto.md)
@@ -467,6 +476,7 @@ Class | Method | HTTP request | Description
  - [CreateOfferDto](doc/CreateOfferDto.md)
  - [CreateOptionGroupDto](doc/CreateOptionGroupDto.md)
  - [CreateOrderConversationDto](doc/CreateOrderConversationDto.md)
+ - [CreatePartnerRequestDto](doc/CreatePartnerRequestDto.md)
  - [CreateProductDto](doc/CreateProductDto.md)
  - [CreateProductOptionDto](doc/CreateProductOptionDto.md)
  - [CreateProductVariantDto](doc/CreateProductVariantDto.md)
@@ -538,6 +548,7 @@ Class | Method | HTTP request | Description
  - [DriversControllerGetWalletTransactions200Response](doc/DriversControllerGetWalletTransactions200Response.md)
  - [DriversControllerMyAssistRequests200Response](doc/DriversControllerMyAssistRequests200Response.md)
  - [DriversControllerStartBreak200Response](doc/DriversControllerStartBreak200Response.md)
+ - [EditVendorOrderItemsDto](doc/EditVendorOrderItemsDto.md)
  - [ExcludedIncidentsSummaryDto](doc/ExcludedIncidentsSummaryDto.md)
  - [ExcuseDriverShiftDto](doc/ExcuseDriverShiftDto.md)
  - [FavoriteProduct](doc/FavoriteProduct.md)
@@ -596,9 +607,18 @@ Class | Method | HTTP request | Description
  - [PaginatedDeliveryIncidentsResponseDto](doc/PaginatedDeliveryIncidentsResponseDto.md)
  - [PaginatedDriverRankHistoryResponseDto](doc/PaginatedDriverRankHistoryResponseDto.md)
  - [PaginatedNotificationsResponseDto](doc/PaginatedNotificationsResponseDto.md)
+ - [PaginatedPartnerRequestsResponseDto](doc/PaginatedPartnerRequestsResponseDto.md)
  - [PaginatedRankingRunsResponseDto](doc/PaginatedRankingRunsResponseDto.md)
  - [PaginatedReviewsResponseDto](doc/PaginatedReviewsResponseDto.md)
  - [PaginationMetaDto](doc/PaginationMetaDto.md)
+ - [PartnerBusinessRole](doc/PartnerBusinessRole.md)
+ - [PartnerRequestApplicantDto](doc/PartnerRequestApplicantDto.md)
+ - [PartnerRequestItemDto](doc/PartnerRequestItemDto.md)
+ - [PartnerRequestReviewerDto](doc/PartnerRequestReviewerDto.md)
+ - [PartnerRequestStatus](doc/PartnerRequestStatus.md)
+ - [PartnerRequestsControllerCreate200Response](doc/PartnerRequestsControllerCreate200Response.md)
+ - [PartnerRequestsControllerFindAll200Response](doc/PartnerRequestsControllerFindAll200Response.md)
+ - [PartnerRequestsControllerListMine200Response](doc/PartnerRequestsControllerListMine200Response.md)
  - [PaymentMethod](doc/PaymentMethod.md)
  - [PaymentStatus](doc/PaymentStatus.md)
  - [Permission](doc/Permission.md)
@@ -632,6 +652,7 @@ Class | Method | HTTP request | Description
  - [RegisterDto](doc/RegisterDto.md)
  - [RejectVendorFulfillmentDto](doc/RejectVendorFulfillmentDto.md)
  - [ReorderCategoriesDto](doc/ReorderCategoriesDto.md)
+ - [ReplaceVendorOrderItemDto](doc/ReplaceVendorOrderItemDto.md)
  - [RequestAssistDriverDto](doc/RequestAssistDriverDto.md)
  - [RequestEmailChangeDto](doc/RequestEmailChangeDto.md)
  - [RequestVendorMemberActivationDto](doc/RequestVendorMemberActivationDto.md)
@@ -676,7 +697,9 @@ Class | Method | HTTP request | Description
  - [UpdateNotificationSettingsDto](doc/UpdateNotificationSettingsDto.md)
  - [UpdateOfferDto](doc/UpdateOfferDto.md)
  - [UpdateOptionGroupDto](doc/UpdateOptionGroupDto.md)
+ - [UpdateOrderItemQuantityDto](doc/UpdateOrderItemQuantityDto.md)
  - [UpdateOrderStatusDto](doc/UpdateOrderStatusDto.md)
+ - [UpdatePartnerRequestStatusDto](doc/UpdatePartnerRequestStatusDto.md)
  - [UpdatePlatformSettingsDto](doc/UpdatePlatformSettingsDto.md)
  - [UpdateProductDto](doc/UpdateProductDto.md)
  - [UpdateProductOptionDto](doc/UpdateProductOptionDto.md)

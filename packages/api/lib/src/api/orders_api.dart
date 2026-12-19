@@ -17,6 +17,7 @@ import 'package:api/src/model/confirm_payment_dto.dart';
 import 'package:api/src/model/custom_order_preview_type.dart';
 import 'package:api/src/model/customer_decide_assist_dto.dart';
 import 'package:api/src/model/drivers_controller_my_assist_requests200_response.dart';
+import 'package:api/src/model/edit_vendor_order_items_dto.dart';
 import 'package:api/src/model/orders_controller_compute_route200_response.dart';
 import 'package:api/src/model/orders_controller_estimate_custom_order200_response.dart';
 import 'package:api/src/model/orders_controller_get_custom_nearby_drivers200_response.dart';
@@ -1477,6 +1478,109 @@ class OrdersApi {
     }
 
     return Response<ApiControllerRoot200Response>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// [Vendor] Edit, add, remove, or substitute items on my portion before pickup; recomputes totals, adjusts stock, notifies customer, and posts order chat update
+  /// 
+  ///
+  /// Parameters:
+  /// * [fulfillmentId] 
+  /// * [editVendorOrderItemsDto] 
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [OrdersControllerPlaceOrder200Response] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<OrdersControllerPlaceOrder200Response>> ordersControllerEditFulfillmentItems({ 
+    required String fulfillmentId,
+    required EditVendorOrderItemsDto editVendorOrderItemsDto,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/orders/vendor-decisions/{fulfillmentId}/items'.replaceAll('{' r'fulfillmentId' '}', encodeQueryParameter(_serializers, fulfillmentId, const FullType(String)).toString());
+    final _options = Options(
+      method: r'PATCH',
+      headers: <String, dynamic>{
+        ...?headers,
+      },
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {
+            'type': 'http',
+            'scheme': 'bearer',
+            'name': 'bearer',
+          },
+        ],
+        ...?extra,
+      },
+      contentType: 'application/json',
+      validateStatus: validateStatus,
+    );
+
+    dynamic _bodyData;
+
+    try {
+      const _type = FullType(EditVendorOrderItemsDto);
+      _bodyData = _serializers.serialize(editVendorOrderItemsDto, specifiedType: _type);
+
+    } catch(error, stackTrace) {
+      throw DioException(
+         requestOptions: _options.compose(
+          _dio.options,
+          _path,
+        ),
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    final _response = await _dio.request<Object>(
+      _path,
+      data: _bodyData,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    OrdersControllerPlaceOrder200Response? _responseData;
+
+    try {
+      final rawResponse = _response.data;
+      _responseData = rawResponse == null ? null : _serializers.deserialize(
+        rawResponse,
+        specifiedType: const FullType(OrdersControllerPlaceOrder200Response),
+      ) as OrdersControllerPlaceOrder200Response;
+
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<OrdersControllerPlaceOrder200Response>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,

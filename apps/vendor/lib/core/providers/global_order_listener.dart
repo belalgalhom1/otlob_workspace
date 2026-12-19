@@ -1,16 +1,19 @@
 import 'dart:async';
 
+import 'package:api/api.dart' show AppVersionCheckDtoAppTypeEnum;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:core/core.dart';
 import 'package:ui_kit/ui_kit.dart' show AppColors;
 import 'package:vendor/core/providers.dart';
 import 'package:vendor/core/utils/error_utils.dart';
+import 'package:vendor/features/auth/presentation/auth_provider.dart'
+    show updateStoreUrlProvider;
 import 'package:vendor/features/orders/presentation/orders_provider.dart';
 import 'package:vendor/features/wallet/data/wallet_providers.dart';
 import 'package:vendor/features/wallet/presentation/vendor_wallet_provider.dart';
 import 'package:vendor/generated/l10n/app_localizations.dart';
-import 'package:vendor/main.dart' show rootScaffoldMessengerKey;
+import 'package:vendor/main.dart' show rootScaffoldMessengerKey, routerProvider;
 
 class _OrdersLifecycleObserver with WidgetsBindingObserver {
   final void Function() onResume;
@@ -270,15 +273,46 @@ final globalOrderListenerProvider = Provider<void>((ref) {
     }
   });
 
+  Future<void> checkVendorAppGate() async {
+    if (!ref.mounted) return;
+    try {
+      final status = await checkAppStatus(
+        ref.read(sharedPlatformSettingsRepositoryProvider),
+        appType: AppVersionCheckDtoAppTypeEnum.vendor,
+      ).timeout(const Duration(seconds: 4), onTimeout: () => null);
+      if (!ref.mounted || status == null) return;
+      if (status.mustUpdate) {
+        ref.read(updateStoreUrlProvider.notifier).set(status.storeUrl);
+        ref.read(routerProvider).go('/update-required');
+        return;
+      }
+      try {
+        final currentLoc =
+            ref.read(routerProvider).routerDelegate.currentConfiguration.uri.path;
+        if (currentLoc == '/update-required') {
+          ref.read(routerProvider).go('/splash');
+        }
+      } catch (_) {}
+    } catch (_) {}
+  }
+
+  final platformSettingsSub = socketService
+      .onEvent(SocketEvent.platformSettingsUpdated)
+      .listen((_) {
+    unawaited(checkVendorAppGate());
+  });
+
   final socketConnectSub = socketService.onConnect.listen((_) {
     fetchOrders(immediate: true);
     unawaited(pushService.ensureTokenRegistered());
+    unawaited(checkVendorAppGate());
   });
 
   final lifecycleObserver = _OrdersLifecycleObserver(
     onResume: () {
       fetchOrders(immediate: true);
       unawaited(pushService.ensureTokenRegistered());
+      unawaited(checkVendorAppGate());
     },
   );
 
@@ -304,6 +338,7 @@ final globalOrderListenerProvider = Provider<void>((ref) {
     notifNewSub.cancel();
     pushSub.cancel();
     actionOutcomeSub.cancel();
+    platformSettingsSub.cancel();
     socketConnectSub.cancel();
     connectivitySub.cancel();
     lifecycleObserver.dispose();

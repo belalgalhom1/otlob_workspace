@@ -16,6 +16,7 @@ import {
   OrderDispatchSentEvent,
   OrderFulfillmentDecidedEvent,
   OrderFulfillmentUpdatedEvent,
+  OrderItemsModifiedEvent,
   OrderPaymentStatusChangedEvent,
   OrderSettledEvent,
   OrderStatusChangedEvent,
@@ -546,5 +547,90 @@ export class OrderListener {
         })
         .catch(() => {});
     });
+  }
+
+  // ─── Vendor modified / substituted items on an order portion ──────────────
+
+  @OnEvent(EVENTS.ORDER_ITEMS_MODIFIED, { async: true })
+  async handleOrderItemsModified(event: OrderItemsModifiedEvent) {
+    this.logger.log(
+      `Order ${event.orderNumber} fulfillment ${event.fulfillmentId} items modified (${event.oldGrandTotal} -> ${event.newGrandTotal} EGP)`,
+    );
+
+    const notifyUserIds = new Set<string>([
+      event.customerUserId,
+      ...(event.vendorUserIds ?? []),
+      ...(event.driverUserIds ?? []),
+    ]);
+
+    const payload = {
+      orderId: event.orderId,
+      orderNumber: event.orderNumber,
+      fulfillmentId: event.fulfillmentId,
+      vendorId: event.vendorId,
+      status: event.orderStatus,
+      orderStatus: event.orderStatus,
+      parentStatus: event.orderStatus,
+      fulfillmentStatus: event.fulfillmentStatus,
+      itemsModified: true,
+      oldGrandTotal: event.oldGrandTotal,
+      newGrandTotal: event.newGrandTotal,
+      ...(event.revision !== undefined ? { revision: event.revision } : {}),
+    };
+
+    notifyUserIds.forEach((uid) => {
+      if (!uid) return;
+      this.socketService
+        .emitToUser(uid, WS_EVENTS.ORDER_FULFILLMENT_UPDATED, payload)
+        .catch(() => {});
+      this.socketService
+        .emitToUser(uid, WS_EVENTS.ORDER_STATUS, payload)
+        .catch(() => {});
+    });
+
+    const noteSuffixEn = event.note ? ` Note: ${event.note}` : '';
+    const noteSuffixAr = event.note ? ` ملاحظة: ${event.note}` : '';
+    const totalSuffixEn =
+      event.oldGrandTotal !== event.newGrandTotal
+        ? ` New total: ${event.newGrandTotal} EGP.`
+        : '';
+    const totalSuffixAr =
+      event.oldGrandTotal !== event.newGrandTotal
+        ? ` الإجمالي الجديد: ${event.newGrandTotal} ج.م.`
+        : '';
+
+    const storeEn = event.vendorName || 'The store';
+    const storeAr = event.vendorNameAr || event.vendorName || 'المتجر';
+
+    try {
+      await this.eventsQueue.add(EVENT_JOBS.NOTIFY, {
+        dto: {
+          userId: event.customerUserId,
+          title: 'Order items updated',
+          titleAr: 'تم تعديل أصناف طلبك',
+          body: `${storeEn} updated order ${event.orderNumber}: ${event.summaryEn}.${totalSuffixEn}${noteSuffixEn}`,
+          bodyAr: `قام ${storeAr} بتعديل الطلب ${event.orderNumber}: ${event.summaryAr}.${totalSuffixAr}${noteSuffixAr}`,
+          type: NotificationType.ORDER_UPDATE,
+          dedupeKey: `order_items_modified:${event.fulfillmentId}:${event.revision ?? Date.now()}`,
+          collapseKey: `order_${event.orderId}`,
+          tag: `order_${event.orderId}`,
+          data: {
+            kind: 'order',
+            orderId: event.orderId,
+            orderNumber: event.orderNumber,
+            type: 'ORDER_ITEMS_MODIFIED',
+            fulfillmentId: event.fulfillmentId,
+            vendorName: event.vendorName ?? null,
+            vendorNameAr: event.vendorNameAr ?? null,
+            oldGrandTotal: event.oldGrandTotal,
+            newGrandTotal: event.newGrandTotal,
+          },
+        },
+      });
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to enqueue order-items-modified notification: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:api/api.dart' show AppVersionCheckDtoAppTypeEnum;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -109,6 +110,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     try {
       final status = await checkAppStatus(
         ref.read(sharedPlatformSettingsRepositoryProvider),
+        appType: AppVersionCheckDtoAppTypeEnum.vendor,
       ).timeout(
         const Duration(seconds: 4),
         onTimeout: () => null,

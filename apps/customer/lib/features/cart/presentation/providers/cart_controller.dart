@@ -330,6 +330,31 @@ class Cart extends _$Cart {
     }
   }
 
+  Future<void> addOffer(
+    String vendorId, {
+    required String offerMessageId,
+  }) async {
+    if (vendorId.isEmpty || offerMessageId.isEmpty) {
+      debugPrint('Cannot add offer: missing vendorId or offerMessageId');
+      return;
+    }
+
+    final resetEpoch = _resetEpoch;
+    _loadEpoch++;
+    try {
+      final cartRepo = ref.read(customerCartRepositoryProvider);
+      final response = await cartRepo.addOffer(
+        vendorId,
+        offerMessageId: offerMessageId,
+      );
+      if (_isDisposed || resetEpoch != _resetEpoch) return;
+      _applyVendorCartResponse(vendorId, response);
+    } catch (e) {
+      debugPrint('Error adding chat offer to cart: $e');
+      rethrow;
+    }
+  }
+
   Future<void> updateQuantity(CartItem cartItem, int newQuantity) async {
     if (newQuantity <= 0) {
       await _removeItemExact(cartItem);

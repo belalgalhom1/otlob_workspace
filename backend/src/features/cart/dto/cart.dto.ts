@@ -2,6 +2,7 @@ import {
   IsUUID,
   IsOptional,
   IsString,
+  IsNotEmpty,
   IsInt,
   IsIn,
   Min,
@@ -97,4 +98,15 @@ export class UpdateCartItemDto {
   @IsOptional()
   @IsIn(['package', 'strip'])
   selectedUnit?: 'package' | 'strip';
+}
+
+export class AddChatOfferToCartDto {
+  @ApiProperty({
+    example: 'msg-123456789',
+    description:
+      'Chat offer message ID (adds all items, variants, options, and quantities from the offer atomically)',
+  })
+  @IsString()
+  @IsNotEmpty()
+  offerMessageId!: string;
 }

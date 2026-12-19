@@ -1,14 +1,17 @@
 import 'dart:async';
+import 'package:api/api.dart' show AppVersionCheckDtoAppTypeEnum;
 import 'package:flutter/material.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:core/core.dart' hide tokenServiceProvider;
 import 'package:data/data.dart'
     show
         SharedChatArgs,
+        checkAppStatus,
         sharedChatProvider,
         sharedInboxCountsProvider,
         sharedInboxProvider,
-        sharedNotificationsProvider;
+        sharedNotificationsProvider,
+        sharedPlatformSettingsRepositoryProvider;
 import '../services/socket_service.dart';
 import '../services/navigation_service.dart';
 import '../services/token_service.dart';
@@ -192,13 +195,16 @@ class GlobalOrderListener extends _$GlobalOrderListener {
           .onEvent(SocketEvent.platformSettingsUpdated.eventName)
           .listen((_) {
         ref.invalidate(platformSettingsProvider);
+        unawaited(_checkAppGate());
       });
 
       _socketConnectSub?.cancel();
       _socketConnectSub = socket.onConnect.listen((_) {
         ref.read(ordersProvider.notifier).refresh();
         ref.invalidate(coinHistoryProvider);
+        unawaited(_checkAppGate());
       });
+      unawaited(_checkAppGate());
     }
 
     // --- Foreground FCM ---
@@ -239,12 +245,45 @@ class GlobalOrderListener extends _$GlobalOrderListener {
     _lifecycleObserver = _OrdersLifecycleObserver(onResume: _onResume);
   }
 
+  Future<void> _checkAppGate() async {
+    if (!ref.mounted) return;
+    try {
+      final status = await checkAppStatus(
+        ref.read(sharedPlatformSettingsRepositoryProvider),
+        appType: AppVersionCheckDtoAppTypeEnum.customer,
+      ).timeout(
+        const Duration(seconds: 4),
+        onTimeout: () => null,
+      );
+      if (!ref.mounted || status == null) return;
+      if (status.maintenance) {
+        ref.read(navigationServiceProvider).go(RoutePaths.maintenance);
+        return;
+      }
+      if (status.mustUpdate) {
+        ref.read(navigationServiceProvider).go(
+          RoutePaths.updateRequired,
+          extra: {'storeUrl': status.storeUrl},
+        );
+        return;
+      }
+      try {
+        final currentLoc =
+            ref.read(appRouterProvider).routerDelegate.currentConfiguration.uri.path;
+        if (currentLoc == RoutePaths.updateRequired) {
+          ref.read(navigationServiceProvider).go(RoutePaths.splash);
+        }
+      } catch (_) {}
+    } catch (_) {}
+  }
+
   // Called on every app resume.
   Future<void> _onResume() async {
     // Ensure the socket is live so any payment / order-status events that
     // landed while the app was backgrounded are not missed.
     await ref.read(socketServiceProvider).ensureConnected();
 
+    unawaited(_checkAppGate());
     ref.invalidate(platformSettingsProvider);
     ref.invalidate(coinHistoryProvider);
     final orders = ref.read(ordersProvider.notifier);
@@ -376,6 +415,10 @@ class GlobalOrderListener extends _$GlobalOrderListener {
     }
 
     final route = parsed.route?.trim();
+    if (parsed.kind?.toLowerCase() == 'partner_request_status') {
+      ref.read(navigationServiceProvider).push(RoutePaths.registerPartner);
+      return;
+    }
     if (route == '/coin-history' || parsed.kind?.toLowerCase() == 'coins') {
       ref.invalidate(coinHistoryProvider);
       ref.read(navigationServiceProvider).push('/coin-history');

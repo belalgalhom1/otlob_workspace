@@ -10,14 +10,12 @@ import 'package:vendor/core/providers.dart';
 import 'package:intl/intl.dart';
 import 'package:vendor/features/chat/presentation/widgets/add_product_in_chat_dialog.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:dio/dio.dart' as dio;
 import 'package:flutter_sound/flutter_sound.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 import 'package:vendor/core/utils/error_utils.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 import 'package:api/api.dart';
-import 'package:vendor/features/vendors/presentation/vendor_provider.dart';
 import 'dart:ui' as ui;
 
 class AdminChatScreen extends ConsumerStatefulWidget {
@@ -333,145 +331,153 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
 
     if (result != null) {
       setState(() => _isLoading = true);
-      
-      if (result['imageFile'] != null) {
-        final xFile = result['imageFile'] as XFile;
-        if (!await _validateMediaSize(xFile.path)) {
-          setState(() => _isLoading = false);
+
+      try {
+        if (result['isBundleOffer'] == true && result['items'] is List) {
+          final rawItems = (result['items'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+          if (rawItems.isEmpty) {
+            setState(() => _isLoading = false);
+            return;
+          }
+
+          final normalizedItems = <Map<String, dynamic>>[];
+          String? firstImageUrl;
+
+          for (final entry in rawItems) {
+            String? itemImageUrl = entry['imageUrl']?.toString();
+            if (entry['imageFile'] is XFile) {
+              final xFile = entry['imageFile'] as XFile;
+              if (!await _validateMediaSize(xFile.path)) {
+                setState(() => _isLoading = false);
+                return;
+              }
+              final uploadRes = await ref
+                  .read(sharedChatRepositoryProvider)
+                  .uploadMedia(widget.conversationId, xFile.path);
+              itemImageUrl = _extractMediaUrl(uploadRes);
+            }
+            if ((firstImageUrl == null || firstImageUrl.isEmpty) &&
+                itemImageUrl != null &&
+                itemImageUrl.isNotEmpty) {
+              firstImageUrl = itemImageUrl;
+            }
+
+            final productId = entry['productId']?.toString().trim();
+            final variantId = entry['variantId']?.toString().trim();
+            final priceInt = (entry['price'] as num?)?.round() ?? 0;
+            final qtyInt = (entry['quantity'] as num?)?.round() ?? 1;
+            final name = entry['name']?.toString().trim() ?? 'إجمالي الطلب';
+            final nameAr =
+                entry['nameAr']?.toString().trim().isNotEmpty == true
+                    ? entry['nameAr'].toString().trim()
+                    : name;
+
+            normalizedItems.add({
+              if (productId != null && productId.isNotEmpty) ...{
+                'id': productId,
+                'productId': productId,
+              },
+              if (variantId != null && variantId.isNotEmpty) ...{
+                'variantId': variantId,
+                if (entry['variantName'] != null)
+                  'variantName': entry['variantName'],
+                if (entry['variantNameAr'] != null)
+                  'variantNameAr': entry['variantNameAr'],
+              },
+              if (entry['optionIds'] is List &&
+                  (entry['optionIds'] as List).isNotEmpty)
+                'optionIds': List<String>.from(entry['optionIds'] as List),
+              if (entry['options'] is List &&
+                  (entry['options'] as List).isNotEmpty)
+                'options': entry['options'],
+              'selectedUnit': entry['selectedUnit']?.toString() ?? 'package',
+              'name': name,
+              'nameAr': nameAr,
+              'price': priceInt,
+              'quantity': qtyInt,
+              'maxQuantity': qtyInt,
+              if (entry['isCustomTotal'] == true) 'isCustomTotal': true,
+              if (entry['description'] != null &&
+                  entry['description'].toString().trim().isNotEmpty) ...{
+                'description': entry['description'].toString().trim(),
+                'descriptionAr': entry['description'].toString().trim(),
+              },
+              if (itemImageUrl != null && itemImageUrl.isNotEmpty) ...{
+                'image': itemImageUrl,
+                'imageUrl': itemImageUrl,
+              },
+            });
+          }
+
+          final totalPriceInt = (result['totalPrice'] as num?)?.round() ?? 0;
+          final notes = result['notes']?.toString().trim() ?? '';
+          final isMultiItem = normalizedItems.length > 1;
+          final single = normalizedItems.first;
+          final isSingleCustom =
+              !isMultiItem && single['isCustomTotal'] == true;
+
+          final Map<String, dynamic> summaryProduct = isMultiItem
+              ? {
+                  'name': '${normalizedItems.length} items offer',
+                  'nameAr': 'عرض ${normalizedItems.length} أصناف',
+                  'price': totalPriceInt,
+                  'maxQuantity': 1,
+                  if (notes.isNotEmpty) ...{
+                    'description': notes,
+                    'descriptionAr': notes,
+                  },
+                  if (firstImageUrl != null && firstImageUrl.isNotEmpty) ...{
+                    'image': firstImageUrl,
+                    'imageUrl': firstImageUrl,
+                  },
+                }
+              : {
+                  ...single,
+                  'price': totalPriceInt,
+                  if (notes.isNotEmpty &&
+                      (single['description']?.toString().isEmpty ?? true)) ...{
+                    'description': notes,
+                    'descriptionAr': notes,
+                  },
+                };
+
+          final metadata = {
+            'type': 'OFFER',
+            'isMultiItem': isMultiItem,
+            if (isSingleCustom) 'isCustomTotal': true,
+            'totalPrice': totalPriceInt,
+            if (notes.isNotEmpty) 'notes': notes,
+            'items': normalizedItems,
+            'product': summaryProduct,
+            'vendorId': widget.vendorId,
+            if (widget.vendorName != null &&
+                widget.vendorName!.trim().isNotEmpty)
+              'vendorName': widget.vendorName!.trim(),
+          };
+
+          final text = isMultiItem
+              ? 'عرض طلب (${normalizedItems.length} أصناف) - $totalPriceInt ج.م'
+              : (isSingleCustom
+                  ? 'إجمالي الطلب - $totalPriceInt ج.م'
+                  : 'Offer: ${single['name']} - $totalPriceInt EGP');
+
+          await ref.read(sharedChatRepositoryProvider).sendMessage(
+                widget.conversationId,
+                text,
+                type: 'PRODUCT',
+                metadata: metadata,
+              );
+
+          _loadMessages();
           return;
         }
-      }
-      try {
-        final bool isCustomTotal = result['isCustomTotal'] == true;
-        final int priceInt = (result['basePrice'] as num?)?.round() ?? 0;
-        String? productId = result['productId']?.toString();
-        if (productId != null && productId.trim().isEmpty) {
-          productId = null;
-        }
-        final bool createdNewProduct = !isCustomTotal && productId == null;
-
-        if (!isCustomTotal && productId == null) {
-          final bool addToMenu =
-              result['createProduct'] == true || result['pushToMenu'] == true;
-          final rawCategoryId = result['categoryId']?.toString().trim();
-          final dto = CreateProductDto((b) {
-            b.name = result['name'];
-            b.nameAr = result['nameAr'] ?? result['name'];
-            b.basePrice = priceInt;
-            b.description = result['description'] ?? '';
-            b.descriptionAr = result['descriptionAr'] ?? '';
-            if (addToMenu && rawCategoryId != null && rawCategoryId.isNotEmpty) {
-              b.categoryId = rawCategoryId;
-            }
-            b.sellByStrip = false;
-            b.hasVariants = false;
-            b.isActive = true;
-            if (result['stock'] != null) {
-              b.stock = num.tryParse(result['stock'].toString());
-            }
-            if (result['sku'] != null &&
-                result['sku'].toString().trim().isNotEmpty) {
-              b.sku = result['sku'].toString().trim();
-            }
-          });
-          final createdProduct = await ref
-              .read(adminVendorsRepositoryProvider)
-              .createProduct(
-                widget.vendorId!,
-                dto,
-                isAdmin: _currentUserRole != 'VENDOR_MEMBER',
-              );
-          productId =
-              createdProduct is Map ? createdProduct['id']?.toString() : null;
-
-          if (productId != null && result['imageFile'] != null) {
-            final xFile = result['imageFile'] as XFile;
-            final multipartFile = await dio.MultipartFile.fromFile(
-              xFile.path,
-              filename: xFile.name,
-            );
-            await ref
-                .read(adminVendorsRepositoryProvider)
-                .uploadProductImage(widget.vendorId!, productId, multipartFile);
-          }
-        }
-
-        String? offerImageUrl = result['imageUrl']?.toString();
-        if (result['imageFile'] != null) {
-          final xFile = result['imageFile'] as XFile;
-          final uploadRes = await ref
-              .read(sharedChatRepositoryProvider)
-              .uploadMedia(widget.conversationId, xFile.path);
-          offerImageUrl = _extractMediaUrl(uploadRes);
-        }
-
-        final String offerName = isCustomTotal
-            ? 'إجمالي الطلب'
-            : (result['name']?.toString().trim().isNotEmpty == true
-                ? result['name'].toString().trim()
-                : 'إجمالي الطلب');
-        final String offerNameAr = isCustomTotal
-            ? 'إجمالي الطلب'
-            : (result['nameAr']?.toString().trim().isNotEmpty == true
-                ? result['nameAr'].toString().trim()
-                : offerName);
-
-        final Map<String, dynamic> productPayload = {
-          if (productId != null && productId.isNotEmpty) ...{
-            'id': productId,
-            'productId': productId,
-          },
-          'name': offerName,
-          'nameAr': offerNameAr,
-          if (isCustomTotal) 'isCustomTotal': true,
-          'description': result['description'] ?? '',
-          'descriptionAr': result['descriptionAr'] ?? result['description'] ?? '',
-          'price': priceInt,
-          'maxQuantity': 1,
-          if (result['comparePrice'] != null)
-            'comparePrice': result['comparePrice'],
-          if (result['sku'] != null) 'sku': result['sku'],
-          if (offerImageUrl != null && offerImageUrl.isNotEmpty) ...{
-            'image': offerImageUrl,
-            'imageUrl': offerImageUrl,
-          },
-        };
-
-        final metadata = {
-          'type': 'OFFER',
-          if (isCustomTotal) 'isCustomTotal': true,
-          'product': productPayload,
-          'vendorId': widget.vendorId,
-          if (widget.vendorName != null && widget.vendorName!.trim().isNotEmpty)
-            'vendorName': widget.vendorName!.trim(),
-        };
-
-        final text = isCustomTotal
-            ? 'إجمالي الطلب - $priceInt ج.م'
-            : 'Offer: $offerName - $priceInt EGP';
-
-        await ref
-            .read(sharedChatRepositoryProvider)
-            .sendMessage(
-              widget.conversationId,
-              text,
-              type: 'PRODUCT',
-              metadata: metadata,
-            );
-
-        if (createdNewProduct && ref.read(vendorProvider).hasValue) {
-          ref.read(vendorProvider.notifier).fetchVendors();
-        }
-
-        _loadMessages();
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              ErrorUtils.translate(context, e),
-            ),
-          ),
+          SnackBar(content: Text(ErrorUtils.translate(context, e))),
         );
       } finally {
         if (mounted) setState(() => _isLoading = false);
@@ -2959,27 +2965,59 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
   Widget _buildAdminOfferCard(Map metadata, Map product, bool isMe) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isAr = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
-    final isCustomTotal =
-        metadata['isCustomTotal'] == true || product['isCustomTotal'] == true;
+    final rawItems = metadata['items'] is List
+        ? (metadata['items'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : const <Map<String, dynamic>>[];
+    final isMultiItem = rawItems.length > 1 ||
+        (rawItems.length == 1 &&
+            (rawItems.first['variantName'] != null ||
+                (rawItems.first['options'] is List &&
+                    (rawItems.first['options'] as List).isNotEmpty) ||
+                ((int.tryParse(rawItems.first['quantity']?.toString() ?? '1') ??
+                        1) >
+                    1)));
+    final isCustomTotal = !isMultiItem &&
+        (metadata['isCustomTotal'] == true || product['isCustomTotal'] == true);
     final isRedeemed =
         metadata['redeemedOrderId'] != null || metadata['redeemedAt'] != null;
-    final name = isCustomTotal
-        ? (isAr ? 'إجمالي الطلب' : 'Order Total')
-        : (isAr &&
-                product['nameAr'] != null &&
-                product['nameAr'].toString().isNotEmpty
-            ? product['nameAr'].toString()
-            : (product['name']?.toString() ?? 'Offer'));
-    final rawDesc = isAr
-        ? (product['descriptionAr'] ?? product['description'])?.toString().trim()
-        : (product['description'] ?? product['descriptionAr'])?.toString().trim();
-    final priceNum =
-        double.tryParse((product['price'] ?? product['basePrice'] ?? 0).toString()) ??
-            0.0;
+    final name = rawItems.length > 1
+        ? (isAr
+            ? (rawItems.length == 2
+                ? 'عرض طلب (صنفان)'
+                : (rawItems.length <= 10
+                    ? 'عرض طلب (${rawItems.length} أصناف)'
+                    : 'عرض طلب (${rawItems.length} صنف)'))
+            : 'Order Offer (${rawItems.length} items)')
+        : (isCustomTotal
+            ? (isAr ? 'إجمالي الطلب' : 'Order Total')
+            : (isAr &&
+                    product['nameAr'] != null &&
+                    product['nameAr'].toString().isNotEmpty
+                ? product['nameAr'].toString()
+                : (product['name']?.toString() ?? 'Offer')));
+    final rawNotes = metadata['notes']?.toString().trim();
+    final rawDesc = (rawNotes != null && rawNotes.isNotEmpty)
+        ? rawNotes
+        : (isAr
+            ? (product['descriptionAr'] ?? product['description'])
+                ?.toString()
+                .trim()
+            : (product['description'] ?? product['descriptionAr'])
+                ?.toString()
+                .trim());
+    final priceNum = double.tryParse(
+          (metadata['totalPrice'] ?? product['price'] ?? product['basePrice'] ?? 0)
+              .toString(),
+        ) ??
+        0.0;
     final priceLabel = priceNum == priceNum.roundToDouble()
         ? priceNum.round().toString()
         : priceNum.toStringAsFixed(2);
-    final img = (product['imageUrl'] ?? product['image'])?.toString();
+    final img =
+        !isMultiItem ? (product['imageUrl'] ?? product['image'])?.toString() : null;
 
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
@@ -3071,6 +3109,36 @@ class _AdminChatScreenState extends ConsumerState<AdminChatScreen> {
               color: isMe || isDark ? Colors.white : AppColors.textPrimary,
             ),
           ),
+          if (rawItems.isNotEmpty && isMultiItem) ...[
+            const SizedBox(height: 6),
+            ...rawItems.map((it) {
+              final itName = isAr &&
+                      (it['nameAr']?.toString().trim().isNotEmpty ?? false)
+                  ? it['nameAr'].toString().trim()
+                  : (it['name']?.toString().trim() ?? '');
+              final vName = isAr &&
+                      (it['variantNameAr']?.toString().trim().isNotEmpty ??
+                          false)
+                  ? it['variantNameAr'].toString().trim()
+                  : (it['variantName']?.toString().trim() ?? '');
+              final qty = int.tryParse((it['quantity'] ?? 1).toString()) ?? 1;
+              final opts = it['options'] is List
+                  ? (it['options'] as List).whereType<Map>().toList()
+                  : const <Map>[];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Text(
+                  '$qty× $itName${vName.isNotEmpty ? ' ($vName)' : ''}${opts.isNotEmpty ? ' (+${opts.length})' : ''}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isMe || isDark
+                        ? Colors.white.withValues(alpha: 0.9)
+                        : AppColors.textPrimary,
+                  ),
+                ),
+              );
+            }),
+          ],
           if (rawDesc != null && rawDesc.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(

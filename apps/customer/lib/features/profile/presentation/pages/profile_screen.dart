@@ -360,6 +360,49 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           onTap: () => context.push('/coin-history'),
                         ),
                         _buildNavTile(
+                          key: const ValueKey('profile_register_partner_tile'),
+                          context: context,
+                          icon: Icons.storefront_rounded,
+                          iconColor: AppColors.primary,
+                          title: s.isArabic ? 'سجل كشريك' : 'Register as a partner',
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  s.isArabic ? 'انضم إلينا' : 'Partner',
+                                  style: const TextStyle(
+                                    color: AppColors.primary,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: Colors.grey.withValues(alpha: 0.1),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const AppAdaptiveChevron(
+                                  color: Colors.grey,
+                                  size: 20,
+                                ),
+                              ),
+                            ],
+                          ),
+                          onTap: () => context.push(RoutePaths.registerPartner),
+                        ),
+                        _buildNavTile(
                           context: context,
                           icon: Icons.support_agent_rounded,
                           title: s.technicalSupport,

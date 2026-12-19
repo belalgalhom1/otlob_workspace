@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:api/api.dart' show AppVersionCheckDtoAppTypeEnum;
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -94,6 +95,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     final gateCheckFuture = (() async {
       status = await checkAppStatus(
         ref.read(sharedPlatformSettingsRepositoryProvider),
+        appType: AppVersionCheckDtoAppTypeEnum.customer,
       ).timeout(
         const Duration(seconds: 4),
         onTimeout: () => null,

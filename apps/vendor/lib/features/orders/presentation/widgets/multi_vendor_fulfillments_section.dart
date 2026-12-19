@@ -23,6 +23,12 @@ class MultiVendorFulfillmentsSection extends StatelessWidget {
       onRejectFulfillment;
   final void Function(String fulfillmentId) onStartPreparing;
   final void Function(String fulfillmentId) onMarkReady;
+  final void Function(
+    String fulfillmentId,
+    String vendorId,
+    String storeName,
+    List<Map<String, dynamic>> activeItems,
+  )? onEditFulfillmentItems;
 
   const MultiVendorFulfillmentsSection({
     super.key,
@@ -40,6 +46,7 @@ class MultiVendorFulfillmentsSection extends StatelessWidget {
     required this.onRejectFulfillment,
     required this.onStartPreparing,
     required this.onMarkReady,
+    this.onEditFulfillmentItems,
   });
 
   @override
@@ -634,6 +641,66 @@ class MultiVendorFulfillmentsSection extends StatelessWidget {
             ),
           ),
 
+          // Edit items action (before pickup)
+          if (canManagePortions &&
+              onEditFulfillmentItems != null &&
+              const {
+                'PENDING',
+                'ACCEPTED',
+                'PREPARING',
+                'READY_FOR_PICKUP',
+              }.contains(fStatus) &&
+              f['pickedUpAt'] == null &&
+              !const {'PICKED_UP', 'DELIVERED', 'CANCELLED'}
+                  .contains(order['status']?.toString())) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  final vendorId =
+                      (f['vendorId'] ?? fVendor['id'])?.toString() ?? '';
+                  if (vendorId.isEmpty || fId.isEmpty) return;
+                  final activeItems = portionItems
+                      .whereType<Map>()
+                      .map((e) => Map<String, dynamic>.from(e))
+                      .where((it) => it['rejectedAt'] == null)
+                      .toList();
+                  onEditFulfillmentItems!(
+                    fId,
+                    vendorId,
+                    storeName,
+                    activeItems,
+                  );
+                },
+                icon: const Icon(LucideIcons.pencil, size: 14),
+                label: Text(
+                  isArabic
+                      ? 'تعديل / استبدال الأصناف'
+                      : 'Edit / Substitute Items',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: BorderSide(
+                    color: AppColors.primary.withValues(alpha: 0.65),
+                  ),
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ),
+          ],
+
           // Quick portion actions for Super Admin / Admin / multi-branch Vendor
           if (canManagePortions &&
               (userRole != 'VENDOR_MEMBER' || fulfillments.length > 1) &&
@@ -764,8 +831,11 @@ class MultiVendorFulfillmentsSection extends StatelessWidget {
         .map((e) => e?.toString().trim() ?? '')
         .firstWhere((e) => e.isNotEmpty, orElse: () => '');
     final pNotes = item['specialRequest']?.toString();
+    final isItemRejected = item['rejectedAt'] != null;
 
-    return Padding(
+    return Opacity(
+      opacity: isItemRejected ? 0.52 : 1.0,
+      child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -786,15 +856,16 @@ class MultiVendorFulfillmentsSection extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.1),
+              color: (isItemRejected ? AppColors.error : AppColors.primary)
+                  .withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
               '${pQty}x',
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 11,
-                color: AppColors.primary,
+                color: isItemRejected ? AppColors.error : AppColors.primary,
               ),
             ),
           ),
@@ -803,12 +874,41 @@ class MultiVendorFulfillmentsSection extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  pName,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      pName,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        decoration: isItemRejected
+                            ? TextDecoration.lineThrough
+                            : null,
+                      ),
+                    ),
+                    if (isItemRejected)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.error.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          isArabic ? 'غير متوفر' : 'Unavailable',
+                          style: const TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.error,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 if ((variant != null && variant.isNotEmpty) ||
                     (unit != null && unit.isNotEmpty))
@@ -883,13 +983,16 @@ class MultiVendorFulfillmentsSection extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             '${pTotalPrice.toStringAsFixed(2)} ${isArabic ? 'ج.م' : 'EGP'}',
-            style: const TextStyle(
+            style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 12,
-              fontFeatures: [FontFeature.tabularFigures()],
+              decoration:
+                  isItemRejected ? TextDecoration.lineThrough : null,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
+      ),
       ),
     );
   }

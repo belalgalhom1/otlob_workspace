@@ -10,7 +10,11 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { CartService } from './cart.service';
-import { AddCartItemDto, UpdateCartItemDto } from './dto/cart.dto';
+import {
+  AddCartItemDto,
+  AddChatOfferToCartDto,
+  UpdateCartItemDto,
+} from './dto/cart.dto';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
 import { Role } from '@prisma/client';
@@ -51,6 +55,20 @@ export class CartController {
     @Body() dto: AddCartItemDto,
   ) {
     return this.cartService.addItem(userId, vendorId, dto);
+  }
+
+  @ApiStandardResponse()
+  @Post(':vendorId/offer')
+  @ApiOperation({
+    summary:
+      'Add all items (single or multi-product/variant) from a chat offer message to cart atomically',
+  })
+  addOffer(
+    @CurrentUser('sub') userId: string,
+    @Param('vendorId') vendorId: string,
+    @Body() dto: AddChatOfferToCartDto,
+  ) {
+    return this.cartService.addOfferToCart(userId, vendorId, dto);
   }
 
   @ApiStandardResponse()

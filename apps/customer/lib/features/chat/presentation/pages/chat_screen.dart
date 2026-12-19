@@ -1005,12 +1005,28 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final s = AppStrings.of(context);
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
     final meta = msg.metadata;
+    final rawItems = meta?['items'] is List
+        ? (meta!['items'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : const <Map<String, dynamic>>[];
     final rawProduct = meta?['product'];
-    if (rawProduct is! Map) return const SizedBox();
-    final product = Map<String, dynamic>.from(rawProduct);
+    if (rawProduct is! Map && rawItems.isEmpty) return const SizedBox();
+    final product = rawProduct is Map
+        ? Map<String, dynamic>.from(rawProduct)
+        : Map<String, dynamic>.from(rawItems.first);
 
-    final isCustomTotal =
-        meta?['isCustomTotal'] == true || product['isCustomTotal'] == true;
+    final isMultiItem = rawItems.length > 1 ||
+        (rawItems.length == 1 &&
+            (rawItems.first['variantName'] != null ||
+                (rawItems.first['options'] is List &&
+                    (rawItems.first['options'] as List).isNotEmpty) ||
+                ((int.tryParse(rawItems.first['quantity']?.toString() ?? '1') ??
+                        1) >
+                    1)));
+    final isCustomTotal = !isMultiItem &&
+        (meta?['isCustomTotal'] == true || product['isCustomTotal'] == true);
     final isRedeemed =
         meta?['redeemedOrderId'] != null || meta?['redeemedAt'] != null;
     final resolvedVendorId =
@@ -1023,25 +1039,44 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 ? meta!['vendorName'].toString().trim()
                 : widget.title);
 
-    final displayName = isCustomTotal
-        ? (isAr ? 'إجمالي الطلب' : 'Order Total')
-        : (isAr &&
-                product['nameAr'] != null &&
-                product['nameAr'].toString().trim().isNotEmpty
-            ? product['nameAr'].toString().trim()
-            : (product['name']?.toString().trim() ?? s.offerTitle));
+    final displayName = rawItems.length > 1
+        ? (isAr
+            ? (rawItems.length == 2
+                ? 'عرض طلب (صنفان)'
+                : (rawItems.length <= 10
+                    ? 'عرض طلب (${rawItems.length} أصناف)'
+                    : 'عرض طلب (${rawItems.length} صنف)'))
+            : 'Order Offer (${rawItems.length} items)')
+        : (isCustomTotal
+            ? (isAr ? 'إجمالي الطلب' : 'Order Total')
+            : (isAr &&
+                    product['nameAr'] != null &&
+                    product['nameAr'].toString().trim().isNotEmpty
+                ? product['nameAr'].toString().trim()
+                : (product['name']?.toString().trim() ?? s.offerTitle)));
 
-    final rawDesc = isAr
-        ? (product['descriptionAr'] ?? product['description'])?.toString().trim()
-        : (product['description'] ?? product['descriptionAr'])?.toString().trim();
+    final rawNotes = meta?['notes']?.toString().trim();
+    final rawDesc = (rawNotes != null && rawNotes.isNotEmpty)
+        ? rawNotes
+        : (isAr
+            ? (product['descriptionAr'] ?? product['description'])
+                ?.toString()
+                .trim()
+            : (product['description'] ?? product['descriptionAr'])
+                ?.toString()
+                .trim());
 
-    final priceNum =
-        double.tryParse((product['price'] ?? product['basePrice'] ?? 0).toString()) ??
-            0.0;
+    final priceNum = double.tryParse(
+          (meta?['totalPrice'] ?? product['price'] ?? product['basePrice'] ?? 0)
+              .toString(),
+        ) ??
+        0.0;
     final priceLabel = priceNum == priceNum.roundToDouble()
         ? priceNum.round().toString()
         : priceNum.toStringAsFixed(2);
-    final imageUrl = (product['imageUrl'] ?? product['image'])?.toString();
+    final imageUrl = !isMultiItem
+        ? (product['imageUrl'] ?? product['image'])?.toString()
+        : null;
 
     void openOfferSheet() {
       if (isRedeemed) return;
@@ -1069,6 +1104,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             if (isCustomTotal) 'isCustomTotal': true,
             'offerMessageId': msg.id,
           },
+          items: rawItems.isNotEmpty ? rawItems : null,
+          notes: rawNotes,
           vendorId: resolvedVendorId,
           vendorName: resolvedVendorName,
         ),
@@ -1097,7 +1134,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             Row(
               children: [
                 Icon(
-                  isCustomTotal ? LucideIcons.receipt : LucideIcons.package,
+                  isCustomTotal
+                      ? LucideIcons.receipt
+                      : (isMultiItem
+                          ? LucideIcons.shoppingBag
+                          : LucideIcons.package),
                   color: msg.isMe ? Colors.white : AppColors.primary,
                   size: 19,
                 ),
@@ -1166,6 +1207,63 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     : (isDark ? Colors.white : Colors.black87),
               ),
             ),
+            if (rawItems.isNotEmpty && isMultiItem) ...[
+              const SizedBox(height: 8),
+              ...rawItems.take(4).map((it) {
+                final itName = isAr &&
+                        (it['nameAr']?.toString().trim().isNotEmpty ?? false)
+                    ? it['nameAr'].toString().trim()
+                    : (it['name']?.toString().trim() ?? '');
+                final vName = isAr &&
+                        (it['variantNameAr']?.toString().trim().isNotEmpty ??
+                            false)
+                    ? it['variantNameAr'].toString().trim()
+                    : (it['variantName']?.toString().trim() ?? '');
+                final qty = int.tryParse((it['quantity'] ?? 1).toString()) ?? 1;
+                final optsCount =
+                    it['options'] is List ? (it['options'] as List).length : 0;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    children: [
+                      Text(
+                        '$qty× ',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: msg.isMe ? Colors.white : AppColors.primary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          '$itName${vName.isNotEmpty ? ' ($vName)' : ''}${optsCount > 0 ? (isAr ? ' +$optsCount إضافات' : ' +$optsCount add-ons') : ''}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: msg.isMe
+                                ? Colors.white.withValues(alpha: 0.9)
+                                : (isDark ? Colors.white70 : Colors.black87),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+              if (rawItems.length > 4)
+                Text(
+                  isAr
+                      ? '+ ${rawItems.length - 4} أصناف أخرى...'
+                      : '+ ${rawItems.length - 4} more items...',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: msg.isMe ? Colors.white70 : AppColors.primary,
+                  ),
+                ),
+            ],
             if (rawDesc != null && rawDesc.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(

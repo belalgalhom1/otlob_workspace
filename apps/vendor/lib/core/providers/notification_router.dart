@@ -56,6 +56,14 @@ class NotificationRouter extends Notifier<PendingNotificationRoute?> {
             normalized['request_id'] ??
             '')
         .trim();
+    if (kind == 'partner_request' || route == 'partner_requests') {
+      state = PendingNotificationRoute(
+        kind: 'partner_request',
+        id: topUpId,
+      );
+      return;
+    }
+
     if (kind == 'driver_manager_payout' ||
         route == 'driver_manager_wallet') {
       final txId = (normalized['transactionId'] ?? '').trim();

@@ -16,4 +16,5 @@ class RouteNames {
   static const String legalViewer = 'legal-document';
   static const String orderSearch = 'order-search';
   static const String favorites = 'favorites';
+  static const String registerPartner = 'register-partner';
 }

@@ -27,6 +27,7 @@ import 'package:api/src/api/logistics_zones_api.dart';
 import 'package:api/src/api/notifications_api.dart';
 import 'package:api/src/api/offers_api.dart';
 import 'package:api/src/api/orders_api.dart';
+import 'package:api/src/api/partner_requests_api.dart';
 import 'package:api/src/api/platform_settings_versioning_api.dart';
 import 'package:api/src/api/promotions_api.dart';
 import 'package:api/src/api/reviews_api.dart';
@@ -242,6 +243,12 @@ class Api {
   /// by doing that all interceptors will not be executed
   OrdersApi getOrdersApi() {
     return OrdersApi(dio, serializers);
+  }
+
+  /// Get PartnerRequestsApi instance, base route and serializer can be overridden by a given but be careful,
+  /// by doing that all interceptors will not be executed
+  PartnerRequestsApi getPartnerRequestsApi() {
+    return PartnerRequestsApi(dio, serializers);
   }
 
   /// Get PlatformSettingsVersioningApi instance, base route and serializer can be overridden by a given but be careful,

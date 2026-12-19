@@ -14,6 +14,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:ui_kit/ui_kit.dart' hide AppColors;
 
+import '../../../../core/router/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/error_utils.dart';
 import '../../../orders/presentation/providers/orders_provider.dart';
@@ -481,6 +482,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       context.push('/support-menu');
       return;
     }
+    if (parsed.kind?.toLowerCase() == 'partner_request_status') {
+      context.push(RoutePaths.registerPartner);
+      return;
+    }
     if (parsed.route == '/coin-history' || parsed.kind == 'coins') {
       ref.invalidate(coinHistoryProvider);
       context.push('/coin-history');
@@ -501,6 +506,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     ParsedNotificationPayload parsed,
     bool isAr,
   ) {
+    if (parsed.kind?.toLowerCase() == 'partner_request_status') {
+      return (
+        icon: Icons.storefront_rounded,
+        color: AppColors.primary,
+        label: isAr ? 'شركاء أطلب' : 'Partner',
+      );
+    }
     if (parsed.isChat || item.type == NotificationType.CHAT_MESSAGE) {
       return (
         icon: Icons.chat_bubble_outline_rounded,

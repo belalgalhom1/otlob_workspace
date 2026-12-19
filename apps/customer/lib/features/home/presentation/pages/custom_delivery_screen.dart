@@ -1358,15 +1358,21 @@ class _CustomDeliveryScreenState extends ConsumerState<CustomDeliveryScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  description,
-                  maxLines: isCompact ? 2 : 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: SpecialDeliveryTokens.text(
-                    size: 12,
-                    weight: FontWeight.w600,
-                    color: palette.textPrimary,
-                    height: 1.3,
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: isCompact ? 76 : 124,
+                  ),
+                  child: SingleChildScrollView(
+                    physics: const ClampingScrollPhysics(),
+                    child: Text(
+                      description,
+                      style: SpecialDeliveryTokens.text(
+                        size: 12,
+                        weight: FontWeight.w600,
+                        color: palette.textPrimary,
+                        height: 1.35,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 2),

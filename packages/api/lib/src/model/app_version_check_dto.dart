@@ -14,6 +14,7 @@ part 'app_version_check_dto.g.dart';
 /// Properties:
 /// * [platform] 
 /// * [version] 
+/// * [appType] - Which Otlob mobile application is checking its version (customer, driver, or vendor). Defaults to customer for older clients.
 @BuiltValue()
 abstract class AppVersionCheckDto implements Built<AppVersionCheckDto, AppVersionCheckDtoBuilder> {
   @BuiltValueField(wireName: r'platform')
@@ -23,12 +24,18 @@ abstract class AppVersionCheckDto implements Built<AppVersionCheckDto, AppVersio
   @BuiltValueField(wireName: r'version')
   String get version;
 
+  /// Which Otlob mobile application is checking its version (customer, driver, or vendor). Defaults to customer for older clients.
+  @BuiltValueField(wireName: r'appType')
+  AppVersionCheckDtoAppTypeEnum? get appType;
+  // enum appTypeEnum {  customer,  driver,  vendor,  };
+
   AppVersionCheckDto._();
 
   factory AppVersionCheckDto([void updates(AppVersionCheckDtoBuilder b)]) = _$AppVersionCheckDto;
 
   @BuiltValueHook(initializeBuilder: true)
-  static void _defaults(AppVersionCheckDtoBuilder b) => b;
+  static void _defaults(AppVersionCheckDtoBuilder b) => b
+      ..appType = AppVersionCheckDtoAppTypeEnum.valueOf('customer');
 
   @BuiltValueSerializer(custom: true)
   static Serializer<AppVersionCheckDto> get serializer => _$AppVersionCheckDtoSerializer();
@@ -56,6 +63,13 @@ class _$AppVersionCheckDtoSerializer implements PrimitiveSerializer<AppVersionCh
       object.version,
       specifiedType: const FullType(String),
     );
+    if (object.appType != null) {
+      yield r'appType';
+      yield serializers.serialize(
+        object.appType,
+        specifiedType: const FullType(AppVersionCheckDtoAppTypeEnum),
+      );
+    }
   }
 
   @override
@@ -92,6 +106,13 @@ class _$AppVersionCheckDtoSerializer implements PrimitiveSerializer<AppVersionCh
             specifiedType: const FullType(String),
           ) as String;
           result.version = valueDes;
+          break;
+        case r'appType':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(AppVersionCheckDtoAppTypeEnum),
+          ) as AppVersionCheckDtoAppTypeEnum;
+          result.appType = valueDes;
           break;
         default:
           unhandled.add(key);
@@ -135,5 +156,25 @@ class AppVersionCheckDtoPlatformEnum extends EnumClass {
 
   static BuiltSet<AppVersionCheckDtoPlatformEnum> get values => _$appVersionCheckDtoPlatformEnumValues;
   static AppVersionCheckDtoPlatformEnum valueOf(String name) => _$appVersionCheckDtoPlatformEnumValueOf(name);
+}
+
+class AppVersionCheckDtoAppTypeEnum extends EnumClass {
+
+  /// Which Otlob mobile application is checking its version (customer, driver, or vendor). Defaults to customer for older clients.
+  @BuiltValueEnumConst(wireName: r'customer')
+  static const AppVersionCheckDtoAppTypeEnum customer = _$appVersionCheckDtoAppTypeEnum_customer;
+  /// Which Otlob mobile application is checking its version (customer, driver, or vendor). Defaults to customer for older clients.
+  @BuiltValueEnumConst(wireName: r'driver')
+  static const AppVersionCheckDtoAppTypeEnum driver = _$appVersionCheckDtoAppTypeEnum_driver;
+  /// Which Otlob mobile application is checking its version (customer, driver, or vendor). Defaults to customer for older clients.
+  @BuiltValueEnumConst(wireName: r'vendor')
+  static const AppVersionCheckDtoAppTypeEnum vendor = _$appVersionCheckDtoAppTypeEnum_vendor;
+
+  static Serializer<AppVersionCheckDtoAppTypeEnum> get serializer => _$appVersionCheckDtoAppTypeEnumSerializer;
+
+  const AppVersionCheckDtoAppTypeEnum._(String name): super(name);
+
+  static BuiltSet<AppVersionCheckDtoAppTypeEnum> get values => _$appVersionCheckDtoAppTypeEnumValues;
+  static AppVersionCheckDtoAppTypeEnum valueOf(String name) => _$appVersionCheckDtoAppTypeEnumValueOf(name);
 }
 

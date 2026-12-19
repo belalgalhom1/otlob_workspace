@@ -7,6 +7,7 @@ import { VendorBranchesController } from './branches/vendor-branches.controller'
 import { VendorWalletController } from './wallet/vendor-wallet.controller';
 import { MenuCategoriesController } from './menu/menu-categories.controller';
 import { ProductsController } from './products/products.controller';
+import { PartnerRequestsController } from './partner-requests/partner-requests.controller';
 
 import { VendorVerticalsService } from './verticals/vendor-verticals.service';
 import { VendorsService } from './vendors.service';
@@ -15,6 +16,7 @@ import { VendorBranchesService } from './branches/vendor-branches.service';
 import { VendorWalletService } from './wallet/vendor-wallet.service';
 import { MenuCategoriesService } from './menu/menu-categories.service';
 import { ProductsService } from './products/products.service';
+import { PartnerRequestsService } from './partner-requests/partner-requests.service';
 import { VendorCacheService } from './helpers/vendor-cache.service';
 
 import { VendorMemberGuard } from 'src/common/guards/vendor-member.guard';
@@ -30,6 +32,7 @@ import { PlatformSettingsModule } from '../platform-settings/platform-settings.m
     VendorWalletController,
     MenuCategoriesController,
     ProductsController,
+    PartnerRequestsController,
   ],
   providers: [
     VendorVerticalsService,
@@ -39,6 +42,7 @@ import { PlatformSettingsModule } from '../platform-settings/platform-settings.m
     VendorWalletService,
     MenuCategoriesService,
     ProductsService,
+    PartnerRequestsService,
     VendorCacheService,
     VendorMemberGuard,
   ],
@@ -49,6 +53,7 @@ import { PlatformSettingsModule } from '../platform-settings/platform-settings.m
     VendorWalletService,
     MenuCategoriesService,
     ProductsService,
+    PartnerRequestsService,
     VendorCacheService,
   ],
 })

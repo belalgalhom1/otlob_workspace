@@ -11,6 +11,7 @@ import 'package:vendor/core/widgets/stat_card.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:vendor/features/access_control/presentation/access_control_screen.dart';
 import 'package:vendor/features/vendors/presentation/vendors_screen.dart';
+import 'package:vendor/features/vendors/presentation/partner_requests_screen.dart';
 import 'package:vendor/features/orders/presentation/orders_screen.dart';
 import 'package:vendor/features/chat/presentation/pages/admin_chat_screen.dart';
 import 'package:vendor/features/orders/presentation/orders_provider.dart';
@@ -76,6 +77,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   int _walletInitialTabIndex = 0;
   int _walletTabSelectionNonce = 0;
   String? _highlightOrderId;
+  String? _highlightPartnerRequestId;
   bool _isStatsExpanded = false;
   bool _userInfoLoaded = false;
   String? _userRole;
@@ -152,6 +154,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           context: context,
           builder: (_) => const AssistRequestsDialog(),
         );
+      });
+    } else if (pending.kind == 'partner_request') {
+      if (_userRole != 'SUPER_ADMIN') return;
+      ref.invalidate(pendingPartnerRequestsCountProvider);
+      _dismissOverlaysToDashboardRoot();
+      setState(() {
+        _selectedIndex = 22;
+        _highlightPartnerRequestId =
+            pending.id.isNotEmpty ? pending.id : null;
       });
     } else if (pending.kind == 'driver_ranking') {
       _dismissOverlaysToDashboardRoot();
@@ -546,6 +557,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     19,
     20,
     21,
+    22,
   };
 
   Future<void> _refreshDashboardOverview() async {
@@ -589,6 +601,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         tasks.add(
           ref
               .refresh(pendingTopUpsProvider.future)
+              .then<void>((_) {}, onError: (_) {}),
+        );
+        tasks.add(
+          ref
+              .refresh(pendingPartnerRequestsCountProvider.future)
               .then<void>((_) {}, onError: (_) {}),
         );
       }
@@ -900,6 +917,25 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         LucideIcons.store,
                         AppLocalizations.of(context)!.vendors,
                         isMobile,
+                      ),
+                    if (_userRole == 'SUPER_ADMIN')
+                      Consumer(
+                        builder: (context, ref, _) {
+                          final pendingCount = ref
+                                  .watch(pendingPartnerRequestsCountProvider)
+                                  .asData
+                                  ?.value ??
+                              0;
+                          return _buildMenuItem(
+                            22,
+                            LucideIcons.handshake,
+                            Localizations.localeOf(context).languageCode == 'ar'
+                                ? 'طلبات الشركاء'
+                                : 'Partner Requests',
+                            isMobile,
+                            badgeCount: pendingCount,
+                          );
+                        },
                       ),
                     if (_hasPermission('MANAGE_DRIVERS')) ...[
                       _buildMenuItem(
@@ -1419,6 +1455,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         return const LegalDocumentsScreen();
       case 21:
         return const DriverRankingAdminScreen(isEmbedded: true);
+      case 22:
+        return PartnerRequestsScreen(
+          initialRequestId: _highlightPartnerRequestId,
+        );
       default:
         return _buildComingSoon();
     }
@@ -2909,6 +2949,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         return Localizations.localeOf(context).languageCode == 'ar'
             ? 'التصنيف الأسبوعي للسائقين'
             : 'Weekly Driver Ranking';
+      case 22:
+        return Localizations.localeOf(context).languageCode == 'ar'
+            ? 'طلبات الشركاء'
+            : 'Partner Requests';
       default:
         return l10n.dashboard;
     }

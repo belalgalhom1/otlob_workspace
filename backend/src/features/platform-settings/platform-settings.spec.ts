@@ -427,5 +427,91 @@ describe('PlatformSettings & DeliveryFeeCalculator', () => {
         }),
       ).rejects.toThrow(BadRequestException);
     });
+
+    it('enforces per-app version & storeUrl checks and blocks outdated versions whenever forceUpdate is enabled', async () => {
+      const settings = makeSettings({
+        isMaintenanceMode: false,
+        androidMinVersion: '1.0.0',
+        androidLatestVersion: '1.1.0',
+        androidForceUpdate: true,
+        androidStoreUrl:
+          'https://play.google.com/store/apps/details?id=com.otlob.customer',
+        driverAndroidMinVersion: '1.0.0',
+        driverAndroidLatestVersion: '1.2.0',
+        driverAndroidForceUpdate: false,
+        driverAndroidStoreUrl:
+          'https://play.google.com/store/apps/details?id=com.otlob.driver',
+        vendorAndroidMinVersion: '2.0.0',
+        vendorAndroidLatestVersion: '2.0.0',
+        vendorAndroidForceUpdate: true,
+        vendorAndroidStoreUrl:
+          'https://play.google.com/store/apps/details?id=com.otlob.vendor',
+      });
+
+      const service = new PlatformSettingsService(
+        {
+          platformSetting: {
+            findUnique: jest.fn().mockResolvedValue(settings),
+          },
+        } as any,
+        { upload: jest.fn(), delete: jest.fn() } as any,
+        { emit: jest.fn() } as any,
+        { get: jest.fn().mockResolvedValue(null), set: jest.fn() } as any,
+        new DeliveryFeeCalculator(),
+      );
+
+      // Customer app on 1.0.0: latestVersion bumped to 1.1.0 with forceUpdate=true -> mustUpdate=true!
+      const custOutdated = await service.checkAppVersion({
+        appType: 'customer',
+        platform: 'android',
+        version: '1.0.0',
+      });
+      expect(custOutdated.mustUpdate).toBe(true);
+      expect(custOutdated.shouldUpdate).toBe(true);
+      expect(custOutdated.storeUrl).toBe(
+        'https://play.google.com/store/apps/details?id=com.otlob.customer',
+      );
+
+      // Customer app already on 1.1.0 -> allowed even with forceUpdate=true
+      const custCurrent = await service.checkAppVersion({
+        appType: 'customer',
+        platform: 'android',
+        version: '1.1.0+4',
+      });
+      expect(custCurrent.mustUpdate).toBe(false);
+      expect(custCurrent.shouldUpdate).toBe(false);
+
+      // Driver app on 1.0.0: latestVersion=1.2.0 with forceUpdate=false -> optional update only
+      const driverOptional = await service.checkAppVersion({
+        appType: 'driver',
+        platform: 'android',
+        version: '1.0.0',
+      });
+      expect(driverOptional.mustUpdate).toBe(false);
+      expect(driverOptional.shouldUpdate).toBe(true);
+      expect(driverOptional.storeUrl).toBe(
+        'https://play.google.com/store/apps/details?id=com.otlob.driver',
+      );
+
+      // Vendor app on 1.5.0: minVersion=2.0.0 with forceUpdate=true -> blocked with vendor store URL
+      const vendorOutdated = await service.checkAppVersion({
+        appType: 'vendor',
+        platform: 'android',
+        version: '1.5.0',
+      });
+      expect(vendorOutdated.mustUpdate).toBe(true);
+      expect(vendorOutdated.storeUrl).toBe(
+        'https://play.google.com/store/apps/details?id=com.otlob.vendor',
+      );
+
+      // Empty store URL strings transform cleanly to null and pass DTO validation
+      const dto = plainToInstance(UpdatePlatformSettingsDto, {
+        driverAndroidStoreUrl: '',
+        vendorAndroidStoreUrl:
+          'https://play.google.com/store/apps/details?id=com.otlob.vendor',
+      });
+      expect(dto.driverAndroidStoreUrl).toBeNull();
+      expect(await validate(dto)).toHaveLength(0);
+    });
   });
 });

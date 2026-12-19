@@ -7,7 +7,11 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
-import { AddCartItemDto, UpdateCartItemDto } from './dto/cart.dto';
+import {
+  AddCartItemDto,
+  AddChatOfferToCartDto,
+  UpdateCartItemDto,
+} from './dto/cart.dto';
 import {
   Prisma,
   MessageType,
@@ -509,6 +513,302 @@ export class CartService {
     return this.getCart(userId, vendorId);
   }
 
+  // ─── Add all items from a chat offer message (single or multi-item) ───────
+
+  async addOfferToCart(
+    userId: string,
+    vendorId: string,
+    dto: AddChatOfferToCartDto,
+  ) {
+    const customer = await this.getCustomer(userId);
+    if (!customer.canOrder) {
+      throw new ForbiddenException(CustomerErrors.CANNOT_ORDER);
+    }
+
+    const offerMessageId = dto.offerMessageId?.trim();
+    if (!offerMessageId) {
+      throw new BadRequestException(OrderErrors.INVALID_OFFER_MESSAGE);
+    }
+
+    const message = await this.prisma.message.findUnique({
+      where: { id: offerMessageId },
+      include: {
+        sender: { select: { id: true, role: true } },
+        conversation: { include: { participants: true } },
+      },
+    });
+
+    const isAuthorizedSender =
+      message?.sender?.role === Role.VENDOR_MEMBER ||
+      message?.sender?.role === Role.ADMIN ||
+      message?.sender?.role === Role.SUPER_ADMIN;
+
+    if (
+      !message ||
+      message.deletedAt ||
+      message.type !== MessageType.PRODUCT ||
+      !isAuthorizedSender
+    ) {
+      throw new BadRequestException(OrderErrors.INVALID_OFFER_MESSAGE);
+    }
+
+    if (message.conversation.vendorId) {
+      if (message.conversation.vendorId !== vendorId) {
+        throw new BadRequestException(OrderErrors.INVALID_OFFER_MESSAGE);
+      }
+    } else if (message.conversation.orderId) {
+      const fulfillment = await this.prisma.orderVendorFulfillment.findFirst({
+        where: { orderId: message.conversation.orderId, vendorId },
+        select: { id: true },
+      });
+      if (!fulfillment) {
+        throw new BadRequestException(OrderErrors.INVALID_OFFER_MESSAGE);
+      }
+    } else {
+      throw new BadRequestException(OrderErrors.INVALID_OFFER_MESSAGE);
+    }
+
+    const isParticipant = message.conversation.participants.some(
+      (p) => p.userId === userId,
+    );
+    if (!isParticipant) {
+      throw new ForbiddenException(ChatErrors.NOT_A_PARTICIPANT);
+    }
+
+    const meta = (message.metadata ?? {}) as Record<string, any>;
+    if (meta.redeemedOrderId || meta.redeemedAt) {
+      throw new BadRequestException(CartErrors.OFFER_ALREADY_REDEEMED);
+    }
+
+    const OFFER_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+    if (
+      message.createdAt &&
+      Date.now() - new Date(message.createdAt).getTime() > OFFER_MAX_AGE_MS
+    ) {
+      throw new BadRequestException(OrderErrors.INVALID_OFFER_MESSAGE);
+    }
+
+    if (
+      meta?.expiresAt &&
+      new Date(String(meta.expiresAt)).getTime() <= Date.now()
+    ) {
+      throw new BadRequestException(OrderErrors.INVALID_OFFER_MESSAGE);
+    }
+    if (
+      meta?.product?.expiresAt &&
+      new Date(String(meta.product.expiresAt)).getTime() <= Date.now()
+    ) {
+      throw new BadRequestException(OrderErrors.INVALID_OFFER_MESSAGE);
+    }
+
+    const rawEntries: Array<Record<string, any>> =
+      Array.isArray(meta.items) && meta.items.length > 0
+        ? meta.items
+        : meta.product
+          ? [meta.product]
+          : [];
+
+    if (rawEntries.length === 0 || rawEntries.length > 30) {
+      throw new BadRequestException(OrderErrors.INVALID_OFFER_MESSAGE);
+    }
+
+    const isMultiEntry = Array.isArray(meta.items) && meta.items.length > 0;
+    const preparedLines: Array<{
+      productId: string | null;
+      variantId: string | null;
+      customName: string;
+      customPrice: number;
+      customImageUrl: string | null;
+      quantity: number;
+      selectedUnit: 'package' | 'strip';
+      specialRequest: string | null;
+      optionIds: string[];
+      optionHash: string;
+    }> = [];
+
+    for (let idx = 0; idx < rawEntries.length; idx++) {
+      const entry = rawEntries[idx];
+      const metaPrice = Number(entry?.price);
+      const rawName =
+        typeof entry?.name === 'string' && entry.name.trim()
+          ? entry.name.trim()
+          : typeof entry?.nameAr === 'string' && entry.nameAr.trim()
+            ? entry.nameAr.trim()
+            : entry?.isCustomTotal === true || meta?.isCustomTotal === true
+              ? 'إجمالي الطلب'
+              : '';
+      const rawQty = Number(entry?.quantity ?? entry?.maxQuantity ?? 1);
+      const quantity =
+        Number.isInteger(rawQty) && rawQty >= 1 ? Math.min(99, rawQty) : 1;
+      const selectedUnit: 'package' | 'strip' =
+        entry?.selectedUnit === 'strip' ? 'strip' : 'package';
+
+      if (
+        !entry ||
+        rawName.length === 0 ||
+        rawName.length > 200 ||
+        !Number.isInteger(metaPrice) ||
+        metaPrice < 0 ||
+        metaPrice > 10_000_000
+      ) {
+        throw new BadRequestException(OrderErrors.INVALID_OFFER_MESSAGE);
+      }
+
+      const productId =
+        typeof entry.productId === 'string' && entry.productId.trim()
+          ? entry.productId.trim()
+          : typeof entry.id === 'string' && entry.id.trim()
+            ? entry.id.trim()
+            : null;
+      const variantId =
+        typeof entry.variantId === 'string' && entry.variantId.trim()
+          ? entry.variantId.trim()
+          : null;
+      const optionIds = Array.isArray(entry.optionIds)
+        ? Array.from(
+            new Set(
+              entry.optionIds.filter(
+                (o: unknown): o is string =>
+                  typeof o === 'string' && o.trim().length > 0,
+              ),
+            ),
+          )
+        : [];
+
+      if (!productId && (variantId || optionIds.length > 0)) {
+        throw new BadRequestException(CartErrors.INVALID_OPTION);
+      }
+
+      if (productId) {
+        const product = await this.prisma.product.findFirst({
+          where: {
+            id: productId,
+            vendorId,
+            isActive: true,
+            deletedAt: null,
+          },
+          include: {
+            variants: {
+              where: { isActive: true },
+              include: {
+                optionGroups: {
+                  include: { options: { where: { isActive: true } } },
+                },
+              },
+            },
+            optionGroups: {
+              include: { options: { where: { isActive: true } } },
+            },
+          },
+        });
+        if (!product) {
+          throw new NotFoundException(ProductErrors.NOT_FOUND);
+        }
+        if (variantId) {
+          const matched = product.variants.find((v) => v.id === variantId);
+          if (!matched) {
+            throw new NotFoundException(ProductErrors.VARIANT_NOT_FOUND);
+          }
+        } else if (product.hasVariants) {
+          throw new BadRequestException(OrderErrors.VARIANT_SELECTION_REQUIRED);
+        }
+        this.validateOptions(product, optionIds, variantId ?? undefined);
+        if (
+          selectedUnit === 'strip' &&
+          (!product.sellByStrip || Number(product.stripsPerPackage ?? 0) < 2)
+        ) {
+          throw new BadRequestException(CartErrors.INVALID_OPTION);
+        }
+      }
+
+      const rawImage =
+        typeof entry.imageUrl === 'string' && entry.imageUrl.trim()
+          ? entry.imageUrl.trim()
+          : typeof entry.image === 'string' && entry.image.trim()
+            ? entry.image.trim()
+            : null;
+      const rawNotes =
+        typeof entry.descriptionAr === 'string' && entry.descriptionAr.trim()
+          ? entry.descriptionAr.trim()
+          : typeof entry.description === 'string' && entry.description.trim()
+            ? entry.description.trim()
+            : typeof meta.notes === 'string' && meta.notes.trim() && idx === 0
+              ? meta.notes.trim()
+              : null;
+
+      const optionHash = isMultiEntry
+        ? `offer:${offerMessageId}:i:${idx}`
+        : `offer:${offerMessageId}`;
+
+      preparedLines.push({
+        productId,
+        variantId,
+        customName: rawName,
+        customPrice: metaPrice,
+        customImageUrl: rawImage ? rawImage.slice(0, 500) : null,
+        quantity,
+        selectedUnit,
+        specialRequest: rawNotes ? rawNotes.slice(0, 500) : null,
+        optionIds,
+        optionHash,
+      });
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      const cart = await tx.cart.upsert({
+        where: { customerId_vendorId: { customerId: customer.id, vendorId } },
+        create: { customerId: customer.id, vendorId },
+        update: { updatedAt: new Date() },
+      });
+
+      // Idempotency: replace any previously added lines from this exact offer message.
+      await tx.cartItem.deleteMany({
+        where: {
+          cartId: cart.id,
+          OR: [
+            { optionHash: `offer:${offerMessageId}` },
+            { optionHash: { startsWith: `offer:${offerMessageId}:` } },
+          ],
+        },
+      });
+
+      const seenCustomKeys = new Set<string>();
+      for (let i = 0; i < preparedLines.length; i++) {
+        const line = preparedLines[i];
+        let safeCustomName = line.customName;
+        if (!line.productId) {
+          const baseKey = `${safeCustomName}::${line.customPrice}`;
+          if (seenCustomKeys.has(baseKey)) {
+            safeCustomName = `${safeCustomName} (#${i + 1})`.slice(0, 200);
+          }
+          seenCustomKeys.add(`${safeCustomName}::${line.customPrice}`);
+        }
+        await tx.cartItem.create({
+          data: {
+            cartId: cart.id,
+            productId: line.productId,
+            variantId: line.variantId,
+            customName: safeCustomName,
+            customPrice: line.customPrice,
+            customImageUrl: line.customImageUrl,
+            quantity: line.quantity,
+            selectedUnit: line.selectedUnit,
+            specialRequest: line.specialRequest,
+            optionHash: line.optionHash,
+            selectedOptions:
+              line.optionIds.length > 0
+                ? {
+                    create: line.optionIds.map((optionId) => ({ optionId })),
+                  }
+                : undefined,
+          },
+        });
+      }
+    });
+
+    return this.getCart(userId, vendorId);
+  }
+
   // ─── Update cart item ─────────────────────────────────────────────────────
 
   async updateItem(
@@ -544,12 +844,8 @@ export class CartService {
         if (!offerMsg || offerMsg.deletedAt || meta.redeemedOrderId || meta.redeemedAt) {
           throw new BadRequestException(CartErrors.OFFER_ALREADY_REDEEMED);
         }
-        const cfgQty = Number(
-          meta?.product?.maxQuantity ?? meta?.product?.quantity,
-        );
-        if (Number.isInteger(cfgQty) && cfgQty >= 1) {
-          allowedOfferQty = Math.min(99, cfgQty);
-        }
+        const itemIndex = this.extractOfferItemIndex(cartItem.optionHash);
+        allowedOfferQty = this.resolveOfferItemMaxQuantity(meta, itemIndex);
       }
       if (dto.quantity > allowedOfferQty) {
         throw new BadRequestException(CartErrors.OFFER_QUANTITY_EXCEEDED);
@@ -896,11 +1192,10 @@ export class CartService {
         ) {
           throw new BadRequestException(CartErrors.OFFER_ALREADY_REDEEMED);
         }
-        const cfgQty = Number(
-          meta?.product?.maxQuantity ?? meta?.product?.quantity,
+        const maxQty = this.resolveOfferItemMaxQuantity(
+          meta,
+          item.offerItemIndex ?? null,
         );
-        const maxQty =
-          Number.isInteger(cfgQty) && cfgQty >= 1 ? Math.min(99, cfgQty) : 1;
         if (item.quantity > maxQty) {
           throw new BadRequestException(CartErrors.OFFER_QUANTITY_EXCEEDED);
         }
@@ -1280,9 +1575,12 @@ export class CartService {
         0,
       );
 
-      // OrderItem stores integer prices. For strip sales, ceil (clamped >= 1)
-      // prevents fractional EGP rounding from undercharging packages or hitting 0 EGP.
-      const unitBasePrice = sellByStrip
+      // OrderItem stores integer prices. For strip sales on regular catalog items,
+      // ceil (clamped >= 1) prevents fractional EGP rounding from undercharging.
+      // Negotiated chat offers (`customPrice !== null`) already carry the exact
+      // per-selected-unit price, so never double-divide them.
+      const applyStripDivision = sellByStrip && item.customPrice === null;
+      const unitBasePrice = applyStripDivision
         ? Math.max(1, Math.ceil(basePrice / stripDivider))
         : Math.round(basePrice);
       const unitPrice = unitBasePrice + optionsTotal;
@@ -1344,6 +1642,7 @@ export class CartService {
         customPrice: item.customPrice,
         customImageUrl: item.customImageUrl,
         offerMessageId: this.extractOfferMessageId(item.optionHash),
+        offerItemIndex: this.extractOfferItemIndex(item.optionHash),
         unitPrice,
         totalPrice,
       };
@@ -1372,6 +1671,38 @@ export class CartService {
     if (!optionHash || !optionHash.startsWith('offer:')) return null;
     const parts = optionHash.split(':');
     return parts[1]?.trim() || null;
+  }
+
+  private extractOfferItemIndex(optionHash?: string | null): number | null {
+    if (!optionHash || !optionHash.startsWith('offer:')) return null;
+    const parts = optionHash.split(':');
+    if (parts.length >= 4 && parts[2] === 'i') {
+      const parsed = Number(parts[3]);
+      if (Number.isInteger(parsed) && parsed >= 0) return parsed;
+    }
+    return null;
+  }
+
+  private resolveOfferItemMaxQuantity(
+    meta: Record<string, any>,
+    itemIndex: number | null,
+  ): number {
+    if (
+      itemIndex !== null &&
+      Array.isArray(meta?.items) &&
+      itemIndex >= 0 &&
+      itemIndex < meta.items.length
+    ) {
+      const entry = meta.items[itemIndex];
+      const entryQty = Number(entry?.maxQuantity ?? entry?.quantity ?? 1);
+      return Number.isInteger(entryQty) && entryQty >= 1
+        ? Math.min(99, entryQty)
+        : 1;
+    }
+    const cfgQty = Number(
+      meta?.product?.maxQuantity ?? meta?.product?.quantity,
+    );
+    return Number.isInteger(cfgQty) && cfgQty >= 1 ? Math.min(99, cfgQty) : 1;
   }
 
   private buildEmptyCart(vendorId: string) {

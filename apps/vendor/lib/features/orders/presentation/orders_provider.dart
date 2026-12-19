@@ -338,6 +338,28 @@ class OrdersNotifier extends _$OrdersNotifier {
 
     await fetchOrders(params: currentParams);
   }
+
+  Future<dynamic> editFulfillmentItems(
+    String fulfillmentId,
+    EditVendorOrderItemsDto dto,
+  ) async {
+    Map<String, dynamic> currentParams = const {};
+    if (state.hasValue) {
+      currentParams = state.value!.params;
+    }
+
+    final role = await ref.read(sharedAuthRepositoryProvider).getUserRole();
+    final updated = role == 'VENDOR_MEMBER'
+        ? await ref
+            .read(vendorOrdersRepositoryProvider)
+            .editFulfillmentItems(fulfillmentId, dto)
+        : await ref
+            .read(adminOrdersRepositoryProvider)
+            .editFulfillmentItems(fulfillmentId, dto);
+
+    await fetchOrders(params: currentParams);
+    return updated;
+  }
 }
 
 

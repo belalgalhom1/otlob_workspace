@@ -415,6 +415,12 @@ export const OrderErrors = {
   PORTIONS_NOT_ALL_COLLECTED: 'order.error.portions_not_all_collected',
   PICKUP_STOP_ALREADY_COLLECTED: 'order.error.pickup_stop_already_collected',
   EARLIER_PICKUP_STOP_REQUIRED: 'order.error.earlier_pickup_stop_required',
+  ORDER_ITEMS_NOT_EDITABLE: 'order.error.items_not_editable',
+  ORDER_ITEM_NOT_FOUND: 'order.error.item_not_found',
+  NO_ITEM_CHANGES_SPECIFIED: 'order.error.no_item_changes_specified',
+  CANNOT_REMOVE_ALL_ORDER_ITEMS: 'order.error.cannot_remove_all_order_items',
+  CANNOT_INCREASE_PREPAID_ORDER_TOTAL:
+    'order.error.cannot_increase_prepaid_order_total',
 };
 
 export const CartErrors = {
@@ -480,4 +486,10 @@ export const ReviewErrors = {
   NOT_DELIVERED: 'review.error.not_delivered',
   ALREADY_RATED: 'review.error.already_rated',
   RATING_REQUIRED: 'review.error.rating_required',
+};
+
+export const PartnerRequestErrors = {
+  NOT_FOUND: 'partner_request.error.not_found',
+  ALREADY_PENDING: 'partner_request.error.already_pending',
+  INVALID_VERTICAL: 'partner_request.error.invalid_vertical',
 };

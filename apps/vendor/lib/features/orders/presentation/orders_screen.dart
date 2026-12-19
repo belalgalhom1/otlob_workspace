@@ -17,6 +17,7 @@ import 'package:vendor/core/utils/error_utils.dart';
 import '../../chat/presentation/pages/admin_chat_screen.dart';
 import '../presentation/orders_provider.dart';
 import 'widgets/assign_driver_sheet.dart';
+import 'widgets/edit_order_items_sheet.dart';
 import 'widgets/multi_vendor_fulfillments_section.dart';
 import 'widgets/order_financial_receipt_card.dart';
 
@@ -3265,26 +3266,23 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
           ],
 
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Icon(LucideIcons.shoppingBag, size: 16, color: statusColor),
-              ),
+              Icon(LucideIcons.shoppingBag, size: 16, color: statusColor),
               const SizedBox(width: 8),
               Expanded(
                 child: Wrap(
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 8,
-                  runSpacing: 2,
+                  runSpacing: 4,
                   children: [
                     Text(
                       isArabic ? 'تفاصيل الأصناف' : 'Items Specification',
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                     ),
                     Text(
-                      '${items.length} ${isArabic ? "أصناف" : "items"}',
+                      '${items.where((it) => it is! Map || it['rejectedAt'] == null).length} ${isArabic ? "أصناف" : "items"}',
                       style: TextStyle(
                         fontSize: 11,
                         color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
@@ -3293,6 +3291,56 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                   ],
                 ),
               ),
+              if (_canEditSingleFulfillment(order, singleFulfillment)) ...[
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    final fId = singleFulfillment!['id']?.toString() ?? '';
+                    final vId = (singleFulfillment['vendorId'] ??
+                            vendor?['id'] ??
+                            order['vendorId'])
+                        ?.toString() ??
+                        '';
+                    if (fId.isEmpty || vId.isEmpty) return;
+                    final activeItems = items
+                        .whereType<Map>()
+                        .map((e) => Map<String, dynamic>.from(e))
+                        .where((it) => it['rejectedAt'] == null)
+                        .toList();
+                    _openEditOrderItemsSheet(
+                      context,
+                      order: order,
+                      fulfillmentId: fId,
+                      vendorId: vId,
+                      storeName: storeName.toString(),
+                      activeItems: activeItems,
+                      isArabic: isArabic,
+                    );
+                  },
+                  icon: const Icon(LucideIcons.pencil, size: 13),
+                  label: Text(
+                    isArabic ? 'تعديل الأصناف' : 'Edit Items',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    side: BorderSide(
+                      color: AppColors.primary.withValues(alpha: 0.65),
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 8),
@@ -3319,8 +3367,11 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                   ]) ??
                   '';
               final itemNotes = item['specialRequest']?.toString();
+              final isItemRejected = item['rejectedAt'] != null;
 
-              return Padding(
+              return Opacity(
+                opacity: isItemRejected ? 0.52 : 1.0,
+                child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -3352,7 +3403,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: statusColor.withValues(alpha: 0.12),
+                                  color: (isItemRejected ? AppColors.error : statusColor).withValues(alpha: 0.12),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
@@ -3360,14 +3411,39 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 11,
-                                    color: statusColor,
+                                    color: isItemRejected ? AppColors.error : statusColor,
                                   ),
                                 ),
                               ),
                               Text(
                                 productName,
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  decoration: isItemRejected
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                ),
                               ),
+                              if (isItemRejected)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.error.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: Text(
+                                    isArabic ? 'غير متوفر' : 'Unavailable',
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.error,
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                           if ((variantName != null && variantName.isNotEmpty) || (selectedUnit != null && selectedUnit.isNotEmpty))
@@ -3415,14 +3491,18 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                     const SizedBox(width: 8),
                     Text(
                       '${(price * quantity).toStringAsFixed(2)} ${isArabic ? 'ج.م' : 'EGP'}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        decoration: isItemRejected
+                            ? TextDecoration.lineThrough
+                            : null,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
                 ),
+              ),
               );
             },
           ),
@@ -3565,7 +3645,80 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
               fulfillmentId: fId,
             );
       },
+      onEditFulfillmentItems: (fId, vId, storeName, activeItems) {
+        _openEditOrderItemsSheet(
+          context,
+          order: order,
+          fulfillmentId: fId,
+          vendorId: vId,
+          storeName: storeName,
+          activeItems: activeItems,
+          isArabic: isArabic,
+        );
+      },
     );
+  }
+
+  bool _canEditSingleFulfillment(dynamic order, Map? singleFulfillment) {
+    if (singleFulfillment == null) return false;
+    final canManage = _userRole == 'SUPER_ADMIN' ||
+        _userRole == 'ADMIN' ||
+        _userRole == 'VENDOR_MEMBER' ||
+        _canManageVendors ||
+        _canManageOrders;
+    if (!canManage) return false;
+    final fStatus = singleFulfillment['status']?.toString() ?? '';
+    final orderStatus = order['status']?.toString() ?? '';
+    return const {
+          'PENDING',
+          'ACCEPTED',
+          'PREPARING',
+          'READY_FOR_PICKUP',
+        }.contains(fStatus) &&
+        singleFulfillment['pickedUpAt'] == null &&
+        !const {'PICKED_UP', 'DELIVERED', 'CANCELLED'}.contains(orderStatus);
+  }
+
+  Future<void> _openEditOrderItemsSheet(
+    BuildContext context, {
+    required dynamic order,
+    required String fulfillmentId,
+    required String vendorId,
+    required String storeName,
+    required List<Map<String, dynamic>> activeItems,
+    required bool isArabic,
+  }) async {
+    final orderId = order['id']?.toString() ?? '';
+    final orderNumber =
+        (order['orderNumber'] ?? order['orderCode'] ?? '').toString();
+    final updated = await showModalBottomSheet<dynamic>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => EditOrderItemsSheet(
+        orderId: orderId,
+        orderNumber: orderNumber,
+        fulfillmentId: fulfillmentId,
+        vendorId: vendorId,
+        storeName: storeName,
+        activeItems: activeItems,
+        isArabic: isArabic,
+        onOpenOrderChat: () => _openOrderChat(context, order, isArabic),
+      ),
+    );
+    if (updated != null && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isArabic
+                ? 'تم تحديث أصناف الطلب وإشعار العميل بنجاح'
+                : 'Order items updated and customer notified',
+          ),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    }
   }
 
   void _showRejectFulfillmentDialog(

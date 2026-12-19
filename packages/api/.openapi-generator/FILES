@@ -2,7 +2,9 @@
 README.md
 doc/AcceptLegalDocumentDto.md
 doc/AddCartItemDto.md
+doc/AddChatOfferToCartDto.md
 doc/AddVendorMemberDto.md
+doc/AddVendorOrderItemDto.md
 doc/AdminAssignDriverDto.md
 doc/AdminAssignShiftDto.md
 doc/AdminBookWeeklyShiftsDto.md
@@ -45,6 +47,7 @@ doc/CreateMobileWalletDto.md
 doc/CreateOfferDto.md
 doc/CreateOptionGroupDto.md
 doc/CreateOrderConversationDto.md
+doc/CreatePartnerRequestDto.md
 doc/CreateProductDto.md
 doc/CreateProductOptionDto.md
 doc/CreateProductVariantDto.md
@@ -122,6 +125,7 @@ doc/DriversControllerGetWalletBalance200Response.md
 doc/DriversControllerGetWalletTransactions200Response.md
 doc/DriversControllerMyAssistRequests200Response.md
 doc/DriversControllerStartBreak200Response.md
+doc/EditVendorOrderItemsDto.md
 doc/ExcludedIncidentsSummaryDto.md
 doc/ExcuseDriverShiftDto.md
 doc/FavoriteProduct.md
@@ -187,9 +191,19 @@ doc/OverrideDriverRankDto.md
 doc/PaginatedDeliveryIncidentsResponseDto.md
 doc/PaginatedDriverRankHistoryResponseDto.md
 doc/PaginatedNotificationsResponseDto.md
+doc/PaginatedPartnerRequestsResponseDto.md
 doc/PaginatedRankingRunsResponseDto.md
 doc/PaginatedReviewsResponseDto.md
 doc/PaginationMetaDto.md
+doc/PartnerBusinessRole.md
+doc/PartnerRequestApplicantDto.md
+doc/PartnerRequestItemDto.md
+doc/PartnerRequestReviewerDto.md
+doc/PartnerRequestStatus.md
+doc/PartnerRequestsApi.md
+doc/PartnerRequestsControllerCreate200Response.md
+doc/PartnerRequestsControllerFindAll200Response.md
+doc/PartnerRequestsControllerListMine200Response.md
 doc/PaymentMethod.md
 doc/PaymentStatus.md
 doc/Permission.md
@@ -225,6 +239,7 @@ doc/RegisterDriverDto.md
 doc/RegisterDto.md
 doc/RejectVendorFulfillmentDto.md
 doc/ReorderCategoriesDto.md
+doc/ReplaceVendorOrderItemDto.md
 doc/RequestAssistDriverDto.md
 doc/RequestEmailChangeDto.md
 doc/RequestVendorMemberActivationDto.md
@@ -272,7 +287,9 @@ doc/UpdateMessageDto.md
 doc/UpdateNotificationSettingsDto.md
 doc/UpdateOfferDto.md
 doc/UpdateOptionGroupDto.md
+doc/UpdateOrderItemQuantityDto.md
 doc/UpdateOrderStatusDto.md
+doc/UpdatePartnerRequestStatusDto.md
 doc/UpdatePlatformSettingsDto.md
 doc/UpdateProductDto.md
 doc/UpdateProductOptionDto.md
@@ -337,6 +354,7 @@ lib/src/api/logistics_zones_api.dart
 lib/src/api/notifications_api.dart
 lib/src/api/offers_api.dart
 lib/src/api/orders_api.dart
+lib/src/api/partner_requests_api.dart
 lib/src/api/platform_settings_versioning_api.dart
 lib/src/api/promotions_api.dart
 lib/src/api/reviews_api.dart
@@ -360,7 +378,9 @@ lib/src/auth/oauth.dart
 lib/src/date_serializer.dart
 lib/src/model/accept_legal_document_dto.dart
 lib/src/model/add_cart_item_dto.dart
+lib/src/model/add_chat_offer_to_cart_dto.dart
 lib/src/model/add_vendor_member_dto.dart
+lib/src/model/add_vendor_order_item_dto.dart
 lib/src/model/admin_assign_driver_dto.dart
 lib/src/model/admin_assign_shift_dto.dart
 lib/src/model/admin_book_weekly_shifts_dto.dart
@@ -398,6 +418,7 @@ lib/src/model/create_mobile_wallet_dto.dart
 lib/src/model/create_offer_dto.dart
 lib/src/model/create_option_group_dto.dart
 lib/src/model/create_order_conversation_dto.dart
+lib/src/model/create_partner_request_dto.dart
 lib/src/model/create_product_dto.dart
 lib/src/model/create_product_option_dto.dart
 lib/src/model/create_product_variant_dto.dart
@@ -470,6 +491,7 @@ lib/src/model/drivers_controller_get_wallet_balance200_response.dart
 lib/src/model/drivers_controller_get_wallet_transactions200_response.dart
 lib/src/model/drivers_controller_my_assist_requests200_response.dart
 lib/src/model/drivers_controller_start_break200_response.dart
+lib/src/model/edit_vendor_order_items_dto.dart
 lib/src/model/excluded_incidents_summary_dto.dart
 lib/src/model/excuse_driver_shift_dto.dart
 lib/src/model/favorite_product.dart
@@ -528,9 +550,18 @@ lib/src/model/override_driver_rank_dto.dart
 lib/src/model/paginated_delivery_incidents_response_dto.dart
 lib/src/model/paginated_driver_rank_history_response_dto.dart
 lib/src/model/paginated_notifications_response_dto.dart
+lib/src/model/paginated_partner_requests_response_dto.dart
 lib/src/model/paginated_ranking_runs_response_dto.dart
 lib/src/model/paginated_reviews_response_dto.dart
 lib/src/model/pagination_meta_dto.dart
+lib/src/model/partner_business_role.dart
+lib/src/model/partner_request_applicant_dto.dart
+lib/src/model/partner_request_item_dto.dart
+lib/src/model/partner_request_reviewer_dto.dart
+lib/src/model/partner_request_status.dart
+lib/src/model/partner_requests_controller_create200_response.dart
+lib/src/model/partner_requests_controller_find_all200_response.dart
+lib/src/model/partner_requests_controller_list_mine200_response.dart
 lib/src/model/payment_method.dart
 lib/src/model/payment_status.dart
 lib/src/model/permission.dart
@@ -564,6 +595,7 @@ lib/src/model/register_driver_dto.dart
 lib/src/model/register_dto.dart
 lib/src/model/reject_vendor_fulfillment_dto.dart
 lib/src/model/reorder_categories_dto.dart
+lib/src/model/replace_vendor_order_item_dto.dart
 lib/src/model/request_assist_driver_dto.dart
 lib/src/model/request_email_change_dto.dart
 lib/src/model/request_vendor_member_activation_dto.dart
@@ -608,7 +640,9 @@ lib/src/model/update_message_dto.dart
 lib/src/model/update_notification_settings_dto.dart
 lib/src/model/update_offer_dto.dart
 lib/src/model/update_option_group_dto.dart
+lib/src/model/update_order_item_quantity_dto.dart
 lib/src/model/update_order_status_dto.dart
+lib/src/model/update_partner_request_status_dto.dart
 lib/src/model/update_platform_settings_dto.dart
 lib/src/model/update_product_dto.dart
 lib/src/model/update_product_option_dto.dart

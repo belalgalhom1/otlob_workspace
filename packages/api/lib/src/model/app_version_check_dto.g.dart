@@ -33,9 +33,43 @@ _$appVersionCheckDtoPlatformEnumValues =
       ],
     );
 
+const AppVersionCheckDtoAppTypeEnum _$appVersionCheckDtoAppTypeEnum_customer =
+    const AppVersionCheckDtoAppTypeEnum._('customer');
+const AppVersionCheckDtoAppTypeEnum _$appVersionCheckDtoAppTypeEnum_driver =
+    const AppVersionCheckDtoAppTypeEnum._('driver');
+const AppVersionCheckDtoAppTypeEnum _$appVersionCheckDtoAppTypeEnum_vendor =
+    const AppVersionCheckDtoAppTypeEnum._('vendor');
+
+AppVersionCheckDtoAppTypeEnum _$appVersionCheckDtoAppTypeEnumValueOf(
+  String name,
+) {
+  switch (name) {
+    case 'customer':
+      return _$appVersionCheckDtoAppTypeEnum_customer;
+    case 'driver':
+      return _$appVersionCheckDtoAppTypeEnum_driver;
+    case 'vendor':
+      return _$appVersionCheckDtoAppTypeEnum_vendor;
+    default:
+      throw ArgumentError(name);
+  }
+}
+
+final BuiltSet<AppVersionCheckDtoAppTypeEnum>
+_$appVersionCheckDtoAppTypeEnumValues = BuiltSet<AppVersionCheckDtoAppTypeEnum>(
+  const <AppVersionCheckDtoAppTypeEnum>[
+    _$appVersionCheckDtoAppTypeEnum_customer,
+    _$appVersionCheckDtoAppTypeEnum_driver,
+    _$appVersionCheckDtoAppTypeEnum_vendor,
+  ],
+);
+
 Serializer<AppVersionCheckDtoPlatformEnum>
 _$appVersionCheckDtoPlatformEnumSerializer =
     _$AppVersionCheckDtoPlatformEnumSerializer();
+Serializer<AppVersionCheckDtoAppTypeEnum>
+_$appVersionCheckDtoAppTypeEnumSerializer =
+    _$AppVersionCheckDtoAppTypeEnumSerializer();
 
 class _$AppVersionCheckDtoPlatformEnumSerializer
     implements PrimitiveSerializer<AppVersionCheckDtoPlatformEnum> {
@@ -70,18 +104,58 @@ class _$AppVersionCheckDtoPlatformEnumSerializer
   );
 }
 
+class _$AppVersionCheckDtoAppTypeEnumSerializer
+    implements PrimitiveSerializer<AppVersionCheckDtoAppTypeEnum> {
+  static const Map<String, Object> _toWire = const <String, Object>{
+    'customer': 'customer',
+    'driver': 'driver',
+    'vendor': 'vendor',
+  };
+  static const Map<Object, String> _fromWire = const <Object, String>{
+    'customer': 'customer',
+    'driver': 'driver',
+    'vendor': 'vendor',
+  };
+
+  @override
+  final Iterable<Type> types = const <Type>[AppVersionCheckDtoAppTypeEnum];
+  @override
+  final String wireName = 'AppVersionCheckDtoAppTypeEnum';
+
+  @override
+  Object serialize(
+    Serializers serializers,
+    AppVersionCheckDtoAppTypeEnum object, {
+    FullType specifiedType = FullType.unspecified,
+  }) => _toWire[object.name] ?? object.name;
+
+  @override
+  AppVersionCheckDtoAppTypeEnum deserialize(
+    Serializers serializers,
+    Object serialized, {
+    FullType specifiedType = FullType.unspecified,
+  }) => AppVersionCheckDtoAppTypeEnum.valueOf(
+    _fromWire[serialized] ?? (serialized is String ? serialized : ''),
+  );
+}
+
 class _$AppVersionCheckDto extends AppVersionCheckDto {
   @override
   final AppVersionCheckDtoPlatformEnum platform;
   @override
   final String version;
+  @override
+  final AppVersionCheckDtoAppTypeEnum? appType;
 
   factory _$AppVersionCheckDto([
     void Function(AppVersionCheckDtoBuilder)? updates,
   ]) => (AppVersionCheckDtoBuilder()..update(updates))._build();
 
-  _$AppVersionCheckDto._({required this.platform, required this.version})
-    : super._();
+  _$AppVersionCheckDto._({
+    required this.platform,
+    required this.version,
+    this.appType,
+  }) : super._();
   @override
   AppVersionCheckDto rebuild(
     void Function(AppVersionCheckDtoBuilder) updates,
@@ -96,7 +170,8 @@ class _$AppVersionCheckDto extends AppVersionCheckDto {
     if (identical(other, this)) return true;
     return other is AppVersionCheckDto &&
         platform == other.platform &&
-        version == other.version;
+        version == other.version &&
+        appType == other.appType;
   }
 
   @override
@@ -104,6 +179,7 @@ class _$AppVersionCheckDto extends AppVersionCheckDto {
     var _$hash = 0;
     _$hash = $jc(_$hash, platform.hashCode);
     _$hash = $jc(_$hash, version.hashCode);
+    _$hash = $jc(_$hash, appType.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
@@ -112,7 +188,8 @@ class _$AppVersionCheckDto extends AppVersionCheckDto {
   String toString() {
     return (newBuiltValueToStringHelper(r'AppVersionCheckDto')
           ..add('platform', platform)
-          ..add('version', version))
+          ..add('version', version)
+          ..add('appType', appType))
         .toString();
   }
 }
@@ -130,6 +207,11 @@ class AppVersionCheckDtoBuilder
   String? get version => _$this._version;
   set version(String? version) => _$this._version = version;
 
+  AppVersionCheckDtoAppTypeEnum? _appType;
+  AppVersionCheckDtoAppTypeEnum? get appType => _$this._appType;
+  set appType(AppVersionCheckDtoAppTypeEnum? appType) =>
+      _$this._appType = appType;
+
   AppVersionCheckDtoBuilder() {
     AppVersionCheckDto._defaults(this);
   }
@@ -139,6 +221,7 @@ class AppVersionCheckDtoBuilder
     if ($v != null) {
       _platform = $v.platform;
       _version = $v.version;
+      _appType = $v.appType;
       _$v = null;
     }
     return this;
@@ -171,6 +254,7 @@ class AppVersionCheckDtoBuilder
             r'AppVersionCheckDto',
             'version',
           ),
+          appType: appType,
         );
     replace(_$result);
     return _$result;

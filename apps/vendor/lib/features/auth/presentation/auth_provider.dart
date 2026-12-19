@@ -93,12 +93,14 @@ class AuthNotifier extends _$AuthNotifier {
         .timeout(const Duration(seconds: 4))
         .catchError((_) => null);
 
-    final maintenanceFuture =
-        (checkMaintenance && role == 'VENDOR_MEMBER')
-            ? checkAppStatus(ref.read(sharedPlatformSettingsRepositoryProvider))
-                .timeout(const Duration(seconds: 4), onTimeout: () => null)
-                .catchError((_) => null)
-            : Future<AppStatusResult?>.value(null);
+    final maintenanceFuture = checkMaintenance
+        ? checkAppStatus(
+            ref.read(sharedPlatformSettingsRepositoryProvider),
+            appType: AppVersionCheckDtoAppTypeEnum.vendor,
+          )
+            .timeout(const Duration(seconds: 4), onTimeout: () => null)
+            .catchError((_) => null)
+        : Future<AppStatusResult?>.value(null);
 
     final results = await Future.wait<dynamic>([
       termsFuture,
@@ -109,7 +111,12 @@ class AuthNotifier extends _$AuthNotifier {
     final appStatus = results[1] as AppStatusResult?;
 
     var route = '/dashboard';
-    if (acceptanceStatus?['needsAcceptance'] == true) {
+    if (appStatus?.mustUpdate == true) {
+      if (ref.mounted) {
+        ref.read(updateStoreUrlProvider.notifier).set(appStatus!.storeUrl);
+      }
+      route = '/update-required';
+    } else if (acceptanceStatus?['needsAcceptance'] == true) {
       route = '/terms-acceptance';
     } else if (checkMaintenance &&
         role == 'VENDOR_MEMBER' &&

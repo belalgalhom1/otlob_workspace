@@ -108,7 +108,12 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         } else {
           final conversations = state.conversations
               .where((c) {
-                if (c['type'] == 'SUPPORT') return false;
+                // Ticket-backed SUPPORT conversations belong in the Tickets tab;
+                // direct SUPPORT conversations (e.g. Partner Request chats without
+                // a support ticket) must remain visible in Inbox.
+                final isTicketSupport = c['type'] == 'SUPPORT' &&
+                    (c['ticketId'] != null || c['supportTicket'] != null);
+                if (isTicketSupport) return false;
                 if (_currentUserId == null) return true;
                 final participants = c['participants'] as List? ?? [];
 

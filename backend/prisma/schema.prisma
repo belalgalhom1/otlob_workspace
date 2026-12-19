@@ -78,6 +78,22 @@ model PlatformSetting {
   iosLatestVersion                      String    @default("1.0.0")
   iosForceUpdate                        Boolean   @default(false)
   iosStoreUrl                           String?
+  driverAndroidMinVersion               String    @default("1.0.0")
+  driverAndroidLatestVersion            String    @default("1.0.0")
+  driverAndroidForceUpdate              Boolean   @default(false)
+  driverAndroidStoreUrl                 String?
+  driverIosMinVersion                   String    @default("1.0.0")
+  driverIosLatestVersion                String    @default("1.0.0")
+  driverIosForceUpdate                  Boolean   @default(false)
+  driverIosStoreUrl                     String?
+  vendorAndroidMinVersion               String    @default("1.0.0")
+  vendorAndroidLatestVersion            String    @default("1.0.0")
+  vendorAndroidForceUpdate              Boolean   @default(false)
+  vendorAndroidStoreUrl                 String?
+  vendorIosMinVersion                   String    @default("1.0.0")
+  vendorIosLatestVersion                String    @default("1.0.0")
+  vendorIosForceUpdate                  Boolean   @default(false)
+  vendorIosStoreUrl                     String?
   supportEmail                          String?
   supportPhone                          String?
   supportWhatsapp                       String?
@@ -230,6 +246,8 @@ model User {
   legalAcceptances      UserLegalAcceptance[]    @relation("UserLegalAcceptances")
   cancelledOrders       Order[]                  @relation("OrderCancelledBy")
   orderStatusEvents     OrderStatusEvent[]       @relation("OrderStatusEventActor")
+  partnerRequests       PartnerRequest[]         @relation("PartnerRequestApplicant")
+  reviewedPartnerRequests PartnerRequest[]       @relation("PartnerRequestReviewer")
 
   @@index([role])
   @@index([deletedAt])
@@ -498,6 +516,7 @@ model VendorVertical {
   promotions Promotion[]
   offers     Offer[]
   offerLinks OfferVertical[]
+  partnerRequests PartnerRequest[]
 
   @@index([isActive, sortOrder])
   @@map("vendor_verticals")
@@ -2195,4 +2214,52 @@ model UserLegalAcceptance {
   @@unique([userId, documentType, version])
   @@index([userId, documentType])
   @@map("user_legal_acceptances")
+}
+
+enum PartnerBusinessRole {
+  OWNER
+  MANAGER
+  OPERATIONS
+  MARKETING
+  OTHER
+}
+
+enum PartnerRequestStatus {
+  PENDING
+  CONTACTED
+  APPROVED
+  REJECTED
+}
+
+model PartnerRequest {
+  id              String               @id @default(uuid())
+  userId          String
+  businessName    String
+  firstName       String
+  lastName        String
+  businessType    String
+  verticalId      String?
+  branchesCount   Int                  @default(1)
+  roleInBusiness  PartnerBusinessRole  @default(OWNER)
+  hasTradeLicense Boolean              @default(false)
+  email           String
+  mobileNumber    String
+  storeLandline   String?
+  whatsappUpdates Boolean              @default(false)
+  notes           String?              @db.Text
+  status          PartnerRequestStatus @default(PENDING)
+  adminNotes      String?              @db.Text
+  reviewedById    String?
+  reviewedAt      DateTime?            @db.Timestamptz(3)
+  createdAt       DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime             @updatedAt @db.Timestamptz(3)
+
+  applicant  User            @relation("PartnerRequestApplicant", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy User?           @relation("PartnerRequestReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  vertical   VendorVertical? @relation(fields: [verticalId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([verticalId])
+  @@map("partner_requests")
 }

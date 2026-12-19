@@ -22,7 +22,9 @@ class ForceUpdateScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) => SingleChildScrollView(
@@ -81,6 +83,7 @@ class ForceUpdateScreen extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

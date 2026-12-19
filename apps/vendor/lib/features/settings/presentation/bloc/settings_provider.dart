@@ -1,4 +1,5 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:built_value/json_object.dart';
 import 'package:vendor/core/providers.dart';
 import 'package:api/api.dart';
 import 'package:data/data.dart';
@@ -102,6 +103,11 @@ class SettingsNotifier extends _$SettingsNotifier {
         return DateTime.tryParse(value.toString());
       }
 
+      JsonObject? parseStoreUrl(dynamic value) {
+        if (value == null) return null;
+        return JsonObject(value.toString().trim());
+      }
+
       if (settings.containsKey('currency')) b.currency = settings['currency'];
       if (settings.containsKey('defaultCommissionRate')) b.defaultCommissionRate = parseNum(settings['defaultCommissionRate']);
       if (settings.containsKey('deliveryCommissionRate')) b.deliveryCommissionRate = parseNum(settings['deliveryCommissionRate']);
@@ -169,14 +175,30 @@ class SettingsNotifier extends _$SettingsNotifier {
       if (settings.containsKey('maxNegativeDriverBalance')) b.maxNegativeDriverBalance = parseNum(settings['maxNegativeDriverBalance']);
       if (settings.containsKey('mobileWalletTimeoutMins')) b.mobileWalletTimeoutMins = parseNum(settings['mobileWalletTimeoutMins']);
       if (settings.containsKey('isMaintenanceMode')) b.isMaintenanceMode = parseBool(settings['isMaintenanceMode']);
-      if (settings.containsKey('androidMinVersion')) b.androidMinVersion = settings['androidMinVersion'];
-      if (settings.containsKey('androidLatestVersion')) b.androidLatestVersion = settings['androidLatestVersion'];
+      if (settings.containsKey('androidMinVersion')) b.androidMinVersion = settings['androidMinVersion']?.toString().trim();
+      if (settings.containsKey('androidLatestVersion')) b.androidLatestVersion = settings['androidLatestVersion']?.toString().trim();
       if (settings.containsKey('androidForceUpdate')) b.androidForceUpdate = parseBool(settings['androidForceUpdate']);
-      if (settings.containsKey('androidStoreUrl')) b.androidStoreUrl = settings['androidStoreUrl'];
-      if (settings.containsKey('iosMinVersion')) b.iosMinVersion = settings['iosMinVersion'];
-      if (settings.containsKey('iosLatestVersion')) b.iosLatestVersion = settings['iosLatestVersion'];
+      if (settings.containsKey('androidStoreUrl')) b.androidStoreUrl = parseStoreUrl(settings['androidStoreUrl']);
+      if (settings.containsKey('iosMinVersion')) b.iosMinVersion = settings['iosMinVersion']?.toString().trim();
+      if (settings.containsKey('iosLatestVersion')) b.iosLatestVersion = settings['iosLatestVersion']?.toString().trim();
       if (settings.containsKey('iosForceUpdate')) b.iosForceUpdate = parseBool(settings['iosForceUpdate']);
-      if (settings.containsKey('iosStoreUrl')) b.iosStoreUrl = settings['iosStoreUrl'];
+      if (settings.containsKey('iosStoreUrl')) b.iosStoreUrl = parseStoreUrl(settings['iosStoreUrl']);
+      if (settings.containsKey('driverAndroidMinVersion')) b.driverAndroidMinVersion = settings['driverAndroidMinVersion']?.toString().trim();
+      if (settings.containsKey('driverAndroidLatestVersion')) b.driverAndroidLatestVersion = settings['driverAndroidLatestVersion']?.toString().trim();
+      if (settings.containsKey('driverAndroidForceUpdate')) b.driverAndroidForceUpdate = parseBool(settings['driverAndroidForceUpdate']);
+      if (settings.containsKey('driverAndroidStoreUrl')) b.driverAndroidStoreUrl = parseStoreUrl(settings['driverAndroidStoreUrl']);
+      if (settings.containsKey('driverIosMinVersion')) b.driverIosMinVersion = settings['driverIosMinVersion']?.toString().trim();
+      if (settings.containsKey('driverIosLatestVersion')) b.driverIosLatestVersion = settings['driverIosLatestVersion']?.toString().trim();
+      if (settings.containsKey('driverIosForceUpdate')) b.driverIosForceUpdate = parseBool(settings['driverIosForceUpdate']);
+      if (settings.containsKey('driverIosStoreUrl')) b.driverIosStoreUrl = parseStoreUrl(settings['driverIosStoreUrl']);
+      if (settings.containsKey('vendorAndroidMinVersion')) b.vendorAndroidMinVersion = settings['vendorAndroidMinVersion']?.toString().trim();
+      if (settings.containsKey('vendorAndroidLatestVersion')) b.vendorAndroidLatestVersion = settings['vendorAndroidLatestVersion']?.toString().trim();
+      if (settings.containsKey('vendorAndroidForceUpdate')) b.vendorAndroidForceUpdate = parseBool(settings['vendorAndroidForceUpdate']);
+      if (settings.containsKey('vendorAndroidStoreUrl')) b.vendorAndroidStoreUrl = parseStoreUrl(settings['vendorAndroidStoreUrl']);
+      if (settings.containsKey('vendorIosMinVersion')) b.vendorIosMinVersion = settings['vendorIosMinVersion']?.toString().trim();
+      if (settings.containsKey('vendorIosLatestVersion')) b.vendorIosLatestVersion = settings['vendorIosLatestVersion']?.toString().trim();
+      if (settings.containsKey('vendorIosForceUpdate')) b.vendorIosForceUpdate = parseBool(settings['vendorIosForceUpdate']);
+      if (settings.containsKey('vendorIosStoreUrl')) b.vendorIosStoreUrl = parseStoreUrl(settings['vendorIosStoreUrl']);
       if (settings.containsKey('supportEmail')) b.supportEmail = settings['supportEmail'];
       if (settings.containsKey('supportPhone')) b.supportPhone = settings['supportPhone'];
       if (settings.containsKey('supportWhatsapp')) b.supportWhatsapp = settings['supportWhatsapp'];

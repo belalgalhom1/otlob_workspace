@@ -30,6 +30,7 @@ import '../../features/notifications/presentation/pages/notifications_screen.dar
 import '../../features/profile/presentation/pages/addresses_screen.dart';
 import '../../features/profile/presentation/pages/coin_history_screen.dart';
 import '../../features/profile/presentation/pages/favorites_screen.dart';
+import '../../features/profile/presentation/pages/register_partner_screen.dart';
 import '../../features/home/presentation/pages/custom_delivery_screen.dart';
 import '../../features/chat/presentation/pages/chat_screen.dart';
 import '../../features/chat/presentation/pages/support_menu_screen.dart';
@@ -402,6 +403,11 @@ GoRouter appRouter(Ref ref) {
         path: RoutePaths.favorites,
         name: RouteNames.favorites,
         builder: (context, state) => const FavoritesScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.registerPartner,
+        name: RouteNames.registerPartner,
+        builder: (context, state) => const RegisterPartnerScreen(),
       ),
       GoRoute(
         path: RoutePaths.termsAcceptance,

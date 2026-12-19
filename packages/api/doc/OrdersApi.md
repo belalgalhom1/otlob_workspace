@@ -23,6 +23,7 @@ Method | HTTP request | Description
 [**ordersControllerDriverConfirmPayment**](OrdersApi.md#orderscontrollerdriverconfirmpayment) | **POST** /orders/driver/{orderId}/payment/confirm | Driver confirms or denies receiving mobile wallet payment
 [**ordersControllerDriverConfirmPickup**](OrdersApi.md#orderscontrollerdriverconfirmpickup) | **POST** /orders/driver/{orderId}/pickup | Driver confirms pickup (photo required for STANDARD and CUSTOM_DELIVERY; optional for RIDE)
 [**ordersControllerDriverUpdateStatus**](OrdersApi.md#orderscontrollerdriverupdatestatus) | **PATCH** /orders/driver/{orderId}/status | Driver updates order status (PICKED_UP / DELIVERED)
+[**ordersControllerEditFulfillmentItems**](OrdersApi.md#orderscontrollereditfulfillmentitems) | **PATCH** /orders/vendor-decisions/{fulfillmentId}/items | [Vendor] Edit, add, remove, or substitute items on my portion before pickup; recomputes totals, adjusts stock, notifies customer, and posts order chat update
 [**ordersControllerEstimateCustomOrder**](OrdersApi.md#orderscontrollerestimatecustomorder) | **POST** /orders/custom-fee-estimate | Estimate custom delivery/ride fare before placing (fee is fixed to pickup→dropoff distance)
 [**ordersControllerEstimateMultiVendor**](OrdersApi.md#orderscontrollerestimatemultivendor) | **POST** /orders/multi-vendor/fee-estimate | Estimate a multi-vendor checkout, including the per-delivery fee breakdown and whether it splits
 [**ordersControllerEstimateOrder**](OrdersApi.md#orderscontrollerestimateorder) | **POST** /orders/fee-estimate | Estimate delivery fee and order total before placing (fee is fixed to vendor→customer distance)
@@ -653,6 +654,49 @@ Name | Type | Description  | Notes
 ### Return type
 
 [**ApiControllerRoot200Response**](ApiControllerRoot200Response.md)
+
+### Authorization
+
+[bearer](../README.md#bearer)
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **ordersControllerEditFulfillmentItems**
+> OrdersControllerPlaceOrder200Response ordersControllerEditFulfillmentItems(fulfillmentId, editVendorOrderItemsDto)
+
+[Vendor] Edit, add, remove, or substitute items on my portion before pickup; recomputes totals, adjusts stock, notifies customer, and posts order chat update
+
+### Example
+```dart
+import 'package:api/api.dart';
+
+final api = Api().getOrdersApi();
+final String fulfillmentId = fulfillmentId_example; // String | 
+final EditVendorOrderItemsDto editVendorOrderItemsDto = ; // EditVendorOrderItemsDto | 
+
+try {
+    final response = api.ordersControllerEditFulfillmentItems(fulfillmentId, editVendorOrderItemsDto);
+    print(response);
+} on DioException catch (e) {
+    print('Exception when calling OrdersApi->ordersControllerEditFulfillmentItems: $e\n');
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **fulfillmentId** | **String**|  | 
+ **editVendorOrderItemsDto** | [**EditVendorOrderItemsDto**](EditVendorOrderItemsDto.md)|  | 
+
+### Return type
+
+[**OrdersControllerPlaceOrder200Response**](OrdersControllerPlaceOrder200Response.md)
 
 ### Authorization
 

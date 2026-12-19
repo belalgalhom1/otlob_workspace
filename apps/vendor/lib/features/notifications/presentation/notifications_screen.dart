@@ -379,6 +379,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     final topUpId = (parsed.topUpId ?? parsed.requestId ?? '').trim();
     final orderId = (parsed.orderId ?? '').trim();
 
+    if (kind == 'partner_request' || route == 'partner_requests') {
+      ref.read(notificationRouterProvider.notifier).handleTap({
+        'kind': 'partner_request',
+        'route': 'partner_requests',
+        'requestId': parsed.requestId ?? '',
+      });
+      return;
+    }
+
     if (kind == 'assist_request' || typeUpper == 'ASSIST_REQUESTED') {
       ref.read(notificationRouterProvider.notifier).handleTap({
         'kind': 'assist_request',
@@ -509,6 +518,14 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         icon: LucideIcons.wallet,
         color: AppColors.success,
         label: l10n.notifCategoryWallet,
+      );
+    }
+    if (parsed.kind == 'partner_request' ||
+        parsed.route == 'partner_requests') {
+      return (
+        icon: LucideIcons.store,
+        color: AppColors.primary,
+        label: l10n.vendors,
       );
     }
     if (parsed.kind == 'assist_request' ||
@@ -800,6 +817,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             OtlobNotificationActionItem(
               label: l10n.viewTicketAction,
               icon: LucideIcons.lifeBuoy,
+              isPrimary: true,
+              onPressed: () => _handleTap(item, parsed),
+            ),
+          );
+        } else if (kind == 'partner_request' || route == 'partner_requests') {
+          actions.add(
+            OtlobNotificationActionItem(
+              label: isAr ? 'عرض طلب الشراكة' : 'View Partner Request',
+              icon: LucideIcons.store,
               isPrimary: true,
               onPressed: () => _handleTap(item, parsed),
             ),
